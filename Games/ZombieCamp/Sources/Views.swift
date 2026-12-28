@@ -10,9 +10,9 @@ struct HomeView: View {
             VStack(spacing: 0) {
                 Spacer().frame(height: 26)
                 VStack(spacing: -54) {
-                    LogoLine(text: "Zombie", color: Color(red: 0.498, green: 0.698, blue: 0.898))
-                    LogoLine(text: "Camp", color: Color(red: 0.961, green: 0.604, blue: 0.137))
-                    LogoLine(text: "Builder", color: Color(red: 0.498, green: 0.698, blue: 0.898))
+                    LogoLine(text: "Zombie", color: Color(red: 0.984, green: 0.976, blue: 0.941))
+                    LogoLine(text: "Camp", color: Color(red: 1, green: 0.824, blue: 0.369))
+                    LogoLine(text: "Builder", color: Color(red: 0.984, green: 0.976, blue: 0.941))
                 }
                 .scaleEffect(shortScreen ? 0.8 : 1, anchor: .top)
                 .rotationEffect(.degrees(-3))
@@ -223,7 +223,7 @@ struct HUD: View {
                         .padding(.horizontal, 12).frame(height: 42).panel(Theme.yellow, radius: 15)
                 }
                 Spacer(minLength: 0)
-                Stock(icon: "wood", value: model.wood, name: "Wood")
+                Stock(icon: "log", value: model.wood, name: "Wood")
                 Stock(icon: "gear", value: model.scrap, name: "Scrap")
             }
         }
@@ -236,7 +236,7 @@ struct Stock: View {
     let name: String
     var body: some View {
         HStack(spacing: 6) {
-            Image(icon).resizable().scaledToFit().frame(width: icon == "wood" ? 40 : 28, height: 30)
+            Image(icon).resizable().scaledToFit().frame(width: icon == "log" ? 40 : 28, height: 30)
             Text("\(value)").font(Theme.title(20)).foregroundColor(Theme.ink).monospacedDigit()
         }
         .padding(.leading, 7).padding(.trailing, 12)
@@ -269,8 +269,11 @@ struct BuildSheet: View {
         }
         .foregroundColor(Theme.ink)
         .padding(.horizontal, 20).padding(.top, shortScreen ? 6 : 14).padding(.bottom, shortScreen ? 22 : 36)
-        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Theme.sand).padding(.bottom, -40))
-        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Theme.ink, lineWidth: 4).padding(.horizontal, -4).padding(.bottom, -40))
+        .background(ZStack {
+            SketchRect(radius: 28).fill(Theme.sand)
+            PencilHatch(strength: 0.4).clipShape(SketchRect(radius: 28))
+            SketchRect(radius: 28).stroke(Theme.ink, lineWidth: 4)
+        }.padding(.horizontal, -4).padding(.bottom, -40))
     }
 
     private func option(_ kind: BuildKind, _ image: String, _ name: String, _ info: String) -> some View {

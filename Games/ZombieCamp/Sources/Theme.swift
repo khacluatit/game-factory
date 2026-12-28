@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Theme {
-    static let ink = Color(red: 0.133, green: 0.196, blue: 0.431)
+    static let ink = Color(red: 0.169, green: 0.204, blue: 0.259)
     static let paper = Color(red: 0.984, green: 0.976, blue: 0.941)
     static let white = Color(red: 1, green: 0.992, blue: 0.961)
     static let yellow = Color(red: 1, green: 0.824, blue: 0.369)
@@ -23,14 +23,79 @@ func T(_ vi: String, _ en: String) -> String {
     (Bundle.main.preferredLocalizations.first ?? "en").hasPrefix("vi") ? vi : en
 }
 
+/// Khung chữ nhật bo góc với nét hơi run như vẽ tay.
+struct SketchRect: Shape {
+    var radius: CGFloat
+    var seed: Double = 0
+    var wobble: CGFloat = 1.3
+    func path(in r: CGRect) -> Path {
+        let c = min(radius, min(r.width, r.height) / 2)
+        let sx = max(0, r.width - 2 * c), sy = max(0, r.height - 2 * c), arc = c * .pi / 2
+        let total = 2 * (sx + sy) + 4 * arc
+        guard total > 1 else { return Path(r) }
+        // Điểm trên viền theo chiều kim đồng hồ, kèm hướng pháp tuyến ra ngoài
+        func at(_ d: CGFloat) -> CGPoint {
+            var t = d
+            let k = CGFloat(sin(Double(d) * 0.061 + seed) + 0.6 * sin(Double(d) * 0.137 + seed * 2.3)) * wobble
+            func corner(_ cx: CGFloat, _ cy: CGFloat, _ start: CGFloat) -> CGPoint {
+                let a = start + (c > 0 ? t / c : 0)
+                return CGPoint(x: cx + cos(a) * (c + k), y: cy + sin(a) * (c + k))
+            }
+            if t < sx { return CGPoint(x: r.minX + c + t, y: r.minY - k) }; t -= sx
+            if t < arc { return corner(r.maxX - c, r.minY + c, -.pi / 2) }; t -= arc
+            if t < sy { return CGPoint(x: r.maxX + k, y: r.minY + c + t) }; t -= sy
+            if t < arc { return corner(r.maxX - c, r.maxY - c, 0) }; t -= arc
+            if t < sx { return CGPoint(x: r.maxX - c - t, y: r.maxY + k) }; t -= sx
+            if t < arc { return corner(r.minX + c, r.maxY - c, .pi / 2) }; t -= arc
+            if t < sy { return CGPoint(x: r.minX - k, y: r.maxY - c - t) }; t -= sy
+            return corner(r.minX + c, r.minY + c, .pi)
+        }
+        let n = max(12, Int(total / 6))
+        var p = Path()
+        for i in 0..<n {
+            let q = at(total * CGFloat(i) / CGFloat(n))
+            if i == 0 { p.move(to: q) } else { p.addLine(to: q) }
+        }
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// Vệt bút chì gạch chéo phủ nhẹ lên mảng màu.
+struct PencilHatch: View {
+    var strength: Double = 0.3
+    var body: some View {
+        Canvas { ctx, size in
+            var x: CGFloat = -size.height
+            var i = 0
+            while x < size.width {
+                let j = CGFloat((i * 37) % 11) - 5
+                var p = Path()
+                p.move(to: CGPoint(x: x + j, y: size.height + 2))
+                p.addQuadCurve(to: CGPoint(x: x + size.height * 0.9 + j, y: -2),
+                               control: CGPoint(x: x + size.height * 0.45 + j * 1.6, y: size.height * 0.5))
+                ctx.stroke(p, with: .color(.white.opacity(i % 3 == 0 ? strength : strength * 0.55)), lineWidth: i % 2 == 0 ? 1.6 : 1)
+                x += 5
+                i += 1
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 struct Panel: ViewModifier {
     var fill: Color = Theme.white
     var radius: CGFloat = 18
     var line: CGFloat = 3
     func body(content: Content) -> some View {
+        let shape = SketchRect(radius: radius)
         content
-            .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(fill))
-            .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(Theme.ink, lineWidth: line))
+            .background(ZStack { shape.fill(fill); PencilHatch().clipShape(shape) })
+            .overlay(ZStack {
+                shape.stroke(Theme.ink, style: StrokeStyle(lineWidth: line, lineCap: .round, lineJoin: .round))
+                SketchRect(radius: radius, seed: 2.1, wobble: 1.9).stroke(Theme.ink.opacity(0.35), lineWidth: 1)
+            })
     }
 }
 
@@ -49,7 +114,7 @@ struct ChunkyStyle: ButtonStyle {
         return configuration.label
             .foregroundColor(Theme.ink)
             .panel(fill, radius: radius, line: 4)
-            .background(RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Theme.ink).offset(y: down ? 1 : 6))
+            .background(SketchRect(radius: radius).fill(Theme.ink).offset(y: down ? 1 : 6))
             .offset(y: down ? 5 : 0)
             .animation(.easeOut(duration: 0.08), value: down)
     }

@@ -16,6 +16,7 @@ final class CampScene: SKScene {
     private var pickupNodes: [SKSpriteNode] = []
     private var arrows: [SKNode] = []
     private var enemyNodes: [Int: SKSpriteNode] = [:]
+    private var poses: [Int: String] = [:]
     private var lastTime: TimeInterval = 0
     private var heroWalking = false
     private var fireLevel = 3
@@ -41,12 +42,22 @@ final class CampScene: SKScene {
     private func point(_ v: Vec) -> CGPoint { CGPoint(x: CGFloat(v.x) * sx, y: size.height - CGFloat(v.y) * sy) }
     private func world(_ p: CGPoint) -> Vec { Vec(x: Double(p.x / sx), y: Double((size.height - p.y) / sy)) }
 
-    /// Đặt hình theo kích thước thiết kế (đơn vị 390) và neo ở chân.
-    private func setup(_ n: SKSpriteNode, width: CGFloat, foot: CGFloat = 0.1) {
-        guard let t = n.texture else { return }
-        let r = t.size().height / max(1, t.size().width)
-        n.size = CGSize(width: width * unit, height: width * unit * r)
+    /// Cỡ hiển thị so với tranh gốc (điểm ở màn rộng 390). Hai tư thế của một nhân vật dùng chung hệ số nên không bị phình.
+    private static let art: [String: CGFloat] = [
+        "hero": 0.8, "hero_hit": 0.8, "sham": 0.76, "sham_hit": 0.76, "run": 0.72, "run_hit": 0.72,
+        "tower": 0.98, "tower_hurt": 0.98, "fence": 1.02, "fence_hurt": 1.0, "rubble": 0.95,
+        "fire": 1.1, "logs": 1.1, "wood": 0.76, "wreck": 0.86, "slot": 0.88, "slot_on": 0.88, "boom": 0.42,
+    ]
+
+    private func setup(_ n: SKSpriteNode, _ name: String, foot: CGFloat = 0.06) {
+        let t = SKTexture(imageNamed: name)
+        let k = (Self.art[name] ?? 1) * unit
+        let flip: CGFloat = n.xScale < 0 ? -1 : 1
+        n.setScale(1)
+        n.texture = t
+        n.size = CGSize(width: t.size().width * k, height: t.size().height * k)
         n.anchorPoint = CGPoint(x: 0.5, y: foot)
+        n.xScale = flip
     }
 
     // MARK: - Dựng cảnh
@@ -106,21 +117,22 @@ final class CampScene: SKScene {
         guard let g = model?.game, size.width > 10 else { return }
         ground.size = size
         for (i, n) in slotNodes.enumerated() {
-            setup(n, width: 99, foot: 0.5)
+            setup(n, n.name == "on" ? "slot_on" : "slot", foot: 0.5)
             n.position = point(GameLogic.slots[i])
         }
         for (i, n) in pickupNodes.enumerated() {
-            setup(n, width: g.pickups[i].info.kind == "wood" ? 86 : 108, foot: 0.4)
+            setup(n, g.pickups[i].info.kind, foot: 0.4)
             place(n, g.pickups[i].pos)
         }
         for (i, a) in arrows.enumerated() { a.position = point(Vec(x: GameLogic.laneX(i), y: 190)) }
-        setup(fire, width: 128, foot: 0.3)
+        setup(fire, "fire", foot: 0.22)
         place(fire, GameLogic.fire)
-        setup(hero, width: 88, foot: 0.12)
+        setup(hero, "hero")
         for i in buildNodes.indices { shownRatio[i] = -1 }
         syncBuildings()
         for n in enemyNodes.values { n.removeFromParent() }
         enemyNodes.removeAll()
+        poses.removeAll()
     }
 
     /// Vật ở dưới vẽ đè lên vật ở trên.
@@ -168,12 +180,18 @@ final class CampScene: SKScene {
             alive.insert(e.id)
             let n = enemyNodes[e.id] ?? spawnNode(e)
             place(n, e.pos)
-            if e.attacking, n.action(forKey: "bite") == nil {
-                n.run(.sequence([.scaleY(to: 0.88, duration: 0.15), .scaleY(to: 1.06, duration: 0.12), .scaleY(to: 1, duration: 0.12), .wait(forDuration: 0.4)]), withKey: "bite")
+            let base = e.kind == .runner ? "run" : "sham"
+            // Vừa ra đòn thì giữ tư thế đánh một nhịp rồi trở lại
+            let period = e.kind == .runner ? g.balance.runner.interval : g.balance.shambler.interval
+            let pose = e.attacking && e.cooldown > period * 0.5 ? base + "_hit" : base
+            if poses[e.id] != pose {
+                poses[e.id] = pose
+                setup(n, pose)
             }
         }
         for (id, n) in enemyNodes where !alive.contains(id) {
             enemyNodes[id] = nil
+            poses[id] = nil
             n.removeAllActions()
             n.zPosition = 9
             n.run(.sequence([.group([.rotate(toAngle: 1.5, duration: 0.22), .scale(to: 0.85, duration: 0.22)]),
@@ -195,7 +213,8 @@ final class CampScene: SKScene {
 
     private func spawnNode(_ e: Enemy) -> SKSpriteNode {
         let n = SKSpriteNode(imageNamed: e.kind == .runner ? "run" : "sham")
-        setup(n, width: e.kind == .runner ? 74 : 82, foot: 0.12)
+        if e.lane == 1 { n.xScale = -1 }
+        setup(n, e.kind == .runner ? "run" : "sham")
         let a: CGFloat = e.kind == .runner ? 0.14 : 0.09
         let d = e.kind == .runner ? 0.1 : 0.3
         n.run(.repeatForever(.sequence([.rotate(toAngle: a, duration: d), .rotate(toAngle: -a, duration: d)])), withKey: "walk")
@@ -219,16 +238,15 @@ final class CampScene: SKScene {
                 addChild(n)
                 return n
             }()
-            n.texture = SKTexture(imageNamed: name)
             // Neo để giữa công trình nằm đúng tâm ô
-            setup(n, width: !b.alive ? 112 : b.kind == .tower ? 106 : 122, foot: b.kind == .tower && b.alive ? 0.3 : 0.45)
+            setup(n, name, foot: b.kind == .tower && b.alive ? 0.26 : 0.45)
             n.position = point(GameLogic.slots[i])
             n.zPosition = 10 + CGFloat(GameLogic.slots[i].y) / 10 + (b.alive ? 2 : -20)
             bars[i]?.removeFromParent()
             bars[i] = nil
             if b.alive {
                 let bar = makeBar(ratio)
-                bar.position = CGPoint(x: n.position.x, y: n.position.y + (b.kind == .tower ? 100 : 48) * unit)
+                bar.position = CGPoint(x: n.position.x, y: n.position.y + (b.kind == .tower ? 90 : 52) * unit)
                 bar.zPosition = 300
                 addChild(bar)
                 bars[i] = bar
@@ -245,7 +263,7 @@ final class CampScene: SKScene {
             s.lineWidth = 0
             root.addChild(s)
         }
-        strip(w + 6, h + 6, -w / 2 - 3, UIColor(red: 0.133, green: 0.196, blue: 0.431, alpha: 1))
+        strip(w + 6, h + 6, -w / 2 - 3, UIColor(red: 0.169, green: 0.204, blue: 0.259, alpha: 1))
         strip(w, h, -w / 2, UIColor(red: 1, green: 0.992, blue: 0.961, alpha: 1))
         strip(w * CGFloat(max(0, min(1, ratio))), h, -w / 2, ratio > 0.5 ? UIColor(red: 0.31, green: 0.604, blue: 0.227, alpha: 1) : UIColor(red: 0.91, green: 0.392, blue: 0.106, alpha: 1))
         return root
@@ -284,9 +302,7 @@ final class CampScene: SKScene {
         guard let g = model?.game else { return }
         if case .lost = g.phase {
             fire.removeAllActions()
-            fire.texture = SKTexture(imageNamed: "logs")
-            setup(fire, width: 128, foot: 0.3)
-            fire.setScale(1)
+            setup(fire, "logs", foot: 0.22)
         }
     }
 
@@ -317,7 +333,7 @@ final class CampScene: SKScene {
         addChild(line)
         line.run(.sequence([.fadeOut(withDuration: 0.16), .removeFromParent()]))
         let boom = SKSpriteNode(imageNamed: "boom")
-        boom.size = CGSize(width: 34 * unit, height: 34 * unit)
+        setup(boom, "boom", foot: 0.5)
         boom.position = b
         boom.zPosition = 201
         addChild(boom)
@@ -327,22 +343,19 @@ final class CampScene: SKScene {
     private func swing(at v: Vec) {
         let dir: CGFloat = CGFloat(v.x) < CGFloat(model?.game.heroPos.x ?? 0) ? -1 : 1
         hero.xScale = dir
-        hero.run(.sequence([.scaleY(to: 0.9, duration: 0.05), .scaleY(to: 1.06, duration: 0.07), .scaleY(to: 1, duration: 0.08)]))
-        let s = SKSpriteNode(imageNamed: "swing")
-        s.size = CGSize(width: 54 * unit, height: 31 * unit)
-        let p = point(v)
-        s.position = CGPoint(x: p.x, y: p.y + 56 * unit)
-        s.xScale *= dir
-        s.zPosition = 202
-        addChild(s)
-        s.run(.sequence([.moveBy(x: 0, y: -14, duration: 0.09), .fadeOut(withDuration: 0.1), .removeFromParent()]))
+        setup(hero, "hero_hit")
+        hero.xScale = dir
+        hero.run(.sequence([.wait(forDuration: 0.3), .run { [weak self] in
+            guard let self = self else { return }
+            self.setup(self.hero, "hero")
+        }]), withKey: "swing")
     }
 
     private func floatText(_ text: String, at v: Vec) {
         let l = SKLabelNode()
         l.attributedText = NSAttributedString(string: text, attributes: [
             .font: UIFont(name: "Baloo2-ExtraBold", size: 20) ?? .boldSystemFont(ofSize: 20),
-            .foregroundColor: UIColor(red: 0.133, green: 0.196, blue: 0.431, alpha: 1),
+            .foregroundColor: UIColor(red: 0.169, green: 0.204, blue: 0.259, alpha: 1),
         ])
         l.position = CGPoint(x: min(max(point(v).x, 70), size.width - 70), y: point(v).y + 30)
         l.zPosition = 400
