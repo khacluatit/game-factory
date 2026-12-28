@@ -39,13 +39,13 @@ def split(sheet,n,axis,lo=0,hi=None):
         c=L*i//n;w=L//n//3;k=ink[c-w:c+w];m=k.min();idx=np.where(k==m)[0];e.append(lo+c-w+int(np.median(idx)))
     return e+[lo+L]
 def main():
-    s1=rd('sheet1')[14:,14:1455];s2=rd('sheet2')[4:,6:1380]
+    s1=rd('sheet1');s2=rd('sheet2')[4:,6:1380]
     names1=['hero','hero_hit','sham','sham_hit','run','run_hit','tower','tower_hurt','fence','fence_hurt','fire','logs']
     ye=split(s1,3,1)
     for r in range(3):
         row=s1[ye[r]:ye[r+1]];xe=split(row,4,0)
         for c in range(4):
-            k=names1[r*4+c];im=cut(row,(xe[c],0,xe[c+1],row.shape[0]),90 if k[:5] in('tower','fence') else 0)
+            k=names1[r*4+c];im=cut(row,(xe[c],0,xe[c+1],row.shape[0]),40 if k[:5] in('tower','fence') else 0)
             save(k,im);print(k,im.shape)
     names2=['wood','wreck','rubble','tree','gear','log','boom','star'];ye=split(s2,2,1)
     for r in range(2):
