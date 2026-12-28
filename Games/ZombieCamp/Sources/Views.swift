@@ -1,0 +1,420 @@
+import SpriteKit
+import SwiftUI
+
+struct HomeView: View {
+    @EnvironmentObject var model: GameModel
+
+    var body: some View {
+        ZStack {
+            Backdrop(name: "home_bg", alignment: .bottom)
+            VStack(spacing: 0) {
+                Spacer().frame(height: 26)
+                VStack(spacing: -34) {
+                    LogoLine(text: "Zombie", color: Color(red: 0.498, green: 0.698, blue: 0.898))
+                    LogoLine(text: "Camp", color: Color(red: 0.961, green: 0.604, blue: 0.137))
+                    LogoLine(text: "Builder", color: Color(red: 0.498, green: 0.698, blue: 0.898))
+                }
+                .rotationEffect(.degrees(-3))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Zombie Camp Builder")
+                Spacer()
+                BigButton(title: T("Chơi ngay", "Play"), height: 76, size: 32) { model.newGame() }
+                    .frame(maxWidth: 320)
+                    .padding(.bottom, 34)
+            }
+            .padding(.horizontal, 24)
+        }
+    }
+}
+
+/// Chữ có viền dày: vẽ chữ nhiều lần lệch quanh rồi đè chữ màu lên trên.
+struct LogoLine: View {
+    let text: String
+    let color: Color
+    var body: some View {
+        ZStack {
+            ForEach(0..<16, id: \.self) { i in
+                let a = Double(i) / 16 * 2 * Double.pi
+                Text(text).foregroundColor(Theme.ink).offset(x: cos(a) * 6, y: sin(a) * 6)
+            }
+            Text(text).foregroundColor(color)
+        }
+        .font(Theme.title(74))
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+struct Backdrop: View {
+    let name: String
+    var alignment: Alignment = .center
+    var body: some View {
+        GeometryReader { g in
+            Image(name).resizable().scaledToFill()
+                .frame(width: g.size.width, height: g.size.height, alignment: alignment)
+                .clipped()
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Màn chơi
+
+struct PlayView: View {
+    @EnvironmentObject var model: GameModel
+
+    var body: some View {
+        GeometryReader { geo in
+            let full = CGSize(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
+            ZStack {
+                SpriteView(scene: model.scene, options: [.ignoresSiblingOrder])
+                    .id(ObjectIdentifier(model.scene))
+                    .ignoresSafeArea()
+                repairButtons(full: full, top: geo.safeAreaInsets.top)
+                VStack(spacing: 0) {
+                    HUD().padding(.horizontal, 14).padding(.top, geo.safeAreaInsets.top > 30 ? 2 : 10)
+                    Spacer()
+                    bottom.padding(.horizontal, 24).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 8 : 18)
+                }
+                overlay
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: model.selectedSlot)
+        .animation(.easeOut(duration: 0.2), value: model.paused)
+        .animation(.easeInOut(duration: 0.25), value: model.phase)
+    }
+
+    private var hasBuilding: Bool { model.buildings.contains { $0 != nil } }
+    private var canBuildMore: Bool {
+        model.buildings.contains { $0 == nil } && (model.game.canAfford(.tower) || model.game.canAfford(.fence))
+    }
+
+    @ViewBuilder private var bottom: some View {
+        switch model.phase {
+        case .prep:
+            if model.selectedSlot == nil {
+                VStack(spacing: 14) {
+                    if hasBuilding {
+                        Tip(text: T("Zombie sẽ đến từ hai lối này", "Zombies come down both paths"))
+                    } else if model.allCollected {
+                        Tip(text: T("Chạm ô trống để xây", "Tap an empty spot to build"))
+                    } else {
+                        Tip(text: T("Chạm để đi. Đến gần là tự gom.", "Tap to walk. Get close to collect."))
+                    }
+                    HStack(spacing: 14) {
+                        if canBuildMore {
+                            BigButton(title: T("Xây", "Build"), fill: hasBuilding ? Theme.white : Theme.yellow, height: 66) { model.openBuild() }
+                                .frame(maxWidth: hasBuilding ? 112 : 220)
+                        }
+                        if hasBuilding || (model.allCollected && !canBuildMore) {
+                            BigButton(title: T("Bắt đầu đợt 1", "Start wave 1"), height: 66, size: 25) { model.startWave() }
+                        }
+                    }
+                }
+            }
+        case .rest(let n):
+            BigButton(title: T("Bắt đầu đợt \(n + 1)", "Start wave \(n + 1)")) { model.startWave() }.frame(maxWidth: 320)
+        case .wave:
+            if model.fireTip {
+                Tip(text: T("Lửa trại đang bị đánh!", "The campfire is under attack!"))
+            } else if model.runnerTip {
+                Tip(text: T("Runner chạy nhanh hơn!", "Runners are faster!"))
+            }
+        default: EmptyView()
+        }
+    }
+
+    @ViewBuilder private func repairButtons(full: CGSize, top: CGFloat) -> some View {
+        if case .rest = model.phase {
+            ForEach(0..<4, id: \.self) { i in
+                if let b = model.buildings[i], b.alive, b.hp < b.maxHP {
+                    let p = GameLogic.slots[i]
+                    let ok = model.wood >= model.balance.repairWood
+                    Button { model.repair(i) } label: {
+                        VStack(spacing: -4) {
+                            Text(b.kind == .tower ? T("Sửa Tháp", "Fix tower") : T("Sửa rào", "Fix fence"))
+                            Text("\(model.balance.repairWood) Wood")
+                        }
+                        .font(Theme.title(17)).foregroundColor(Theme.ink)
+                        .frame(width: 124, height: 54)
+                        .panel(ok ? Theme.white : Color(white: 0.85), radius: 16)
+                    }
+                    .disabled(!ok)
+                    .opacity(ok ? 1 : 0.75)
+                    .position(x: full.width * p.x / 390, y: full.height * (p.y + 62) / 844 - top)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var overlay: some View {
+        if model.selectedSlot != nil, model.phase == .prep {
+            VStack { Spacer(); BuildSheet() }.ignoresSafeArea(edges: .bottom).transition(.move(edge: .bottom))
+        }
+        if model.phase == .cards { CardsView().transition(.opacity) }
+        if model.phase == .won { ResultView(won: true).transition(.opacity) }
+        if case .lost = model.phase { ResultView(won: false).transition(.opacity) }
+        if model.paused { PauseView().transition(.opacity) }
+    }
+}
+
+struct Tip: View {
+    let text: String
+    var body: some View {
+        Text(text).font(Theme.hand(21)).foregroundColor(Theme.ink)
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 16).padding(.vertical, 9)
+            .panel(radius: 17)
+            .allowsHitTesting(false)
+    }
+}
+
+struct HUD: View {
+    @EnvironmentObject var model: GameModel
+
+    private var label: String {
+        switch model.phase {
+        case .prep:
+            if model.selectedSlot != nil { return T("Chọn ô xây", "Pick a spot") }
+            let n = model.buildings.compactMap { $0 }.count
+            return n == 0 ? T("Chuẩn bị", "Get ready") : T("Đã xây \(n)", "Built \(n)")
+        case .wave(let i): return T("Đợt \(i + 1)/3 · còn \(model.left)", "Wave \(i + 1)/3 · \(model.left) left")
+        case .rest(let i): return T("Xong đợt \(i)", "Wave \(i) clear")
+        default: return ""
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 9) {
+            HStack(spacing: 10) {
+                HStack(spacing: 8) {
+                    Image("fire").resizable().scaledToFit().frame(width: 36, height: 36)
+                    GeometryReader { g in
+                        let r = CGFloat(model.fireHP) / CGFloat(max(1, model.balance.fireHP))
+                        ZStack(alignment: .leading) {
+                            Capsule().fill(Color(red: 0.9, green: 0.89, blue: 0.84))
+                            Capsule().fill(r > 0.35 ? Theme.flame : Theme.danger).frame(width: max(0, g.size.width * r))
+                            Capsule().strokeBorder(Theme.ink, lineWidth: 3)
+                        }
+                        .clipShape(Capsule())
+                    }
+                    .frame(height: 20)
+                    Text("\(model.fireHP)").font(Theme.title(19)).foregroundColor(Theme.ink).monospacedDigit()
+                }
+                .padding(.leading, 7).padding(.trailing, 13)
+                .frame(height: 50)
+                .panel()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(T("Máu lửa trại \(model.fireHP)", "Campfire health \(model.fireHP)"))
+                Button { Sound.play("tap"); model.paused = true } label: {
+                    HStack(spacing: 6) {
+                        Capsule().frame(width: 6, height: 20)
+                        Capsule().frame(width: 6, height: 20)
+                    }
+                    .foregroundColor(Theme.ink).frame(width: 50, height: 50).panel(radius: 16)
+                }
+                .accessibilityLabel(T("Tạm dừng", "Pause"))
+            }
+            HStack(spacing: 8) {
+                if !label.isEmpty {
+                    Text(label).font(Theme.title(19)).foregroundColor(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                        .padding(.horizontal, 12).frame(height: 42).panel(Theme.yellow, radius: 15)
+                }
+                Spacer(minLength: 0)
+                Stock(icon: "wood", value: model.wood, name: "Wood")
+                Stock(icon: "gear", value: model.scrap, name: "Scrap")
+            }
+        }
+    }
+}
+
+struct Stock: View {
+    let icon: String
+    let value: Int
+    let name: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(icon).resizable().scaledToFit().frame(width: icon == "wood" ? 40 : 28, height: 30)
+            Text("\(value)").font(Theme.title(20)).foregroundColor(Theme.ink).monospacedDigit()
+        }
+        .padding(.leading, 7).padding(.trailing, 12)
+        .frame(height: 42).panel(radius: 15)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(name) \(value)")
+    }
+}
+
+struct BuildSheet: View {
+    @EnvironmentObject var model: GameModel
+
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack {
+                Text(T("Xây gì ở ô này?", "Build what here?")).font(Theme.title(24))
+                Spacer()
+                Button { Sound.play("tap"); model.selectedSlot = nil } label: {
+                    Text(T("Đóng", "Close")).font(Theme.hand(21)).underline().frame(minWidth: 52, minHeight: 44)
+                }
+            }
+            HStack(spacing: 14) {
+                option(.tower, "tower", T("Tháp", "Tower"), T("Bắn từ xa, dễ sập", "Shoots far, breaks easily"))
+                option(.fence, "fence", T("Hàng rào", "Fence"), T("Chặn đường, rất bền", "Blocks the path, very tough"))
+            }
+            Text(T("Tổng 100 Wood, 60 Scrap: không đủ xây kín 4 ô.", "100 Wood and 60 Scrap in total: not enough for all 4 spots."))
+                .font(Theme.hand(18)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundColor(Theme.ink)
+        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 36)
+        .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Theme.sand).padding(.bottom, -40))
+        .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Theme.ink, lineWidth: 4).padding(.horizontal, -4).padding(.bottom, -40))
+    }
+
+    private func option(_ kind: BuildKind, _ image: String, _ name: String, _ info: String) -> some View {
+        let s = model.game.spec(kind)
+        let lackW = max(0, s.wood - model.wood), lackS = max(0, s.scrap - model.scrap)
+        let ok = lackW == 0 && lackS == 0
+        var lack: [String] = []
+        if lackW > 0 { lack.append("\(lackW) Wood") }
+        if lackS > 0 { lack.append("\(lackS) Scrap") }
+        return Button { model.build(kind) } label: {
+            VStack(spacing: 2) {
+                Image(image).resizable().scaledToFit().frame(height: 92)
+                Text(name).font(Theme.title(23))
+                Text(info).font(Theme.hand(17)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8).frame(height: 40, alignment: .top)
+                Text(ok ? "\(s.wood) Wood · \(s.scrap) Scrap" : T("Thiếu ", "Need ") + lack.joined(separator: ", "))
+                    .font(Theme.title(16)).foregroundColor(ok ? Theme.ink : Theme.danger).lineLimit(1).minimumScaleFactor(0.6)
+            }
+            .padding(.horizontal, 8).padding(.vertical, 10)
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(ChunkyStyle(fill: ok ? Theme.white : Color(red: 0.93, green: 0.91, blue: 0.84), radius: 20))
+        .disabled(!ok)
+    }
+}
+
+struct CardsView: View {
+    @EnvironmentObject var model: GameModel
+
+    var body: some View {
+        ZStack {
+            Backdrop(name: "paper")
+            VStack(spacing: 18) {
+                Spacer(minLength: 0)
+                VStack(spacing: 2) {
+                    Text(T("Chọn 1 thẻ cho đợt cuối", "Pick 1 card for the last wave")).font(Theme.title(33)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(T("Miễn phí. Chọn rồi không đổi được.", "Free. You can't change it later.")).font(Theme.hand(20))
+                }
+                card(.tower, "tower", Theme.sky, T("Tháp bắn nhanh", "Rapid fire"), T("Tháp bắn nhanh hơn 40%", "Towers shoot 40% faster"))
+                card(.fence, "fence", Theme.grass, T("Hàng rào bền", "Tough fence"), T("Hàng rào có thêm 50% máu", "Fences get 50% more health"))
+                card(.hero, "hero", Theme.yellow, T("Đòn mạnh", "Heavy swing"), T("Nhân vật đánh mạnh hơn 25%", "You hit 25% harder"))
+                let w = model.balance.waves[model.balance.waves.count - 1]
+                Text(T("Trại của bạn: \(model.game.count(.tower)) Tháp, \(model.game.count(.fence)) Hàng rào\nĐợt cuối: \(w.shambler) Shambler, \(w.runner) Runner",
+                       "Your camp: \(model.game.count(.tower)) towers, \(model.game.count(.fence)) fences\nLast wave: \(w.shambler) Shamblers, \(w.runner) Runners"))
+                    .font(Theme.hand(19)).multilineTextAlignment(.center).padding(.top, 4)
+                Spacer(minLength: 0)
+            }
+            .foregroundColor(Theme.ink)
+            .padding(.horizontal, 24)
+        }
+    }
+
+    private func card(_ c: Card, _ image: String, _ fill: Color, _ name: String, _ info: String) -> some View {
+        Button { Sound.play("tap"); model.choose(c) } label: {
+            HStack(spacing: 12) {
+                Image(image).resizable().scaledToFit().frame(width: 108, height: 108)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(name).font(Theme.title(24)).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(info).font(Theme.hand(20)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .frame(maxWidth: .infinity).frame(minHeight: 112, maxHeight: 150)
+        }
+        .buttonStyle(ChunkyStyle(fill: fill, radius: 24))
+    }
+}
+
+struct ResultView: View {
+    @EnvironmentObject var model: GameModel
+    let won: Bool
+
+    private var cardName: String {
+        switch model.game.card {
+        case .tower: return T("Tháp bắn nhanh", "Rapid fire")
+        case .fence: return T("Hàng rào bền", "Tough fence")
+        case .hero: return T("Đòn mạnh", "Heavy swing")
+        case nil: return "–"
+        }
+    }
+
+    /// Gợi ý dựa trên trại vừa thua.
+    private var hint: String {
+        let g = model.game
+        let left = g.buildings[0] != nil || g.buildings[2] != nil
+        let right = g.buildings[1] != nil || g.buildings[3] != nil
+        if !left || !right { return T("Che cả hai lối", "Cover both paths") }
+        if g.buildings.compactMap({ $0 }).allSatisfy({ $0.kind == .fence }) { return T("Thêm một Tháp", "Add a tower") }
+        return T("Đứng gần lửa trại", "Stay near the fire")
+    }
+
+    var body: some View {
+        ZStack {
+            Backdrop(name: won ? "win_bg" : "lose_bg")
+            VStack(spacing: 0) {
+                VStack(spacing: 0) {
+                    Text(won ? T("Giữ được trại!", "Camp saved!") : T("Lửa trại đã tắt!", "The fire went out!")).font(Theme.title(42)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(won ? T("Lửa vẫn cháy qua cả 3 đợt.", "It burned through all 3 waves.") : T("Thử một cách bố trí khác xem sao.", "Try a different layout."))
+                        .font(Theme.hand(22)).multilineTextAlignment(.center)
+                }
+                .padding(.top, 22)
+                Spacer()
+                VStack(spacing: 5) {
+                    if won {
+                        row(T("Máu lửa trại", "Campfire"), "\(model.fireHP) / \(Int(model.balance.fireHP))")
+                        row(T("Công trình còn đứng", "Still standing"), "\(model.game.standing) / \(model.buildings.compactMap { $0 }.count)")
+                        row(T("Thẻ đã chọn", "Card"), cardName)
+                    } else {
+                        if case .lost(let i) = model.phase { row(T("Trụ được đến", "Reached"), T("Đợt \(i + 1)", "Wave \(i + 1)")) }
+                        row(T("Zombie còn lại", "Zombies left"), "\(model.left)")
+                        row(T("Gợi ý", "Hint"), hint)
+                    }
+                }
+                .padding(.horizontal, 20).padding(.vertical, 13)
+                .panel(radius: 22, line: 4)
+                .padding(.bottom, 24)
+                BigButton(title: won ? T("Chơi lại", "Play again") : T("Chơi lại miễn phí", "Try again, free")) { model.newGame() }
+                    .frame(maxWidth: 320).padding(.bottom, 24)
+            }
+            .foregroundColor(Theme.ink)
+            .padding(.horizontal, 32)
+        }
+    }
+
+    private func row(_ a: String, _ b: String) -> some View {
+        HStack {
+            Text(a).font(Theme.hand(21))
+            Spacer(minLength: 8)
+            Text(b).font(Theme.title(20)).lineLimit(1).minimumScaleFactor(0.6)
+        }
+    }
+}
+
+struct PauseView: View {
+    @EnvironmentObject var model: GameModel
+    var body: some View {
+        ZStack {
+            Theme.ink.opacity(0.55).ignoresSafeArea()
+            VStack(spacing: 20) {
+                Text(T("Tạm dừng", "Paused")).font(Theme.title(35)).foregroundColor(Theme.ink)
+                BigButton(title: T("Tiếp tục", "Resume"), height: 66) { model.paused = false }
+                BigButton(title: T("Chơi lại", "Restart"), fill: Theme.white, height: 60, size: 23) { model.newGame() }
+                BigButton(title: T("Về màn đầu", "Home"), fill: Theme.white, height: 54, size: 20) { model.goHome() }
+            }
+            .padding(.horizontal, 30).padding(.top, 20).padding(.bottom, 32)
+            .panel(Theme.paper, radius: 28, line: 4)
+            .padding(.horizontal, 40)
+        }
+    }
+}

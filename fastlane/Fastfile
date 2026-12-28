@@ -368,7 +368,7 @@ platform :ios do
     if bl.empty?
       say.call("What to Test") do
         rc.post("v1/betaBuildLocalizations", { data: { type: "betaBuildLocalizations",
-          attributes: { locale: "en-US", whatsNew: "Please play the first boards, flagging, continue after a bomb, and test in-app purchases (sandbox) and Restore Purchases." },
+          attributes: { locale: "en-US", whatsNew: (File.read("#{@dir}/metadata/what_to_test.txt").strip rescue "Please play the first boards, flagging, continue after a bomb, and test in-app purchases (sandbox) and Restore Purchases.") },
           relationships: { build: { data: { type: "builds", id: build["id"] } } } } })
       end
     end

@@ -75,6 +75,14 @@ jobs:
           ENV
           chmod +x scripts/*.sh
 
+      - name: Kiểm thử luật chơi (game nào có Tests/main.swift)
+        if: env.LANE == 'check' || env.LANE == 'beta' || env.LANE == 'all'
+        run: |
+          D="Games/${{ env.GAME }}"
+          [ -f "$D/Tests/main.swift" ] || exit 0
+          swiftc -O "$D/Sources/GameLogic.swift" "$D/Tests/main.swift" -o /tmp/logictest
+          /tmp/logictest "$D/Resources/balance.json"
+
       - name: Biên dịch thử (simulator, không ký)
         if: env.LANE == 'check'
         run: |

@@ -1,0 +1,365 @@
+import Foundation
+
+// Luật chơi thuần Swift: không import SpriteKit/SwiftUI để kiểm thử riêng được (Tests/main.swift).
+// Toạ độ: hệ 390 × 844, y tăng dần xuống dưới. Phần hiển thị tự đổi sang màn hình thật.
+
+struct Vec: Equatable {
+    var x: Double
+    var y: Double
+    func distance(to o: Vec) -> Double { ((x - o.x) * (x - o.x) + (y - o.y) * (y - o.y)).squareRoot() }
+    /// Tiến về đích tối đa `step`; trả về true khi đã tới.
+    mutating func move(to o: Vec, step: Double) -> Bool {
+        let d = distance(to: o)
+        if d <= step { self = o; return true }
+        x += (o.x - x) / d * step
+        y += (o.y - y) / d * step
+        return false
+    }
+}
+
+struct Balance: Codable {
+    struct Hero: Codable { var damage, interval, range, speed: Double }
+    struct Build: Codable { var wood, scrap: Int; var hp, damage, interval, range: Double }
+    struct Enemy: Codable { var hp, speed, damage, interval: Double }
+    struct Wave: Codable { var shambler, runner: Int }
+    struct Cards: Codable { var towerRate, fenceHP, heroDamage: Double }
+    struct Pickup: Codable { var kind: String; var x, y: Double; var wood, scrap: Int }
+    var startWood, startScrap: Int
+    var fireHP, reach, spawnGap: Double
+    var hero: Hero
+    var tower, fence: Build
+    var repairWood: Int
+    var repairHP: Double
+    var shambler, runner: Enemy
+    var waves: [Wave]
+    var cards: Cards
+    var pickups: [Pickup]
+}
+
+enum BuildKind: String { case tower, fence }
+enum EnemyKind: String { case shambler, runner }
+enum Card: String, CaseIterable { case tower, fence, hero }
+
+enum Phase: Equatable {
+    case prep            // gom đồ, xây
+    case wave(Int)       // đang đánh, 0...2
+    case rest(Int)       // nghỉ, sắp vào đợt này
+    case cards           // chọn thẻ sau đợt 2
+    case won
+    case lost(Int)
+}
+
+struct Building {
+    let kind: BuildKind
+    let slot: Int
+    var hp: Double
+    var maxHP: Double
+    var cooldown: Double = 0
+    var alive: Bool { hp > 0 }
+}
+
+struct Enemy {
+    let id: Int
+    let kind: EnemyKind
+    let lane: Int
+    var pos: Vec
+    var hp: Double
+    let maxHP: Double
+    var leg = 0
+    var cooldown: Double = 0
+    var attacking = false
+}
+
+struct Pickup {
+    let info: Balance.Pickup
+    var taken = false
+    var pos: Vec { Vec(x: info.x, y: info.y) }
+}
+
+enum GameEvent {
+    case collected(index: Int, wood: Int, scrap: Int)
+    case built(slot: Int)
+    case repaired(slot: Int)
+    case towerShot(slot: Int, enemy: Int, at: Vec)
+    case heroHit(enemy: Int, at: Vec)
+    case enemyHit(enemy: Int)
+    case enemyDown(enemy: Int)
+    case buildingHit(slot: Int)
+    case buildingDown(slot: Int)
+    case fireHit
+    case phase(Phase)
+}
+
+struct SeededRandom: RandomNumberGenerator {
+    var state: UInt64
+    init(seed: UInt64) { state = seed &* 0x9E37_79B9_7F4A_7C15 | 1 }
+    mutating func next() -> UInt64 {
+        state ^= state >> 12
+        state ^= state << 25
+        state ^= state >> 27
+        return state &* 0x2545_F491_4F6C_DD1D
+    }
+}
+
+final class GameLogic {
+    static let fire = Vec(x: 195, y: 620)
+    /// Ô 0,2 = lối trái (trước, sau); ô 1,3 = lối phải (trước, sau).
+    static let slots = [Vec(x: 110, y: 300), Vec(x: 280, y: 300), Vec(x: 110, y: 440), Vec(x: 280, y: 440)]
+    static let spawnY = 60.0
+    static let bendY = 470.0
+    static let pickupRange = 42.0
+    static func lane(of slot: Int) -> Int { slot % 2 }
+    static func laneX(_ lane: Int) -> Double { lane == 0 ? 110 : 280 }
+
+    let balance: Balance
+    private(set) var phase: Phase = .prep
+    private(set) var wood: Int
+    private(set) var scrap: Int
+    private(set) var fireHP: Double
+    private(set) var buildings: [Building?] = [nil, nil, nil, nil]
+    private(set) var enemies: [Enemy] = []
+    private(set) var pickups: [Pickup]
+    private(set) var card: Card?
+    private(set) var heroPos = Vec(x: 150, y: 640)
+    private(set) var heroTarget: Vec?
+    private(set) var events: [GameEvent] = []
+
+    private var queueShambler = 0
+    private var queueRunner = 0
+    private var spawnTimer = 0.0
+    private var heroCooldown = 0.0
+    private var nextID = 1
+    private var rng: SeededRandom
+
+    init(balance: Balance, seed: UInt64) {
+        self.balance = balance
+        wood = balance.startWood
+        scrap = balance.startScrap
+        fireHP = balance.fireHP
+        pickups = balance.pickups.map { Pickup(info: $0) }
+        rng = SeededRandom(seed: seed)
+    }
+
+    func drainEvents() -> [GameEvent] {
+        defer { events.removeAll(keepingCapacity: true) }
+        return events
+    }
+
+    // MARK: - Thông tin cho giao diện
+
+    func spec(_ kind: BuildKind) -> Balance.Build { kind == .tower ? balance.tower : balance.fence }
+    func canAfford(_ kind: BuildKind) -> Bool { wood >= spec(kind).wood && scrap >= spec(kind).scrap }
+    var allCollected: Bool { pickups.allSatisfy { $0.taken } }
+    var enemiesLeft: Int { queueShambler + queueRunner + enemies.count }
+    var standing: Int { buildings.compactMap { $0 }.filter { $0.alive }.count }
+    func count(_ kind: BuildKind) -> Int { buildings.compactMap { $0 }.filter { $0.kind == kind && $0.alive }.count }
+    func canRepair(_ slot: Int) -> Bool {
+        guard case .rest = phase, let b = buildings[slot], b.alive else { return false }
+        return b.hp < b.maxHP && wood >= balance.repairWood
+    }
+
+    // MARK: - Lệnh của người chơi
+
+    func moveHero(to p: Vec) {
+        heroTarget = Vec(x: min(max(p.x, 20), 370), y: min(max(p.y, 130), 730))
+    }
+
+    @discardableResult
+    func build(_ kind: BuildKind, at slot: Int) -> Bool {
+        guard phase == .prep, buildings.indices.contains(slot), buildings[slot] == nil, canAfford(kind) else { return false }
+        let s = spec(kind)
+        wood -= s.wood
+        scrap -= s.scrap
+        buildings[slot] = Building(kind: kind, slot: slot, hp: s.hp, maxHP: s.hp)
+        events.append(.built(slot: slot))
+        return true
+    }
+
+    @discardableResult
+    func repair(_ slot: Int) -> Bool {
+        guard canRepair(slot), var b = buildings[slot] else { return false }
+        wood -= balance.repairWood
+        b.hp = min(b.maxHP, b.hp + balance.repairHP)
+        buildings[slot] = b
+        events.append(.repaired(slot: slot))
+        return true
+    }
+
+    func startWave() {
+        switch phase {
+        case .prep: begin(0)
+        case .rest(let next): begin(next)
+        default: break
+        }
+    }
+
+    func choose(_ c: Card) {
+        guard phase == .cards else { return }
+        card = c
+        if c == .fence {
+            for i in buildings.indices {
+                guard var b = buildings[i], b.alive, b.kind == .fence else { continue }
+                b.hp += b.maxHP * (balance.cards.fenceHP - 1)
+                b.maxHP *= balance.cards.fenceHP
+                buildings[i] = b
+            }
+        }
+        set(.rest(balance.waves.count - 1))
+    }
+
+    private func set(_ p: Phase) {
+        phase = p
+        events.append(.phase(p))
+    }
+
+    private func begin(_ i: Int) {
+        queueShambler = balance.waves[i].shambler
+        queueRunner = balance.waves[i].runner
+        spawnTimer = 0
+        set(.wave(i))
+    }
+
+    // MARK: - Vòng lặp
+
+    func step(_ dt: Double) {
+        moveHeroStep(dt)
+        if phase == .prep { collect() }
+        guard case .wave(let index) = phase else { return }
+        spawn(dt)
+        moveEnemies(dt)
+        if fireHP <= 0 {
+            fireHP = 0
+            set(.lost(index))
+            return
+        }
+        fireTowers(dt)
+        heroAttack(dt)
+        for e in enemies where e.hp <= 0 { events.append(.enemyDown(enemy: e.id)) }
+        enemies.removeAll { $0.hp <= 0 }
+        if enemies.isEmpty && queueShambler + queueRunner == 0 { finish(index) }
+    }
+
+    private func finish(_ i: Int) {
+        if i == balance.waves.count - 1 {
+            set(.won)
+        } else if i == balance.waves.count - 2 {
+            set(.cards)
+        } else {
+            set(.rest(i + 1))
+        }
+    }
+
+    private func moveHeroStep(_ dt: Double) {
+        guard let t = heroTarget else { return }
+        if heroPos.move(to: t, step: balance.hero.speed * dt) { heroTarget = nil }
+    }
+
+    private func collect() {
+        for i in pickups.indices where !pickups[i].taken && pickups[i].pos.distance(to: heroPos) <= Self.pickupRange {
+            pickups[i].taken = true
+            let p = pickups[i].info
+            wood += p.wood
+            scrap += p.scrap
+            events.append(.collected(index: i, wood: p.wood, scrap: p.scrap))
+        }
+    }
+
+    private func spawn(_ dt: Double) {
+        let left = queueShambler + queueRunner
+        guard left > 0 else { return }
+        spawnTimer -= dt
+        guard spawnTimer <= 0 else { return }
+        let isRunner = Int.random(in: 0..<left, using: &rng) >= queueShambler
+        if isRunner { queueRunner -= 1 } else { queueShambler -= 1 }
+        let lane = Int.random(in: 0...1, using: &rng)
+        let kind: EnemyKind = isRunner ? .runner : .shambler
+        let hp = isRunner ? balance.runner.hp : balance.shambler.hp
+        enemies.append(Enemy(id: nextID, kind: kind, lane: lane, pos: Vec(x: Self.laneX(lane), y: Self.spawnY), hp: hp, maxHP: hp))
+        nextID += 1
+        spawnTimer = balance.spawnGap * Double.random(in: 0.6...1.4, using: &rng)
+    }
+
+    private func moveEnemies(_ dt: Double) {
+        for i in enemies.indices {
+            var e = enemies[i]
+            let s = e.kind == .runner ? balance.runner : balance.shambler
+            e.cooldown -= dt
+            e.attacking = false
+            let blocker = Self.slots.indices.first { k in
+                guard let b = buildings[k], b.alive, Self.lane(of: k) == e.lane else { return false }
+                let dy = Self.slots[k].y - e.pos.y
+                return dy >= 0 && dy <= balance.reach
+            }
+            if let k = blocker, var b = buildings[k] {
+                e.attacking = true
+                if e.cooldown <= 0 {
+                    b.hp -= s.damage
+                    e.cooldown = s.interval
+                    events.append(.buildingHit(slot: k))
+                    if b.hp <= 0 {
+                        b.hp = 0
+                        events.append(.buildingDown(slot: k))
+                    }
+                    buildings[k] = b
+                }
+            } else if e.pos.distance(to: Self.fire) <= balance.reach {
+                e.attacking = true
+                if e.cooldown <= 0 {
+                    fireHP -= s.damage
+                    e.cooldown = s.interval
+                    events.append(.fireHit)
+                }
+            } else {
+                let goal = e.leg == 0 ? Vec(x: Self.laneX(e.lane), y: Self.bendY) : Self.fire
+                if e.pos.move(to: goal, step: s.speed * dt) { e.leg = 1 }
+            }
+            enemies[i] = e
+        }
+    }
+
+    private func fireTowers(_ dt: Double) {
+        let rate = card == .tower ? balance.cards.towerRate : 1
+        for k in buildings.indices {
+            guard var b = buildings[k], b.kind == .tower, b.alive else { continue }
+            b.cooldown -= dt
+            if b.cooldown <= 0 {
+                let from = Self.slots[k]
+                let target = enemies.indices
+                    .filter { enemies[$0].hp > 0 && enemies[$0].pos.distance(to: from) <= balance.tower.range }
+                    .max { enemies[$0].pos.y < enemies[$1].pos.y }
+                if let t = target {
+                    enemies[t].hp -= balance.tower.damage
+                    b.cooldown = balance.tower.interval / rate
+                    events.append(.towerShot(slot: k, enemy: enemies[t].id, at: enemies[t].pos))
+                    events.append(.enemyHit(enemy: enemies[t].id))
+                }
+            }
+            buildings[k] = b
+        }
+    }
+
+    private func heroAttack(_ dt: Double) {
+        heroCooldown -= dt
+        guard heroCooldown <= 0 else { return }
+        let target = enemies.indices
+            .filter { enemies[$0].hp > 0 && enemies[$0].pos.distance(to: heroPos) <= balance.hero.range }
+            .min { enemies[$0].pos.distance(to: heroPos) < enemies[$1].pos.distance(to: heroPos) }
+        guard let t = target else { return }
+        enemies[t].hp -= balance.hero.damage * (card == .hero ? balance.cards.heroDamage : 1)
+        heroCooldown = balance.hero.interval
+        events.append(.heroHit(enemy: enemies[t].id, at: enemies[t].pos))
+        events.append(.enemyHit(enemy: enemies[t].id))
+    }
+
+    /// Zombie gần lửa trại nhất (dùng cho chế độ tự chơi khi chụp ảnh và kiểm thử).
+    var mostDangerous: Enemy? { enemies.max { $0.pos.y < $1.pos.y } }
+
+    /// Chỉ dùng khi chụp ảnh/kiểm thử: nhận đủ tài nguyên ngay.
+    func collectAllNow() {
+        for i in pickups.indices where !pickups[i].taken {
+            pickups[i].taken = true
+            wood += pickups[i].info.wood
+            scrap += pickups[i].info.scrap
+        }
+    }
+}

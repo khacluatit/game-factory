@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Màn hình bắt đầu</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&amp;family=Patrick+Hand&amp;display=swap">
+<style>
+body{margin:0}
+a{color:#22326e}a:hover{color:#16224f}
+</style>
+</helmet>
+<div style="position: relative; width: 440px; height: 956px; overflow: hidden; background: #fbf9f0; font-family: 'Patrick Hand', 'Comic Sans MS', sans-serif; color: #22326e">
+<svg aria-hidden="true" width="440" height="956" viewBox="0 0 440 956" style="position: absolute; left: 0; top: 0" fill="none" stroke="#22326e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+<!--DEFS-->
+<defs>
+<pattern id="grid" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M22 0H0V22" stroke="#cfdcf0" stroke-width="1"></path></pattern>
+<pattern id="hat" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(38)"><path d="M0 0V7" stroke="#22326e" stroke-width="1.3" stroke-opacity=".22"></path></pattern>
+<symbol id="hero" viewBox="0 0 80 100" overflow="visible">
+<path d="M28 78v14h-7M50 78v14h8" stroke-width="7"></path>
+<path d="M23 54q16-8 33 0l4 26q-20 7-41 0z" fill="#f59a23"></path><path d="M40 52l20 4 4 25q-12 4-22 3z" fill="url(#hat)" stroke="none"></path>
+<path d="M24 58q-11 6-9 17M57 58q9 1 14-5" stroke-width="6" stroke="#f3c79c"></path><path d="M66 60L78 22q5-5 8 1L72 62z" fill="#a86e3c"></path>
+<path d="M17 32q0-22 23-22t23 22-23 22-23-22z" fill="#f9d9b4"></path>
+<path d="M14 32Q10 4 40 5q29 0 26 27-7-3-9-12-16 7-33 1-3 8-10 11z" fill="#7a4a2b"></path>
+<path d="M17 17q23 9 47 0" stroke-width="4"></path><circle cx="31" cy="17" r="8" fill="#a9d4f5"></circle><circle cx="50" cy="17" r="8" fill="#a9d4f5"></circle>
+<circle cx="32" cy="37" r="2.6" fill="#22326e"></circle><circle cx="49" cy="37" r="2.6" fill="#22326e"></circle><path d="M36 45q5 4 10 0"></path>
+</symbol>
+<symbol id="sham" viewBox="0 0 80 100" overflow="visible">
+<path d="M30 78l-3 16h-7M50 78l3 16h8" stroke-width="7"></path>
+<path d="M20 52q20-9 41 0l3 28-7-3-6 5-8-5-8 5-8-5-9 4z" fill="#7d8fc4"></path><path d="M42 50l19 4 2 24-20 2z" fill="url(#hat)" stroke="none"></path>
+<path d="M22 58L4 64M58 58l18 8" stroke-width="7" stroke="#8fbf6a"></path>
+<path d="M14 32q-1-24 26-24t27 24q-1 23-27 23T14 32z" fill="#a9d47f"></path><path d="M44 9q24 3 22 24-2 20-24 21 10-20 2-45z" fill="url(#hat)" stroke="none"></path>
+<path d="M30 9l2-8 6 6 5-7 3 8" fill="#567a3d"></path>
+<circle cx="30" cy="30" r="8" fill="#fff"></circle><circle cx="51" cy="31" r="6" fill="#fff"></circle><circle cx="31" cy="32" r="2.4" fill="#22326e"></circle><circle cx="50" cy="33" r="2.2" fill="#22326e"></circle>
+<path d="M29 45q12-5 22 1M36 43v5M44 43v5"></path>
+</symbol>
+<symbol id="run" viewBox="0 0 80 100" overflow="visible">
+<path d="M34 72L18 90l-7-4M46 70l16 10-4 12" stroke-width="6"></path>
+<path d="M26 48q14-8 29 1l-2 25q-14 4-24-1z" fill="#e0605a"></path><path d="M41 45l14 5-2 23-12 2z" fill="url(#hat)" stroke="none"></path>
+<path d="M28 53L8 48M54 53l18-10" stroke-width="6" stroke="#8fc6a5"></path>
+<path d="M20 28q2-20 22-19t21 21q-2 19-23 18T20 28z" fill="#b5e3c4"></path>
+<path d="M21 20q21-9 42 2l-1 7q-20-9-41-2z" fill="#f59a23"></path><path d="M63 24l13-5-5 12z" fill="#f59a23"></path>
+<path d="M28 31l10 3M56 32l-10 3" stroke-width="4"></path><path d="M33 41l4-3 4 3 4-3 4 3"></path>
+<path d="M-6 30h12M-10 60h13M-4 76h9" stroke="#7fb2e5"></path>
+</symbol>
+<symbol id="tower" viewBox="0 0 100 130" overflow="visible">
+<path d="M26 62L16 122M74 62l10 60M22 88l56 26M78 88l-56 26" stroke-width="8" stroke="#22326e"></path><path d="M26 62L16 122M74 62l10 60M22 88l56 26M78 88l-56 26" stroke-width="3.5" stroke="#c98d4f"></path>
+<path d="M14 40h72v25H14z" fill="#d9a05c"></path><path d="M32 40v25M50 40v25M68 40v25"></path><path d="M50 40h36v25H50z" fill="url(#hat)" stroke="none"></path>
+<path d="M22 40V22M78 40V22"></path><path d="M6 24L50 2l44 22z" fill="#f59a23"></path><path d="M50 2l44 22H50z" fill="url(#hat)" stroke="none"></path>
+<path d="M38 40v-9q12-8 24 0v9z" fill="#89949c"></path><path d="M50 32V14" stroke-width="7"></path>
+</symbol>
+<symbol id="fence" viewBox="0 0 130 70" overflow="visible">
+<path d="M4 30h122v9H4zM4 50h122v9H4z" fill="#c98d4f"></path>
+<path d="M12 66V16l8-11 8 11v50zM38 66V16l8-11 8 11v50zM64 66V16l8-11 8 11v50zM90 66V16l8-11 8 11v50z" fill="#e2b072"></path>
+<path d="M20 5l8 11v50h-8zM46 5l8 11v50h-8zM72 5l8 11v50h-8zM98 5l8 11v50h-8z" fill="url(#hat)" stroke="none"></path>
+<path d="M112 66V22l6-8 6 8v44z" fill="#e2b072"></path>
+</symbol>
+<symbol id="fire" viewBox="0 0 120 120" overflow="visible">
+<ellipse cx="60" cy="104" rx="56" ry="14" fill="#ffd25e" stroke="none" opacity=".7"></ellipse>
+<path d="M18 104l84-20M18 84l84 20" stroke-width="15"></path><path d="M18 104l84-20M18 84l84 20" stroke-width="9" stroke="#a86e3c"></path>
+<path d="M60 4q8 22 24 34t8 36-32 22-33-22 6-32q4 10 11 12Q40 26 60 4z" fill="#f5832a"></path>
+<path d="M61 40q4 14 13 21t2 20-16 11-17-11 5-17q3 5 6 5 0-16 7-29z" fill="#ffd25e"></path>
+<path d="M8 110q6-9 14 0zM98 110q7-9 15 0zM36 116q7-8 15 0zM70 116q7-8 15 0z" fill="#b8c2cb"></path>
+</symbol>
+<symbol id="wood" viewBox="0 0 90 60" overflow="visible">
+<path d="M10 34h64v20H10zM22 14h56v20H22z" fill="#c98d4f"></path><path d="M30 42h30M42 22h24" stroke-width="2"></path>
+<circle cx="12" cy="44" r="11" fill="#f0cf9b"></circle><circle cx="12" cy="44" r="4"></circle><circle cx="24" cy="24" r="11" fill="#f0cf9b"></circle><circle cx="24" cy="24" r="4"></circle>
+</symbol>
+<symbol id="wreck" viewBox="0 0 120 74" overflow="visible">
+<path d="M4 56V36l22-6 12-20h42l14 20 20 6v20z" fill="#8fb4de"></path><path d="M60 10h20l14 20 20 6v20H60z" fill="url(#hat)" stroke="none"></path>
+<path d="M34 30l9-14h14v14zM63 16h14l9 14H63z" fill="#eef5fb"></path><path d="M66 18l6 5-4 5"></path>
+<circle cx="28" cy="58" r="11" fill="#89949c"></circle><circle cx="28" cy="58" r="4"></circle><path d="M80 66h24" stroke-width="8"></path><path d="M100 22q-5-7 2-12t0-10" stroke="#89949c"></path>
+</symbol>
+<symbol id="tree" viewBox="0 0 80 110" overflow="visible">
+<path d="M33 60h14v44H33z" fill="#a86e3c"></path><path d="M40 4l24 34H52l20 26H8l20-26H16z" fill="#8cc06f"></path><path d="M40 4l24 34H52l20 26H40z" fill="url(#hat)" stroke="none"></path>
+</symbol>
+</defs>
+<!--/DEFS-->
+<path d="M0 0H440V956H0z" fill="url(#grid)" stroke="none"></path>
+<circle cx="348" cy="330" r="42" fill="#ffd25e"></circle>
+<path d="M0 520V414h34v-46h40v32h30v-66h46v78h28v-40h42v62h36v-84h44v72h38v-44h38v70h64v72z" fill="#a9c6ea"></path>
+<path d="M84 372h10M84 392h10M118 354h12M118 376h12M284 378h14M284 400h14M352 412h12" stroke-width="4"></path>
+<path d="M-10 540q90-60 210-34t260-22v490H-10z" fill="#cfe3a6"></path><path d="M250 510q110 14 200-26v470H300q-60-240-50-444z" fill="url(#hat)" stroke="none"></path>
+<path d="M150 960q10-150 60-230t10-226q70 110 70 226t60 230z" fill="#efdcae"></path>
+<use href="#sham" x="150" y="430" width="52" height="65"></use><use href="#run" x="238" y="446" width="46" height="58"></use><use href="#sham" x="306" y="428" width="44" height="55"></use>
+<use href="#tree" x="-14" y="520" width="92" height="126"></use><use href="#tree" x="372" y="500" width="92" height="126"></use>
+<use href="#tower" x="26" y="544" width="150" height="195"></use>
+<use href="#fence" x="268" y="600" width="164" height="88"></use>
+<use href="#fire" x="190" y="650" width="130" height="130"></use>
+<use href="#hero" x="92" y="668" width="112" height="140"></use>
+</svg>
+<div style="position: absolute; left: 20px; right: 20px; top: 84px; text-align: center">
+<h1 style="margin: 0; font-family: 'Baloo 2', 'Arial Rounded MT Bold', sans-serif; font-weight: 800; font-size: 76px; line-height: 66px; color: #7fb2e5; -webkit-text-stroke: 12px #22326e; paint-order: stroke fill; transform: rotate(-3deg)">Zombie<br><span style="color: #f59a23">Camp</span><br>Builder</h1>
+</div>
+<a href="Prep.dc.html" style="position: absolute; left: 60px; bottom: 74px; width: 320px; height: 76px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: #ffd25e; border: 4px solid #22326e; border-radius: 24px 20px 26px 18px; box-shadow: 0 7px 0 #22326e; font-family: 'Baloo 2', sans-serif; font-weight: 800; font-size: 32px; text-decoration: none; color: #22326e">Chơi ngay</a>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":440,"height":956}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>
