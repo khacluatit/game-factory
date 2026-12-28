@@ -15,6 +15,9 @@ enum Theme {
     static func hand(_ s: CGFloat) -> Font { .custom("PatrickHand-Regular", fixedSize: s) }
 }
 
+/// Máy thấp như iPhone SE.
+@MainActor let shortScreen = UIScreen.main.bounds.height < 700
+
 /// Tiếng Việt khi máy dùng tiếng Việt, còn lại tiếng Anh.
 func T(_ vi: String, _ en: String) -> String {
     (Bundle.main.preferredLocalizations.first ?? "en").hasPrefix("vi") ? vi : en

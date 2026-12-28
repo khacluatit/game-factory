@@ -14,6 +14,7 @@ struct HomeView: View {
                     LogoLine(text: "Camp", color: Color(red: 0.961, green: 0.604, blue: 0.137))
                     LogoLine(text: "Builder", color: Color(red: 0.498, green: 0.698, blue: 0.898))
                 }
+                .scaleEffect(shortScreen ? 0.8 : 1, anchor: .top)
                 .rotationEffect(.degrees(-3))
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Zombie Camp Builder")
@@ -261,11 +262,13 @@ struct BuildSheet: View {
                 option(.tower, "tower", T("Tháp", "Tower"), T("Bắn từ xa, dễ sập", "Shoots far, breaks easily"))
                 option(.fence, "fence", T("Hàng rào", "Fence"), T("Chặn đường, rất bền", "Blocks the path, very tough"))
             }
-            Text(T("Tổng 100 Wood, 60 Scrap: không đủ xây kín 4 ô.", "100 Wood and 60 Scrap in total: not enough for all 4 spots."))
-                .font(Theme.hand(18)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            if !shortScreen {
+                Text(T("Tổng 100 Wood, 60 Scrap: không đủ xây kín 4 ô.", "100 Wood and 60 Scrap in total: not enough for all 4 spots."))
+                    .font(Theme.hand(18)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            }
         }
         .foregroundColor(Theme.ink)
-        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 36)
+        .padding(.horizontal, 20).padding(.top, shortScreen ? 6 : 14).padding(.bottom, shortScreen ? 22 : 36)
         .background(RoundedRectangle(cornerRadius: 28, style: .continuous).fill(Theme.sand).padding(.bottom, -40))
         .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).strokeBorder(Theme.ink, lineWidth: 4).padding(.horizontal, -4).padding(.bottom, -40))
     }
@@ -279,7 +282,7 @@ struct BuildSheet: View {
         if lackS > 0 { lack.append("\(lackS) Scrap") }
         return Button { model.build(kind) } label: {
             VStack(spacing: 2) {
-                Image(image).resizable().scaledToFit().frame(height: 92)
+                Image(image).resizable().scaledToFit().frame(height: shortScreen ? 50 : 92)
                 Text(name).font(Theme.title(23))
                 Text(info).font(Theme.hand(17)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8).frame(height: 40, alignment: .top)
                 Text(ok ? "\(s.wood) Wood · \(s.scrap) Scrap" : T("Thiếu ", "Need ") + lack.joined(separator: ", "))
@@ -361,7 +364,7 @@ struct ResultView: View {
 
     var body: some View {
         ZStack {
-            Backdrop(name: won ? "win_bg" : "lose_bg")
+            Backdrop(name: won ? "win_bg" : "lose_bg", alignment: .bottom)
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
                     Text(won ? T("Giữ được trại!", "Camp saved!") : T("Lửa trại đã tắt!", "The fire went out!")).font(Theme.title(42)).lineLimit(1).minimumScaleFactor(0.6)
