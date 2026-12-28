@@ -9,7 +9,7 @@ struct HomeView: View {
             Backdrop(name: "home_bg", alignment: .bottom)
             VStack(spacing: 0) {
                 Spacer().frame(height: 26)
-                VStack(spacing: -34) {
+                VStack(spacing: -54) {
                     LogoLine(text: "Zombie", color: Color(red: 0.498, green: 0.698, blue: 0.898))
                     LogoLine(text: "Camp", color: Color(red: 0.961, green: 0.604, blue: 0.137))
                     LogoLine(text: "Builder", color: Color(red: 0.498, green: 0.698, blue: 0.898))

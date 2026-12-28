@@ -13,6 +13,10 @@ rm -f "$OUT"/*.png
 "$ROOT/scripts/gen.sh" "$GAME_NAME"
 cd "$GAME_DIR"
 
+# SHOT_DEVICE đặt trong game.env mà máy CI chưa có (vd iPhone SE) → tạo mới
+if [[ -n "${SHOT_DEVICE:-}" ]] && ! xcrun simctl list devices available | grep -qF "$SHOT_DEVICE ("; then
+  xcrun simctl create "$SHOT_DEVICE" "$SHOT_DEVICE" || true
+fi
 UDID=$(xcrun simctl list devices available -j | python3 -c "
 import json,sys
 d=json.load(sys.stdin)['devices']

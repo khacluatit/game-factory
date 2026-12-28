@@ -120,7 +120,7 @@ final class GameLogic {
     private(set) var enemies: [Enemy] = []
     private(set) var pickups: [Pickup]
     private(set) var card: Card?
-    private(set) var heroPos = Vec(x: 150, y: 640)
+    private(set) var heroPos = Vec(x: 135, y: 700)
     private(set) var heroTarget: Vec?
     private(set) var events: [GameEvent] = []
 
