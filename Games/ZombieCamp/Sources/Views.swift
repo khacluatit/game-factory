@@ -380,6 +380,7 @@ struct ResultView: View {
                         .font(Theme.hand(22)).multilineTextAlignment(.center)
                 }
                 .foregroundColor(won ? Theme.ink : Theme.white)
+                .shadow(color: won ? .clear : Theme.ink.opacity(0.75), radius: 2, x: 0, y: 1)
                 .padding(.top, 22)
                 Spacer()
                 VStack(spacing: 5) {
