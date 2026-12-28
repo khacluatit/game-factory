@@ -6,7 +6,7 @@ struct HomeView: View {
 
     var body: some View {
         ZStack {
-            Backdrop(name: "home_bg", alignment: .bottom)
+            Backdrop(name: "home_bg", alignment: .bottom, shift: 44)
             VStack(spacing: 0) {
                 Spacer().frame(height: 26)
                 VStack(spacing: -54) {
@@ -49,9 +49,14 @@ struct LogoLine: View {
 struct Backdrop: View {
     let name: String
     var alignment: Alignment = .center
+    /// Dời tranh sang phải (điểm) để nhân vật bên trái không bị cắt trên máy dài.
+    var shift: CGFloat = 0
     var body: some View {
         GeometryReader { g in
+            // Tranh 2:3; chỉ dời trong phần thừa hai bên để không hở nền
+            let spare = max(0, g.size.height * 2 / 3 * 1.02 - g.size.width) / 2
             Image(name).resizable().scaledToFill()
+                .offset(x: min(shift, spare))
                 .frame(width: g.size.width, height: g.size.height, alignment: alignment)
                 .clipped()
         }
@@ -367,13 +372,14 @@ struct ResultView: View {
 
     var body: some View {
         ZStack {
-            Backdrop(name: won ? "win_bg" : "lose_bg", alignment: .bottom)
+            Backdrop(name: won ? "win_bg" : "lose_bg", alignment: .bottom, shift: won ? 34 : 0)
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
                     Text(won ? T("Giữ được trại!", "Camp saved!") : T("Lửa trại đã tắt!", "The fire went out!")).font(Theme.title(42)).lineLimit(1).minimumScaleFactor(0.6)
                     Text(won ? T("Lửa vẫn cháy qua cả 3 đợt.", "It burned through all 3 waves.") : T("Thử một cách bố trí khác xem sao.", "Try a different layout."))
                         .font(Theme.hand(22)).multilineTextAlignment(.center)
                 }
+                .foregroundColor(won ? Theme.ink : Theme.white)
                 .padding(.top, 22)
                 Spacer()
                 VStack(spacing: 5) {
