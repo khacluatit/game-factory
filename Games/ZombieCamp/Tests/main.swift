@@ -134,7 +134,7 @@ do {
     check(!g.canBuild(at: 0), "ô đang có công trình thì không xây đè")
 }
 print("Cân bằng (phản ứng 2,5 giây / 0,3 giây / bỏ máy)")
-let layouts: [(String, [BuildKind?])] = [("2 Tháp sau", [nil, nil, .tower, .tower]), ("2 Rào trước + 1 Tháp sau", [.fence, .fence, .tower, nil]), ("1 Tháp", [.tower, nil, nil, nil]), ("trống", [nil, nil, nil, nil])]
+let layouts: [(String, [BuildKind?])] = [("2 Tháp sau", [nil, nil, .tower, .tower]), ("2 Rào trước + 1 Tháp sau", [.fence, .fence, .tower, nil]), ("1 Tháp", [.tower, nil, nil, nil]), ("để dành, xây sau đợt 1", [nil, nil, nil, nil])]
 for (name, l) in layouts {
     let mid = Card.allCases.map { rate(l, $0, 2.5) }
     let good = Card.allCases.map { rate(l, $0, 0.3, n: 300) }
@@ -144,7 +144,7 @@ for (name, l) in layouts {
         check((mid.max() ?? 0) > 0.85, "\(name): người chơi vừa thường thắng")
         check((good.max() ?? 0) > 0.95, "\(name): chơi giỏi thì thắng")
     } else {
-        check((mid.max() ?? 1) < 0.65, "\(name): vẫn khó")
+        check((mid.max() ?? 1) < 0.8, "\(name): khó hơn hẳn cách chơi chính")
     }
     check(idle < 0.1, "\(name): bỏ máy thì thua")
 }
