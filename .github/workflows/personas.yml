@@ -1,0 +1,20 @@
+# Các vai người chơi AI chơi thử trên luật thật (Linux)
+name: Personas
+on:
+  push:
+    paths: ["Games/**/Tests/personas/**", ".github/workflows/personas.yml"]
+permissions:
+  contents: read
+jobs:
+  play:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Play
+        run: |
+          set -o pipefail
+          cd Games/ZombieCamp
+          swiftc -O Sources/GameLogic.swift Tests/personas/main.swift -o /tmp/p 2>&1 | tee /tmp/b.log || { echo "::error::$(grep error: /tmp/b.log | head -8 | tr '\n' '|')"; exit 1; }
+          /tmp/p Resources/balance.json | tee /tmp/o.log
+          for k in A B C D E; do echo "::notice title=$k::$(awk -v k="== $k." 'index($0,"== ")==1{f=index($0,k)==1} f' /tmp/o.log | tr '\n' '|')"; done
