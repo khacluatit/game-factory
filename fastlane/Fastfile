@@ -345,6 +345,25 @@ platform :ios do
       n = (rc.get("v1/betaGroups/#{x['id']}/betaTesters", { limit: 50 }).body["data"] || []).map { |t| t["attributes"]["state"] || t["attributes"]["inviteType"] } rescue []
       $stdout.puts "::notice::Nhóm #{x['attributes']['name']}: #{n.size} người thử #{n.join(',')}"
     end
+    # Chẩn đoán: build có thử nội bộ được chưa, lời mời đang ở trạng thái nào
+    if build
+      d = rc.get("v1/builds/#{build['id']}/buildBetaDetail").body["data"]["attributes"] rescue {}
+      $stdout.puts "::notice::Build #{build['attributes']['version']} #{build['attributes']['processingState']} hết hạn=#{build['attributes']['expired']} minOS=#{build['attributes']['minOsVersion']} mã hoá=#{build['attributes']['usesNonExemptEncryption'].inspect} nội bộ=#{d['internalBuildState']}"
+    end
+    groups.each do |x|
+      bs = (rc.get("v1/betaGroups/#{x['id']}/builds", { limit: 10 }).body["data"] || []).map { |b| b["attributes"]["version"] } rescue ["lỗi"]
+      $stdout.puts "::notice::Nhóm #{x['attributes']['name']}: mọi build=#{x['attributes']['hasAccessToAllBuilds'].inspect} build=#{bs.join(',')}"
+      next unless ENV["RESEND_INVITE"] == "1"
+      (rc.get("v1/betaGroups/#{x['id']}/betaTesters", { limit: 50 }).body["data"] || []).each do |t|
+        next unless t["attributes"]["state"] == "INVITED" && emails.include?(t["attributes"]["email"].to_s.downcase)
+        r = say.call("Gửi lại lời mời TestFlight") do
+          rc.post("v1/betaTesterInvitations", { data: { type: "betaTesterInvitations", relationships: {
+            app: { data: { type: "apps", id: app.id } }, betaTester: { data: { type: "betaTesters", id: t["id"] } } } } })
+          true
+        end
+        $stdout.puts "::notice::Gửi lại lời mời: #{r ? 'OK' : 'LỖI'}"
+      end
+    end
     next unless need_review && build
     UI.user_error!("Build chưa xử lý xong, chạy lại lane testers sau ít phút") unless build["attributes"]["processingState"] == "VALID"
     ext = groups.find { |x| x["attributes"]["isInternalGroup"] == false }
