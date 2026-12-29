@@ -18,20 +18,23 @@ struct Vec: Equatable {
 }
 
 struct Balance: Codable {
-    struct Hero: Codable { var damage, interval, range, speed: Double }
+    struct Hero: Codable { var damage, interval, range, speed, windup: Double }
     struct Build: Codable { var wood, scrap: Int; var hp, damage, interval, range: Double }
-    struct Enemy: Codable { var hp, speed, damage, interval: Double }
+    struct Enemy: Codable { var hp, speed, damage, interval, windup: Double }
+    struct Reward: Codable { var wood, scrap: Int }
     struct Wave: Codable { var shambler, runner: Int }
     struct Cards: Codable { var towerRate, fenceHP, heroDamage: Double }
     struct Pickup: Codable { var kind: String; var x, y: Double; var wood, scrap: Int }
     var startWood, startScrap: Int
-    var fireHP, reach, spawnGap: Double
+    var fireHP, reach, spawnGap, clearPause: Double
     var hero: Hero
     var tower, fence: Build
     var repairWood: Int
     var repairHP: Double
     var shambler, runner: Enemy
     var waves: [Wave]
+    /// Thưởng sau mỗi đợt (trừ đợt cuối).
+    var rewards: [Reward]
     var cards: Cards
     var pickups: [Pickup]
 }
@@ -43,7 +46,8 @@ enum Card: String, CaseIterable { case tower, fence, hero }
 enum Phase: Equatable {
     case prep            // gom đồ, xây
     case wave(Int)       // đang đánh, 0...2
-    case rest(Int)       // nghỉ, sắp vào đợt này
+    case cleared(Int)    // vừa xong đợt: nhịp nghỉ ngắn, nhận thưởng
+    case rest(Int)       // nghỉ, sắp vào đợt này: sửa, xây thêm, xây lại
     case cards           // chọn thẻ sau đợt 2
     case won
     case lost(Int)
@@ -81,8 +85,10 @@ enum GameEvent {
     case built(slot: Int)
     case repaired(slot: Int)
     case towerShot(slot: Int, enemy: Int, at: Vec)
+    case heroSwing(at: Vec)
     case heroHit(enemy: Int, at: Vec)
-    case enemyHit(enemy: Int)
+    case enemyHit(enemy: Int, damage: Int)
+    case reward(wood: Int, scrap: Int)
     case enemyDown(enemy: Int)
     case buildingHit(slot: Int)
     case buildingDown(slot: Int)
@@ -128,6 +134,8 @@ final class GameLogic {
     private var queueRunner = 0
     private var spawnTimer = 0.0
     private var heroCooldown = 0.0
+    private var heroWindup = 0.0
+    private var clearTimer = 0.0
     private var nextID = 1
     private var rng: SeededRandom
 
@@ -153,6 +161,14 @@ final class GameLogic {
     var enemiesLeft: Int { queueShambler + queueRunner + enemies.count }
     var standing: Int { buildings.compactMap { $0 }.filter { $0.alive }.count }
     func count(_ kind: BuildKind) -> Int { buildings.compactMap { $0 }.filter { $0.kind == kind && $0.alive }.count }
+    /// Ô xây được lúc này: trước đợt 1 hoặc giữa các đợt, ô trống hoặc công trình đã sập.
+    func canBuild(at slot: Int) -> Bool {
+        guard buildings.indices.contains(slot) else { return false }
+        switch phase {
+        case .prep, .rest: return !(buildings[slot]?.alive ?? false)
+        default: return false
+        }
+    }
     func canRepair(_ slot: Int) -> Bool {
         guard case .rest = phase, let b = buildings[slot], b.alive else { return false }
         return b.hp < b.maxHP && wood >= balance.repairWood
@@ -166,11 +182,13 @@ final class GameLogic {
 
     @discardableResult
     func build(_ kind: BuildKind, at slot: Int) -> Bool {
-        guard phase == .prep, buildings.indices.contains(slot), buildings[slot] == nil, canAfford(kind) else { return false }
+        guard canBuild(at: slot), canAfford(kind) else { return false }
         let s = spec(kind)
         wood -= s.wood
         scrap -= s.scrap
-        buildings[slot] = Building(kind: kind, slot: slot, hp: s.hp, maxHP: s.hp)
+        // Đã chọn thẻ hàng rào thì rào xây sau cũng được cộng máu
+        let hp = s.hp * (kind == .fence && card == .fence ? balance.cards.fenceHP : 1)
+        buildings[slot] = Building(kind: kind, slot: slot, hp: hp, maxHP: hp)
         events.append(.built(slot: slot))
         return true
     }
@@ -224,6 +242,11 @@ final class GameLogic {
     func step(_ dt: Double) {
         moveHeroStep(dt)
         if phase == .prep { collect() }
+        if case .cleared(let i) = phase {
+            clearTimer -= dt
+            if clearTimer <= 0 { advance(i) }
+            return
+        }
         guard case .wave(let index) = phase else { return }
         spawn(dt)
         moveEnemies(dt)
@@ -240,6 +263,18 @@ final class GameLogic {
     }
 
     private func finish(_ i: Int) {
+        clearTimer = balance.clearPause
+        heroWindup = 0
+        set(.cleared(i))
+        if balance.rewards.indices.contains(i), i < balance.waves.count - 1 {
+            let r = balance.rewards[i]
+            wood += r.wood
+            scrap += r.scrap
+            events.append(.reward(wood: r.wood, scrap: r.scrap))
+        }
+    }
+
+    private func advance(_ i: Int) {
         if i == balance.waves.count - 1 {
             set(.won)
         } else if i == balance.waves.count - 2 {
@@ -284,6 +319,7 @@ final class GameLogic {
             var e = enemies[i]
             let s = e.kind == .runner ? balance.runner : balance.shambler
             e.cooldown -= dt
+            let wasAttacking = e.attacking
             e.attacking = false
             let blocker = Self.slots.indices.first { k in
                 guard let b = buildings[k], b.alive, Self.lane(of: k) == e.lane else { return false }
@@ -292,6 +328,7 @@ final class GameLogic {
             }
             if let k = blocker, var b = buildings[k] {
                 e.attacking = true
+                if !wasAttacking { e.cooldown = max(e.cooldown, s.windup) }
                 if e.cooldown <= 0 {
                     b.hp -= s.damage
                     e.cooldown = s.interval
@@ -304,6 +341,7 @@ final class GameLogic {
                 }
             } else if e.pos.distance(to: Self.fire) <= balance.reach {
                 e.attacking = true
+                if !wasAttacking { e.cooldown = max(e.cooldown, s.windup) }
                 if e.cooldown <= 0 {
                     fireHP -= s.damage
                     e.cooldown = s.interval
@@ -331,24 +369,35 @@ final class GameLogic {
                     enemies[t].hp -= balance.tower.damage
                     b.cooldown = balance.tower.interval / rate
                     events.append(.towerShot(slot: k, enemy: enemies[t].id, at: enemies[t].pos))
-                    events.append(.enemyHit(enemy: enemies[t].id))
+                    events.append(.enemyHit(enemy: enemies[t].id, damage: Int(balance.tower.damage)))
                 }
             }
             buildings[k] = b
         }
     }
 
+    /// Lấy đà rồi mới trúng: đòn được tính khi gậy quất tới.
     private func heroAttack(_ dt: Double) {
         heroCooldown -= dt
-        guard heroCooldown <= 0 else { return }
-        let target = enemies.indices
-            .filter { enemies[$0].hp > 0 && enemies[$0].pos.distance(to: heroPos) <= balance.hero.range }
-            .min { enemies[$0].pos.distance(to: heroPos) < enemies[$1].pos.distance(to: heroPos) }
-        guard let t = target else { return }
-        enemies[t].hp -= balance.hero.damage * (card == .hero ? balance.cards.heroDamage : 1)
+        if heroWindup > 0 {
+            heroWindup -= dt
+            guard heroWindup <= 0, let t = heroTargetIndex(balance.hero.range * 1.2) else { return }
+            let damage = balance.hero.damage * (card == .hero ? balance.cards.heroDamage : 1)
+            enemies[t].hp -= damage
+            events.append(.heroHit(enemy: enemies[t].id, at: enemies[t].pos))
+            events.append(.enemyHit(enemy: enemies[t].id, damage: Int(damage)))
+            return
+        }
+        guard heroCooldown <= 0, let t = heroTargetIndex(balance.hero.range) else { return }
         heroCooldown = balance.hero.interval
-        events.append(.heroHit(enemy: enemies[t].id, at: enemies[t].pos))
-        events.append(.enemyHit(enemy: enemies[t].id))
+        heroWindup = balance.hero.windup
+        events.append(.heroSwing(at: enemies[t].pos))
+    }
+
+    private func heroTargetIndex(_ range: Double) -> Int? {
+        enemies.indices
+            .filter { enemies[$0].hp > 0 && enemies[$0].pos.distance(to: heroPos) <= range }
+            .min { enemies[$0].pos.distance(to: heroPos) < enemies[$1].pos.distance(to: heroPos) }
     }
 
     /// Zombie gần lửa trại nhất (dùng cho chế độ tự chơi khi chụp ảnh và kiểm thử).

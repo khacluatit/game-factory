@@ -1,0 +1,240 @@
+import SpriteKit
+import UIKit
+
+/// Kho texture dùng chung, nạp một lần để không khựng khi khung hình đầu tiên hiện ra.
+enum Art {
+    private static var cache: [String: SKTexture] = [:]
+    static func texture(_ name: String) -> SKTexture {
+        if let t = cache[name] { return t }
+        let t = SKTexture(imageNamed: name)
+        cache[name] = t
+        return t
+    }
+    static func frames(_ base: String, _ n: Int) -> [SKTexture] { (1...n).map { texture("\(base)\($0)") } }
+
+    static func preload() {
+        var all: [SKTexture] = []
+        for a in ["sham", "run"] {
+            all += frames(a + "_walk", 6) + frames(a + "_atk", 4) + frames(a + "_hurt", 1) + frames(a + "_down", 4)
+        }
+        all += frames("hero_walk", 6) + frames("hero_idle", 2) + frames("hero_atk", 4) + frames("fire_burn", 4)
+        SKTexture.preload(all) {}
+    }
+
+    private static func draw(_ name: String, _ size: CGSize, _ body: (CGContext) -> Void) -> SKTexture {
+        if let t = cache[name] { return t }
+        let t = SKTexture(image: UIGraphicsImageRenderer(size: size).image { body($0.cgContext) })
+        cache[name] = t
+        return t
+    }
+
+    static let ink = UIColor(red: 0.169, green: 0.204, blue: 0.259, alpha: 1)
+
+    /// Cụm bụi vẽ tay.
+    static var dust: SKTexture {
+        draw("fx_dust", CGSize(width: 34, height: 28)) { c in
+            let p = UIBezierPath()
+            for (x, y, r) in [(11.0, 17.0, 7.5), (19.0, 11.5, 7.5), (24.0, 18.0, 6.5)] as [(CGFloat, CGFloat, CGFloat)] {
+                p.append(UIBezierPath(ovalIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r)))
+            }
+            UIColor(red: 0.45, green: 0.38, blue: 0.27, alpha: 1).setStroke()
+            p.lineWidth = 3
+            p.stroke()
+            UIColor(red: 0.95, green: 0.89, blue: 0.75, alpha: 1).setFill()
+            p.fill()
+            UIColor(red: 0.8, green: 0.7, blue: 0.5, alpha: 1).setStroke()
+            for i in 0..<3 {
+                let l = UIBezierPath()
+                l.move(to: CGPoint(x: 10 + CGFloat(i) * 5, y: 21))
+                l.addLine(to: CGPoint(x: 15 + CGFloat(i) * 5, y: 13))
+                l.lineWidth = 1.2
+                l.stroke()
+            }
+            _ = c
+        }
+    }
+
+    /// Mảnh gỗ văng.
+    static var plank: SKTexture {
+        draw("fx_plank", CGSize(width: 30, height: 14)) { _ in
+            let p = UIBezierPath()
+            p.move(to: CGPoint(x: 3, y: 4)); p.addLine(to: CGPoint(x: 24, y: 2)); p.addLine(to: CGPoint(x: 28, y: 6))
+            p.addLine(to: CGPoint(x: 25, y: 8)); p.addLine(to: CGPoint(x: 27, y: 11)); p.addLine(to: CGPoint(x: 4, y: 12)); p.close()
+            UIColor(red: 0.72, green: 0.5, blue: 0.29, alpha: 1).setFill()
+            p.fill()
+            UIColor(red: 0.9, green: 0.74, blue: 0.52, alpha: 0.9).setStroke()
+            for x in stride(from: 6, through: 20, by: 5) {
+                let l = UIBezierPath()
+                l.move(to: CGPoint(x: x, y: 10)); l.addLine(to: CGPoint(x: x + 5, y: 5))
+                l.lineWidth = 1.2
+                l.stroke()
+            }
+            ink.setStroke()
+            p.lineWidth = 2
+            p.lineJoinStyle = .round
+            p.stroke()
+        }
+    }
+
+    /// Đạn đá nhỏ có viền.
+    static var pellet: SKTexture {
+        draw("fx_pellet", CGSize(width: 16, height: 16)) { _ in
+            let p = UIBezierPath(ovalIn: CGRect(x: 2.5, y: 2.5, width: 11, height: 11))
+            UIColor(red: 1, green: 0.78, blue: 0.3, alpha: 1).setFill()
+            p.fill()
+            UIColor(red: 0.72, green: 0.29, blue: 0.06, alpha: 1).setStroke()
+            p.lineWidth = 2.5
+            p.stroke()
+        }
+    }
+
+    static var glow: SKTexture {
+        draw("fx_glow", CGSize(width: 128, height: 128)) { c in
+            let colors = [UIColor(red: 1, green: 0.72, blue: 0.25, alpha: 0.55).cgColor, UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 0).cgColor] as CFArray
+            if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: [0, 1]) {
+                let m = CGPoint(x: 64, y: 64)
+                c.drawRadialGradient(g, startCenter: m, startRadius: 0, endCenter: m, endRadius: 64, options: [])
+            }
+        }
+    }
+
+    static var shadow: SKTexture {
+        draw("fx_shadow", CGSize(width: 64, height: 20)) { _ in
+            UIColor(red: 0.2, green: 0.22, blue: 0.1, alpha: 0.28).setFill()
+            UIBezierPath(ovalIn: CGRect(x: 1, y: 1, width: 62, height: 18)).fill()
+        }
+    }
+}
+
+/// Một nhân vật hoạt hình: đổi khung theo quãng đường đi, có nhún, co giãn và nảy lùi.
+final class Actor {
+    let root = SKNode()
+    private let holder = SKNode()
+    let body: SKSpriteNode
+    private let shade = SKSpriteNode(texture: Art.shadow)
+    private let base: String
+    private var k: CGFloat = 1
+    private var facing: CGFloat = 1
+
+    /// Pha của bước đi, 0..<6.
+    private var stride = CGFloat.random(in: 0..<6)
+    private var shown = ""
+    // Lò xo co giãn: 0 là bình thường, dương là vươn cao
+    private var squash: CGFloat = 0
+    private var squashV: CGFloat = 0
+    // Lò xo nảy lùi
+    private var push = CGVector.zero
+    private var pushV = CGVector.zero
+    private var clock: CGFloat = CGFloat.random(in: 0..<3)
+    /// Clip chạy một lần (vung gậy, trúng đòn): khung và mốc thời gian kết thúc từng khung.
+    private var once: [(name: String, until: CGFloat)] = []
+    private var onceTime: CGFloat = 0
+
+    init(_ base: String) {
+        self.base = base
+        body = SKSpriteNode(texture: Art.texture(base + "_walk1"))
+        shade.zPosition = -0.5
+        root.addChild(shade)
+        root.addChild(holder)
+        holder.addChild(body)
+        body.anchorPoint = CGPoint(x: 0.5, y: 0)
+    }
+
+    var busy: Bool { !once.isEmpty }
+
+    func layout(scale: CGFloat) {
+        k = scale
+        let t = Art.texture(base + "_walk1").size()
+        body.size = CGSize(width: t.width * k, height: t.height * k)
+        body.position = CGPoint(x: 0, y: -4 * k)
+        shade.size = CGSize(width: 58 * k, height: 17 * k)
+    }
+
+    func face(_ dir: CGFloat) { if dir != 0 { facing = dir < 0 ? -1 : 1 } }
+
+    private func show(_ name: String) {
+        guard shown != name else { return }
+        shown = name
+        body.texture = Art.texture("\(base)_\(name)")
+    }
+
+    func play(_ frames: [(String, CGFloat)]) {
+        var t: CGFloat = 0
+        once = frames.map { f in t += f.1; return (f.0, t) }
+        onceTime = 0
+    }
+
+    /// Đẩy lò xo co giãn: dương là vươn lên, âm là lún xuống.
+    func bump(_ v: CGFloat) { squashV += v }
+    func knock(dx: CGFloat, dy: CGFloat) { pushV.dx += dx; pushV.dy += dy }
+
+    /// `moved`: quãng đường vừa đi (đơn vị màn 390); `cycle`: quãng đường của một vòng 6 khung.
+    func update(_ dt: CGFloat, moved: CGFloat, cycle: CGFloat, idle: [String], pose: String? = nil) {
+        clock += dt
+        var hop: CGFloat = 0
+        var lean: CGFloat = 0
+        if !once.isEmpty {
+            onceTime += dt
+            if let f = once.first(where: { onceTime < $0.until }) { show(f.name) } else { once = [] }
+        }
+        if once.isEmpty {
+            if let p = pose {
+                show(p)
+            } else if moved > 0.01 {
+                stride = (stride + moved / cycle * 6).truncatingRemainder(dividingBy: 6)
+                show("walk\(Int(stride) % 6 + 1)")
+                // Nhún mượt giữa các khung: cao nhất lúc chân lướt qua
+                let phase = stride / 3 * 2 * .pi
+                hop = max(0, -sin(phase + 0.5)) * 2.6 * k
+                lean = -0.035 * facing + sin(stride / 6 * 2 * .pi) * 0.03
+            } else {
+                show(idle[Int(clock / 0.55) % idle.count])
+                body.yScale = 1
+                hop = 0
+            }
+        }
+        let steps = 2
+        let h = dt / CGFloat(steps)
+        for _ in 0..<steps {
+            squashV += (-squash * 420 - squashV * 20) * h
+            squash += squashV * h
+            pushV.dx += (-push.dx * 260 - pushV.dx * 24) * h
+            pushV.dy += (-push.dy * 260 - pushV.dy * 24) * h
+            push.dx += pushV.dx * h
+            push.dy += pushV.dy * h
+        }
+        let breath = moved > 0.01 || busy ? 0 : sin(clock * 3.4) * 0.012
+        let s = max(-0.28, min(0.28, squash)) + breath
+        holder.xScale = facing * (1 - s * 0.7)
+        holder.yScale = 1 + s
+        holder.zRotation = lean
+        holder.position = CGPoint(x: push.dx, y: push.dy + hop)
+        shade.setScale(1 - hop / (26 * k))
+    }
+
+    /// Loé trắng khi trúng đòn.
+    func flash() {
+        body.removeAction(forKey: "flash")
+        body.colorBlendFactor = 0
+        body.run(.sequence([.colorize(with: .white, colorBlendFactor: 0.75, duration: 0.03),
+                            .colorize(withColorBlendFactor: 0, duration: 0.16)]), withKey: "flash")
+    }
+
+    /// Gục xuống bốn khung, nằm một nhịp rồi mờ dần. Tự gỡ khỏi cảnh.
+    func fall() {
+        body.removeAllActions()
+        body.colorBlendFactor = 0
+        holder.zRotation = 0
+        holder.setScale(1)
+        holder.xScale = facing
+        holder.run(.move(to: .zero, duration: 0.12))
+        var seq: [SKAction] = []
+        for i in 1...4 {
+            seq.append(.setTexture(Art.texture("\(base)_down\(i)")))
+            seq.append(.wait(forDuration: i == 4 ? 0.05 : 0.1))
+        }
+        seq += [.scaleY(to: 0.86, duration: 0.06), .scaleY(to: 1, duration: 0.1)]
+        body.run(.sequence(seq))
+        root.run(.sequence([.wait(forDuration: 1.15), .fadeOut(withDuration: 0.35), .removeFromParent()]))
+    }
+}

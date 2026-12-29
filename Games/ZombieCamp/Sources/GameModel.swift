@@ -12,6 +12,9 @@ final class GameModel: ObservableObject {
     @Published private(set) var allCollected = false
     @Published private(set) var runnerTip = false
     @Published private(set) var fireTip = false
+    @Published private(set) var lastReward: Balance.Reward?
+    /// Bảng thua hiện sau khi lửa tắt hẳn một nhịp.
+    @Published private(set) var showLost = false
     @Published var selectedSlot: Int?
     @Published var paused = false
     @Published var atHome = true
@@ -25,6 +28,7 @@ final class GameModel: ObservableObject {
     private var autoTimer = 0.0
     private var runnerTipLeft = 0.0
     private var fireTipLeft = 0.0
+    private var lostDelay = 0.0
 
     init() {
         guard let url = Bundle.main.url(forResource: "balance", withExtension: "json"),
@@ -49,6 +53,9 @@ final class GameModel: ObservableObject {
         fireTipLeft = 0
         runnerTip = false
         fireTip = false
+        lastReward = nil
+        showLost = false
+        lostDelay = 0
         atHome = false
         sync()
     }
@@ -90,6 +97,10 @@ final class GameModel: ObservableObject {
             fireTipLeft -= dt
             if fireTipLeft <= 0 { fireTip = false }
         }
+        if lostDelay > 0 {
+            lostDelay -= dt
+            if lostDelay <= 0 { showLost = true }
+        }
         sync()
     }
 
@@ -98,7 +109,8 @@ final class GameModel: ObservableObject {
         case .collected: Sound.play("collect"); Sound.tapHaptic()
         case .built, .repaired: Sound.play("build"); Sound.tapHaptic()
         case .towerShot: Sound.play("shot", volume: 0.45)
-        case .heroHit: Sound.play("hit", volume: 0.7)
+        case .heroHit: Sound.play("hit", volume: 0.7); Sound.tapHaptic()
+        case .reward(let w, let s): lastReward = Balance.Reward(wood: w, scrap: s); Sound.play("collect")
         case .enemyDown: Sound.play("defeat", volume: 0.6)
         case .buildingDown: Sound.play("build", volume: 1); Sound.hurtHaptic()
         case .fireHit:
@@ -109,11 +121,12 @@ final class GameModel: ObservableObject {
         case .phase(let p):
             switch p {
             case .wave(1): runnerTip = true; runnerTipLeft = 5
-            case .rest, .cards, .won: Sound.play("wave")
-            case .lost: Sound.play("defeat", volume: 1)
+            case .cleared: Sound.play("wave")
+            case .won: Sound.play("wave")
+            case .lost: Sound.play("defeat", volume: 1); lostDelay = 1.6; Sound.hurtHaptic()
             default: break
             }
-        case .enemyHit, .buildingHit: break
+        case .enemyHit, .buildingHit, .heroSwing: break
         }
     }
 
@@ -130,6 +143,11 @@ final class GameModel: ObservableObject {
         if changed { buildings = game.buildings }
     }
 
+    /// Ô còn xây được mà đủ đồ.
+    var canBuildMore: Bool {
+        GameLogic.slots.indices.contains { game.canBuild(at: $0) } && (game.canAfford(.tower) || game.canAfford(.fence))
+    }
+
     private func flush() {
         let events = game.drainEvents()
         for e in events { react(to: e) }
@@ -142,9 +160,9 @@ final class GameModel: ObservableObject {
     func tapWorld(_ p: Vec) {
         guard !paused else { return }
         switch phase {
-        case .prep:
+        case .prep, .rest:
             if let s = GameLogic.slots.indices.first(where: { k in
-                game.buildings[k] == nil && abs(GameLogic.slots[k].x - p.x) < 50 && abs(GameLogic.slots[k].y - p.y) < 36
+                game.canBuild(at: k) && abs(GameLogic.slots[k].x - p.x) < 50 && abs(GameLogic.slots[k].y - p.y) < 36
             }) {
                 Sound.play("tap")
                 selectedSlot = s
@@ -153,7 +171,7 @@ final class GameModel: ObservableObject {
             if selectedSlot != nil { selectedSlot = nil; return }
             game.moveHero(to: p)
             scene.showTarget(p)
-        case .wave, .rest:
+        case .wave, .cleared:
             game.moveHero(to: p)
             scene.showTarget(p)
         default: break
@@ -163,7 +181,7 @@ final class GameModel: ObservableObject {
     func dragWorld(_ p: Vec) {
         guard !paused else { return }
         switch phase {
-        case .prep, .wave, .rest:
+        case .prep, .wave, .rest, .cleared:
             game.moveHero(to: p)
             scene.showTarget(p)
         default: break
@@ -171,7 +189,7 @@ final class GameModel: ObservableObject {
     }
 
     func openBuild() {
-        selectedSlot = [2, 3, 0, 1].first { game.buildings[$0] == nil }
+        selectedSlot = [2, 3, 0, 1].first { game.canBuild(at: $0) }
     }
 
     func build(_ kind: BuildKind) {
@@ -248,6 +266,7 @@ final class GameModel: ObservableObject {
 
     private func finishStage() {
         _ = game.drainEvents()
+        if case .lost = game.phase { showLost = true }
         sync()
     }
 }

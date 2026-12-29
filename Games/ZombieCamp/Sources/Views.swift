@@ -89,13 +89,10 @@ struct PlayView: View {
         .animation(.easeOut(duration: 0.2), value: model.selectedSlot)
         .animation(.easeOut(duration: 0.2), value: model.paused)
         .animation(.easeInOut(duration: 0.25), value: model.phase)
+        .animation(.easeInOut(duration: 0.35), value: model.showLost)
     }
 
     private var hasBuilding: Bool { model.buildings.contains { $0 != nil } }
-    private var canBuildMore: Bool {
-        model.buildings.contains { $0 == nil } && (model.game.canAfford(.tower) || model.game.canAfford(.fence))
-    }
-
     @ViewBuilder private var bottom: some View {
         switch model.phase {
         case .prep:
@@ -109,18 +106,28 @@ struct PlayView: View {
                         Tip(text: T("Chạm để đi. Đến gần là tự gom.", "Tap to walk. Get close to collect."))
                     }
                     HStack(spacing: 14) {
-                        if canBuildMore {
+                        if model.canBuildMore {
                             BigButton(title: T("Xây", "Build"), fill: hasBuilding ? Theme.white : Theme.yellow, height: 66) { model.openBuild() }
                                 .frame(maxWidth: hasBuilding ? 112 : 220)
                         }
-                        if hasBuilding || (model.allCollected && !canBuildMore) {
+                        if hasBuilding || (model.allCollected && !model.canBuildMore) {
                             BigButton(title: T("Bắt đầu đợt 1", "Start wave 1"), height: 66, size: 25) { model.startWave() }
                         }
                     }
                 }
             }
         case .rest(let n):
-            BigButton(title: T("Bắt đầu đợt \(n + 1)", "Start wave \(n + 1)")) { model.startWave() }.frame(maxWidth: 320)
+            if model.selectedSlot == nil {
+                VStack(spacing: 14) {
+                    if model.canBuildMore { Tip(text: T("Chạm ô trống để xây thêm", "Tap an empty spot to build more")) }
+                    HStack(spacing: 14) {
+                        if model.canBuildMore {
+                            BigButton(title: T("Xây", "Build"), fill: Theme.white, height: 66) { model.openBuild() }.frame(maxWidth: 112)
+                        }
+                        BigButton(title: T("Bắt đầu đợt \(n + 1)", "Start wave \(n + 1)"), height: 66, size: 25) { model.startWave() }
+                    }
+                }
+            }
         case .wave:
             if model.fireTip {
                 Tip(text: T("Lửa trại đang bị đánh!", "The campfire is under attack!"))
@@ -132,7 +139,7 @@ struct PlayView: View {
     }
 
     @ViewBuilder private func repairButtons(full: CGSize, top: CGFloat) -> some View {
-        if case .rest = model.phase {
+        if case .rest = model.phase, model.selectedSlot == nil {
             ForEach(0..<4, id: \.self) { i in
                 if let b = model.buildings[i], b.alive, b.hp < b.maxHP {
                     let p = GameLogic.slots[i]
@@ -155,13 +162,47 @@ struct PlayView: View {
     }
 
     @ViewBuilder private var overlay: some View {
-        if model.selectedSlot != nil, model.phase == .prep {
+        if model.selectedSlot != nil {
             VStack { Spacer(); BuildSheet() }.ignoresSafeArea(edges: .bottom).transition(.move(edge: .bottom))
         }
         if model.phase == .cards { CardsView().transition(.opacity) }
         if model.phase == .won { ResultView(won: true).transition(.opacity) }
-        if case .lost = model.phase { ResultView(won: false).transition(.opacity) }
+        if case .cleared(let i) = model.phase { ClearBanner(wave: i).transition(.scale(scale: 0.6).combined(with: .opacity)) }
+        if model.showLost { ResultView(won: false).transition(.opacity) }
         if model.paused { PauseView().transition(.opacity) }
+    }
+}
+
+/// Nhịp nghỉ sau mỗi đợt: báo xong đợt và phần thưởng.
+struct ClearBanner: View {
+    @EnvironmentObject var model: GameModel
+    let wave: Int
+    @State private var shown = false
+    var body: some View {
+        VStack(spacing: 8) {
+            Text(wave == 2 ? T("Giữ được trại rồi!", "The camp holds!") : T("Xong đợt \(wave + 1)!", "Wave \(wave + 1) clear!"))
+                .font(Theme.title(38)).lineLimit(1).minimumScaleFactor(0.6)
+            if wave < 2, let r = model.lastReward {
+                HStack(spacing: 18) {
+                    gain("log", r.wood)
+                    gain("gear", r.scrap)
+                }
+                .scaleEffect(shown ? 1 : 0.3)
+                .opacity(shown ? 1 : 0)
+            }
+        }
+        .foregroundColor(Theme.ink)
+        .padding(.horizontal, 28).padding(.vertical, 16)
+        .panel(Theme.yellow, radius: 26, line: 4)
+        .offset(y: -70)
+        .onAppear { withAnimation(.spring(response: 0.4, dampingFraction: 0.55).delay(0.35)) { shown = true } }
+        .allowsHitTesting(false)
+    }
+    private func gain(_ icon: String, _ n: Int) -> some View {
+        HStack(spacing: 6) {
+            Image(icon).resizable().scaledToFit().frame(width: 44, height: 36)
+            Text("+\(n)").font(Theme.title(28))
+        }
     }
 }
 
@@ -186,7 +227,10 @@ struct HUD: View {
             let n = model.buildings.compactMap { $0 }.count
             return n == 0 ? T("Chuẩn bị", "Get ready") : T("Đã xây \(n)", "Built \(n)")
         case .wave(let i): return T("Đợt \(i + 1)/3 · còn \(model.left)", "Wave \(i + 1)/3 · \(model.left) left")
-        case .rest(let i): return T("Xong đợt \(i)", "Wave \(i) clear")
+        case .cleared(let i): return T("Xong đợt \(i + 1)", "Wave \(i + 1) clear")
+        case .rest(let i):
+            if model.selectedSlot != nil { return T("Chọn ô xây", "Pick a spot") }
+            return T("Chuẩn bị đợt \(i + 1)", "Before wave \(i + 1)")
         default: return ""
         }
     }
@@ -196,6 +240,7 @@ struct HUD: View {
             HStack(spacing: 10) {
                 HStack(spacing: 8) {
                     Image("fire").resizable().scaledToFit().frame(width: 36, height: 36)
+                        .modifier(LowPulse(on: model.fighting && model.fireHP * 100 < Int(model.balance.fireHP) * 35))
                     GeometryReader { g in
                         let r = CGFloat(model.fireHP) / CGFloat(max(1, model.balance.fireHP))
                         ZStack(alignment: .leading) {
@@ -235,17 +280,38 @@ struct HUD: View {
     }
 }
 
+/// Nhấp nháy cảnh báo khi lửa trại yếu.
+struct LowPulse: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View {
+        TimelineView(.animation(minimumInterval: 1 / 20, paused: !on)) { t in
+            let k = on ? 0.5 + 0.5 * sin(t.date.timeIntervalSinceReferenceDate * 9) : 0
+            content.scaleEffect(1 + 0.18 * k).colorMultiply(Color(red: 1, green: 1 - 0.55 * k, blue: 1 - 0.55 * k))
+        }
+    }
+}
+
 struct Stock: View {
     let icon: String
     let value: Int
     let name: String
+    @State private var pop = false
     var body: some View {
         HStack(spacing: 6) {
             Image(icon).resizable().scaledToFit().frame(width: icon == "log" ? 40 : 28, height: 30)
             Text("\(value)").font(Theme.title(20)).foregroundColor(Theme.ink).monospacedDigit()
+                .contentTransition(.numericText())
+                .animation(.easeOut(duration: 0.35), value: value)
         }
         .padding(.leading, 7).padding(.trailing, 12)
-        .frame(height: 42).panel(radius: 15)
+        .frame(height: 42).panel(pop ? Theme.yellow : Theme.white, radius: 15)
+        .scaleEffect(pop ? 1.14 : 1)
+        .onChange(of: value) { _ in
+            withAnimation(.easeOut(duration: 0.1)) { pop = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.16) {
+                withAnimation(.spring(response: 0.35, dampingFraction: 0.45)) { pop = false }
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(name) \(value)")
     }
@@ -268,7 +334,9 @@ struct BuildSheet: View {
                 option(.fence, "fence", T("Hàng rào", "Fence"), T("Chặn đường, rất bền", "Blocks the path, very tough"))
             }
             if !shortScreen {
-                Text(T("Tổng 100 Wood, 60 Scrap: không đủ xây kín 4 ô.", "100 Wood and 60 Scrap in total: not enough for all 4 spots."))
+                Text(model.phase == .prep
+                     ? T("Đồ ban đầu không đủ xây kín 4 ô. Xong mỗi đợt được thưởng thêm.", "You can't fill all 4 spots yet. Each wave you clear gives more.")
+                     : T("Công trình đã sập có thể xây lại với giá như mới.", "Collapsed buildings can be rebuilt at full price."))
                     .font(Theme.hand(18)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             }
         }

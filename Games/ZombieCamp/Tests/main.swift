@@ -23,6 +23,8 @@ func play(_ layout: [BuildKind?], _ card: Card, react: Double, seed: UInt64, onE
         case .lost: return (false, g)
         case .cards: g.choose(card)
         case .rest:
+            // Xây thêm và xây lại trước, còn gỗ thì sửa
+            for s in [2, 3, 0, 1] where g.canBuild(at: s) { _ = g.build(s >= 2 && g.canAfford(.tower) ? .tower : .fence, at: s) }
             var again = true
             while again {
                 again = false
@@ -30,7 +32,7 @@ func play(_ layout: [BuildKind?], _ card: Card, react: Double, seed: UInt64, onE
             }
             g.startWave()
         case .prep: return (false, g)
-        case .wave:
+        case .wave, .cleared:
             timer -= 0.05
             if react >= 0, timer <= 0 {
                 timer = react
@@ -76,8 +78,7 @@ do {
     let A: [BuildKind?] = [nil, nil, .tower, .tower]
     let r = play(A, .tower, react: 0.3, seed: 5) { e, _ in if case .phase(let p) = e { phases.append(p) } }
     check(r.won, "một lượt chơi tốt thì thắng")
-    check(phases == [.wave(0), .rest(1), .wave(1), .cards, .rest(2), .wave(2), .won], "đúng thứ tự giai đoạn")
-    check(!r.g.build(.fence, at: 0), "không xây được sau khi đã đánh")
+    check(phases == [.wave(0), .cleared(0), .rest(1), .wave(1), .cleared(1), .cards, .rest(2), .wave(2), .cleared(2), .won], "đúng thứ tự giai đoạn")
     let before = r.g.card
     r.g.choose(.hero)
     check(r.g.card == before, "không đổi được thẻ")
@@ -94,6 +95,7 @@ do {
         case .prep, .rest: g.startWave()
         case .cards: g.choose(.tower)
         case .won, .lost: break loop
+        case .cleared: g.step(0.05)
         case .wave(let w):
             if let e = g.mostDangerous { g.moveHero(to: e.pos) }
             g.step(0.05)
@@ -113,6 +115,24 @@ do {
     if case .lost = g.phase { lost = true }
     check(lost && g.fireHP == 0, "lửa trại hết máu là thua ngay")
 }
+do {
+    // Thưởng và xây giữa đợt
+    let g = GameLogic(balance: balance, seed: 5)
+    g.collectAllNow()
+    _ = g.build(.tower, at: 2)
+    _ = g.build(.tower, at: 3)
+    g.startWave()
+    check(!g.build(.fence, at: 0), "đang đánh thì không xây được")
+    let before = (g.wood, g.scrap)
+    for _ in 0..<20_000 {
+        if case .rest = g.phase { break }
+        if let e = g.mostDangerous { g.moveHero(to: e.pos) }
+        g.step(0.05)
+    }
+    check(g.phase == .rest(1) && g.wood == before.0 + 30 && g.scrap == before.1 + 10, "xong đợt 1 thưởng 30 Wood 10 Scrap")
+    check(g.build(.fence, at: 0) && g.wood == before.0, "giữa đợt xây thêm được, trừ đúng giá")
+    check(!g.canBuild(at: 0), "ô đang có công trình thì không xây đè")
+}
 print("Cân bằng (phản ứng 2,5 giây / 0,3 giây / bỏ máy)")
 let layouts: [(String, [BuildKind?])] = [("2 Tháp sau", [nil, nil, .tower, .tower]), ("2 Rào trước + 1 Tháp sau", [.fence, .fence, .tower, nil]), ("1 Tháp", [.tower, nil, nil, nil]), ("trống", [nil, nil, nil, nil])]
 for (name, l) in layouts {
@@ -121,10 +141,10 @@ for (name, l) in layouts {
     let idle = rate(l, .tower, -1, n: 300)
     print("::notice::\(name): vừa T/F/H \(mid.map { Int($0 * 100) }) giỏi \(good.map { Int($0 * 100) }) bỏ máy \(Int(idle * 100))")
     if name.hasPrefix("2") {
-        check((mid.max() ?? 0) > 0.45 && (mid.max() ?? 1) < 0.9, "\(name): vừa sức")
-        check((good.max() ?? 0) > 0.85, "\(name): chơi giỏi thì thắng")
+        check((mid.max() ?? 0) > 0.85, "\(name): người chơi vừa thường thắng")
+        check((good.max() ?? 0) > 0.95, "\(name): chơi giỏi thì thắng")
     } else {
-        check((mid.max() ?? 1) < 0.2, "\(name): khó thắng")
+        check((mid.max() ?? 1) < 0.65, "\(name): vẫn khó")
     }
     check(idle < 0.1, "\(name): bỏ máy thì thua")
 }

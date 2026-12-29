@@ -1,3 +1,3 @@
-Chơi 1 lượt không cần ai hướng dẫn. Thử 2 cách: (1) hai Tháp, (2) hai Hàng rào phía trước và một Tháp phía sau. Cho biết: chỗ nào khó hiểu, quá dễ hay quá khó, và bạn có muốn chơi lại không.
+Bản 0.2: thắng mỗi đợt được thưởng gỗ và sắt, giữa các đợt xây thêm và xây lại được. Nhân vật, zombie và lửa trại có hoạt ảnh, thêm hiệu ứng khi đánh, bắn, xây, sập. Cho biết: có qua được đợt 3 không, chuyển động đã mượt chưa, có muốn chơi lại không.
 
-Play one round without help. Try two layouts: (1) two towers, (2) two front fences plus one rear tower. Tell us what was confusing, too easy or too hard, and whether you wanted to play again.
+0.2: clearing a wave now rewards wood and scrap, and you can build or rebuild between waves. Characters, zombies and the fire are animated, with new hit, shot, build and collapse effects. Tell us if you got past wave 3, whether movement feels smooth, and if you wanted to replay.

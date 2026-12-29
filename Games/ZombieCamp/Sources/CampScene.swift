@@ -6,8 +6,11 @@ final class CampScene: SKScene {
     weak var model: GameModel?
 
     private let ground = SKSpriteNode(imageNamed: "ground")
-    private let fire = SKSpriteNode(imageNamed: "fire")
-    private let hero = SKSpriteNode(imageNamed: "hero")
+    private let fire = SKSpriteNode(texture: Art.texture("fire_burn1"))
+    private let glow = SKSpriteNode(texture: Art.glow)
+    private let hero = Actor("hero")
+    /// Mọi thứ nằm trong đây để rung cả màn mà không lệch toạ độ chạm.
+    private let stage = SKNode()
     private let target = SKShapeNode(circleOfRadius: 15)
     private var slotNodes: [SKSpriteNode] = []
     private var buildNodes: [SKSpriteNode?] = [nil, nil, nil, nil]
@@ -15,11 +18,16 @@ final class CampScene: SKScene {
     private var shownRatio: [Double] = [-1, -1, -1, -1]
     private var pickupNodes: [SKSpriteNode] = []
     private var arrows: [SKNode] = []
-    private var enemyNodes: [Int: SKSpriteNode] = [:]
-    private var poses: [Int: String] = [:]
+    private var enemyNodes: [Int: Actor] = [:]
+    private var lastPos: [Int: Vec] = [:]
+    private var lastHero: Vec?
+    private var stepDust: CGFloat = 0
+    private var shakeLeft: CGFloat = 0
+    private var shakePower: CGFloat = 0
+    private var fireClock: CGFloat = 0
+    private var fireOut = false
+    private var smokeTimer: CGFloat = 0
     private var lastTime: TimeInterval = 0
-    private var heroWalking = false
-    private var fireLevel = 3
 
     static func make() -> CampScene { CampScene(size: CGSize(width: 390, height: 844)) }
 
@@ -44,9 +52,8 @@ final class CampScene: SKScene {
 
     /// Cỡ hiển thị so với tranh gốc (điểm ở màn rộng 390). Hai tư thế của một nhân vật dùng chung hệ số nên không bị phình.
     private static let art: [String: CGFloat] = [
-        "hero": 0.8, "hero_hit": 0.8, "sham": 0.76, "sham_hit": 0.76, "run": 0.72, "run_hit": 0.72,
         "tower": 0.98, "tower_hurt": 0.98, "fence": 1.02, "fence_hurt": 1.0, "rubble": 0.95,
-        "fire": 1.1, "logs": 1.1, "wood": 0.76, "wreck": 0.86, "slot": 0.88, "slot_on": 0.88, "boom": 0.42,
+        "fire_burn1": 1.0, "logs": 1.1, "gear": 0.3, "log": 0.42, "wood": 0.76, "wreck": 0.86, "slot": 0.88, "slot_on": 0.88, "boom": 0.42,
     ]
 
     private func setup(_ n: SKSpriteNode, _ name: String, foot: CGFloat = 0.06) {
@@ -60,24 +67,30 @@ final class CampScene: SKScene {
         n.xScale = flip
     }
 
+    /// Cỡ nhân vật so với tranh gốc.
+    private static let actorScale: [EnemyKind: CGFloat] = [.shambler: 0.88, .runner: 0.8]
+    private var heroScale: CGFloat { 0.83 * unit }
+
     // MARK: - Dựng cảnh
 
     override func didMove(to view: SKView) {
         guard slotNodes.isEmpty, let g = model?.game else { return }
+        Art.preload()
+        addChild(stage)
         ground.anchorPoint = .zero
         ground.zPosition = -10
-        addChild(ground)
+        stage.addChild(ground)
         for _ in GameLogic.slots {
             let n = SKSpriteNode(imageNamed: "slot")
             n.zPosition = 1
             slotNodes.append(n)
-            addChild(n)
+            stage.addChild(n)
         }
         for p in g.pickups {
             let n = SKSpriteNode(imageNamed: p.info.kind)
             pickupNodes.append(n)
             n.isHidden = p.taken
-            addChild(n)
+            stage.addChild(n)
         }
         for _ in 0..<2 {
             let path = CGMutablePath()
@@ -93,16 +106,18 @@ final class CampScene: SKScene {
             holder.addChild(a)
             a.run(.repeatForever(.sequence([.moveBy(x: 0, y: -9, duration: 0.4), .moveBy(x: 0, y: 9, duration: 0.4)])))
             arrows.append(holder)
-            addChild(holder)
+            stage.addChild(holder)
         }
-        addChild(fire)
-        addChild(hero)
+        stage.addChild(fire)
+        stage.addChild(hero.root)
+        glow.blendMode = .add
+        glow.zPosition = 3
+        stage.addChild(glow)
         target.strokeColor = UIColor(red: 1, green: 0.992, blue: 0.961, alpha: 1)
         target.lineWidth = 5
         target.isHidden = true
         target.zPosition = 2
-        addChild(target)
-        fire.run(.repeatForever(.sequence([.scaleY(to: 1.05, duration: 0.28), .scaleY(to: 0.97, duration: 0.28)])), withKey: "flicker")
+        stage.addChild(target)
         layout()
         syncBuildings()
         syncPhase()
@@ -115,7 +130,9 @@ final class CampScene: SKScene {
 
     private func layout() {
         guard let g = model?.game, size.width > 10 else { return }
-        ground.size = size
+        // Dư mỗi mép 10 điểm để khi rung không hở nền
+        ground.size = CGSize(width: size.width + 20, height: size.height + 20)
+        ground.position = CGPoint(x: -10, y: -10)
         for (i, n) in slotNodes.enumerated() {
             setup(n, n.name == "on" ? "slot_on" : "slot", foot: 0.5)
             n.position = point(GameLogic.slots[i])
@@ -125,14 +142,17 @@ final class CampScene: SKScene {
             place(n, g.pickups[i].pos)
         }
         for (i, a) in arrows.enumerated() { a.position = point(Vec(x: GameLogic.laneX(i), y: 190)) }
-        setup(fire, "fire", foot: 0.22)
+        setup(fire, fireOut ? "logs" : "fire_burn1", foot: 0.2)
         place(fire, GameLogic.fire)
-        setup(hero, "hero")
+        glow.position = CGPoint(x: fire.position.x, y: fire.position.y + 14 * unit)
+        glow.setScale(1)
+        glow.size = CGSize(width: 250 * unit, height: 210 * unit)
+        hero.layout(scale: heroScale)
         for i in buildNodes.indices { shownRatio[i] = -1 }
         syncBuildings()
-        for n in enemyNodes.values { n.removeFromParent() }
+        for n in enemyNodes.values { n.root.removeFromParent() }
         enemyNodes.removeAll()
-        poses.removeAll()
+        lastPos.removeAll()
     }
 
     /// Vật ở dưới vẽ đè lên vật ở trên.
@@ -150,55 +170,31 @@ final class CampScene: SKScene {
         let stop = m.paused
         if isPausedLook != stop {
             isPausedLook = stop
-            for c in children { c.isPaused = stop }
+            stage.isPaused = stop
         }
         if dt > 0 { m.tick(dt) }
-        draw(m)
+        draw(m, stop ? 0 : CGFloat(dt))
     }
 
     private var isPausedLook = false
+    private var wasWalking = false
 
-    private func draw(_ m: GameModel) {
+    private func draw(_ m: GameModel, _ dt: CGFloat) {
         let g = m.game
-        // Nhân vật
-        place(hero, g.heroPos)
-        let walking = g.heroTarget != nil
-        if walking != heroWalking {
-            heroWalking = walking
-            hero.removeAction(forKey: "walk")
-            hero.zRotation = 0
-            if walking {
-                hero.run(.repeatForever(.sequence([.rotate(toAngle: 0.1, duration: 0.13), .rotate(toAngle: -0.1, duration: 0.13)])), withKey: "walk")
-            } else {
-                target.isHidden = true
-            }
-        }
-        if let t = g.heroTarget, abs(t.x - g.heroPos.x) > 4 { hero.xScale = t.x < g.heroPos.x ? -1 : 1 }
-        // Zombie
-        var alive = Set<Int>()
-        for e in g.enemies {
-            alive.insert(e.id)
-            let n = enemyNodes[e.id] ?? spawnNode(e)
-            place(n, e.pos)
-            let base = e.kind == .runner ? "run" : "sham"
-            // Vừa ra đòn thì giữ tư thế đánh một nhịp rồi trở lại
-            let period = e.kind == .runner ? g.balance.runner.interval : g.balance.shambler.interval
-            let pose = e.attacking && e.cooldown > period * 0.5 ? base + "_hit" : base
-            if poses[e.id] != pose {
-                poses[e.id] = pose
-                setup(n, pose)
-            }
-        }
-        for (id, n) in enemyNodes where !alive.contains(id) {
-            enemyNodes[id] = nil
-            poses[id] = nil
-            n.removeAllActions()
-            n.zPosition = 9
-            n.run(.sequence([.group([.rotate(toAngle: 1.5, duration: 0.22), .scale(to: 0.85, duration: 0.22)]),
-                             .wait(forDuration: 0.25), .fadeOut(withDuration: 0.25), .removeFromParent()]))
+        drawHero(g, dt)
+        drawEnemies(g, dt)
+        drawFire(g, dt)
+        // Rung màn
+        if shakeLeft > 0 {
+            shakeLeft -= dt
+            let p = shakePower * max(0, shakeLeft / 0.28)
+            stage.position = shakeLeft > 0 ? CGPoint(x: .random(in: -p...p), y: .random(in: -p...p)) : .zero
         }
         for (i, n) in slotNodes.enumerated() {
-            let empty = g.phase == .prep && g.buildings[i] == nil
+            let empty = g.canBuild(at: i)
+            // Ô có đống đổ nát thì khung chọn nằm trên đống đó
+            n.zPosition = g.buildings[i] == nil ? 1 : -9 + CGFloat(GameLogic.slots[i].y) / 10
+            n.alpha = g.buildings[i] == nil ? 1 : 0.8
             if n.isHidden == empty { n.isHidden = !empty }
             let want = m.selectedSlot == i
             if (n.name == "on") != want {
@@ -211,15 +207,100 @@ final class CampScene: SKScene {
         syncBuildings()
     }
 
-    private func spawnNode(_ e: Enemy) -> SKSpriteNode {
-        let n = SKSpriteNode(imageNamed: e.kind == .runner ? "run" : "sham")
-        if e.lane == 1 { n.xScale = -1 }
-        setup(n, e.kind == .runner ? "run" : "sham")
-        let a: CGFloat = e.kind == .runner ? 0.14 : 0.09
-        let d = e.kind == .runner ? 0.1 : 0.3
-        n.run(.repeatForever(.sequence([.rotate(toAngle: a, duration: d), .rotate(toAngle: -a, duration: d)])), withKey: "walk")
+    private func drawHero(_ g: GameLogic, _ dt: CGFloat) {
+        let moved = lastHero.map { CGFloat($0.distance(to: g.heroPos)) } ?? 0
+        if let old = lastHero, !hero.busy, abs(g.heroPos.x - old.x) > 0.25 { hero.face(CGFloat(g.heroPos.x - old.x)) }
+        // Bắt đầu đi thì rướn, dừng lại thì lún nhẹ
+        let walking = moved > 0.01
+        if walking != wasWalking, dt > 0 {
+            hero.bump(walking ? 1.6 : -2.2)
+            if !walking { target.isHidden = true }
+            wasWalking = walking
+        }
+        lastHero = g.heroPos
+        place(hero.root, g.heroPos)
+        guard dt > 0 else { return }
+        hero.update(dt, moved: moved, cycle: 82, idle: ["idle1", "idle2"])
+        if walking {
+            stepDust += moved
+            if stepDust > 41 {
+                stepDust = 0
+                puff(at: CGPoint(x: hero.root.position.x, y: hero.root.position.y + 2), z: hero.root.zPosition - 0.6, scale: 0.55)
+            }
+        }
+    }
+
+    private func drawEnemies(_ g: GameLogic, _ dt: CGFloat) {
+        var alive = Set<Int>()
+        for e in g.enemies {
+            alive.insert(e.id)
+            let n = enemyNodes[e.id] ?? spawnNode(e)
+            place(n.root, e.pos)
+            let moved = lastPos[e.id].map { CGFloat($0.distance(to: e.pos)) } ?? 0
+            if let old = lastPos[e.id], abs(e.pos.x - old.x) > 0.05 { n.face(CGFloat(e.pos.x - old.x)) }
+            lastPos[e.id] = e.pos
+            guard dt > 0 else { continue }
+            let spec = e.kind == .runner ? g.balance.runner : g.balance.shambler
+            // Đánh: lấy đà trước đòn, đập, rồi cúi theo đà
+            var pose: String?
+            if e.attacking {
+                let since = spec.interval - e.cooldown
+                if e.cooldown <= spec.windup * 0.45 { pose = "atk2" }
+                else if e.cooldown <= spec.windup { pose = "atk1" }
+                else if since < 0.14 { pose = "atk3" }
+                else if since < 0.36 { pose = "atk4" }
+            }
+            n.update(dt, moved: moved, cycle: e.kind == .runner ? 74 : 50, idle: ["walk2", "walk5"], pose: pose)
+        }
+        for (id, n) in enemyNodes where !alive.contains(id) {
+            enemyNodes[id] = nil
+            lastPos[id] = nil
+            n.root.zPosition = max(4, n.root.zPosition - 8)
+            n.fall()
+            let p = n.root.position, z = n.root.zPosition
+            run(.sequence([.wait(forDuration: 0.32), .run { [weak self] in
+                self?.puff(at: CGPoint(x: p.x - 16, y: p.y), z: z + 0.5, scale: 0.8)
+                self?.puff(at: CGPoint(x: p.x + 18, y: p.y), z: z + 0.5, scale: 0.7)
+            }]))
+        }
+    }
+
+    private func drawFire(_ g: GameLogic, _ dt: CGFloat) {
+        guard dt > 0 else { return }
+        fireClock += dt
+        smokeTimer -= dt
+        if fireOut {
+            glow.alpha = max(0, glow.alpha - dt * 2)
+            if smokeTimer <= 0 { smokeTimer = 0.45; smoke(at: CGPoint(x: fire.position.x, y: fire.position.y + 26 * unit)) }
+            return
+        }
+        fire.texture = Art.texture("fire_burn\(Int(fireClock * 7.5) % 4 + 1)")
+        let r = CGFloat(g.fireHP / g.balance.fireHP)
+        let low = r < 0.35
+        let flick = 0.86 + 0.1 * sin(fireClock * 9) + 0.06 * sin(fireClock * 23)
+        glow.alpha = flick * (0.45 + 0.55 * r)
+        glow.setScale(0.8 + 0.25 * r + 0.03 * sin(fireClock * 13))
+        // Yếu thì nháy đỏ
+        fire.color = UIColor(red: 0.85, green: 0.12, blue: 0.1, alpha: 1)
+        fire.colorBlendFactor = low ? 0.28 + 0.28 * sin(fireClock * 9) : 0
+        // Công trình sắp sập thì bốc khói
+        if smokeTimer <= 0 {
+            smokeTimer = 0.7
+            for b in g.buildings.compactMap({ $0 }) where b.alive && b.hp / b.maxHP <= 0.35 {
+                let p = point(GameLogic.slots[b.slot])
+                smoke(at: CGPoint(x: p.x + .random(in: -14...14), y: p.y + (b.kind == .tower ? 50 : 24) * unit))
+            }
+        }
+    }
+
+    private func spawnNode(_ e: Enemy) -> Actor {
+        let n = Actor(e.kind == .runner ? "run" : "sham")
+        n.layout(scale: (Self.actorScale[e.kind] ?? 0.8) * unit)
+        n.face(e.lane == 1 ? -1 : 1)
+        n.root.alpha = 0
+        n.root.run(.fadeIn(withDuration: 0.25))
         enemyNodes[e.id] = n
-        addChild(n)
+        stage.addChild(n.root)
         return n
     }
 
@@ -235,7 +316,7 @@ final class CampScene: SKScene {
             let n = buildNodes[i] ?? {
                 let n = SKSpriteNode(imageNamed: name)
                 buildNodes[i] = n
-                addChild(n)
+                stage.addChild(n)
                 return n
             }()
             // Neo để giữa công trình nằm đúng tâm ô
@@ -248,7 +329,7 @@ final class CampScene: SKScene {
                 let bar = makeBar(ratio)
                 bar.position = CGPoint(x: n.position.x, y: n.position.y + (b.kind == .tower ? 90 : 52) * unit)
                 bar.zPosition = 300
-                addChild(bar)
+                stage.addChild(bar)
                 bars[i] = bar
             }
         }
@@ -275,35 +356,216 @@ final class CampScene: SKScene {
         guard !slotNodes.isEmpty, let g = model?.game else { return }
         for e in events {
             switch e {
-            case .collected(let i, let w, let s):
-                let n = pickupNodes[i]
-                n.run(.sequence([.group([.scale(to: 0.2, duration: 0.2), .fadeOut(withDuration: 0.2)]), .hide()]))
-                var parts: [String] = []
-                if w > 0 { parts.append("+\(w) Wood") }
-                if s > 0 { parts.append("+\(s) Scrap") }
-                floatText(parts.joined(separator: "  "), at: g.pickups[i].pos)
-            case .built(let i), .repaired(let i):
+            case .collected(let i, let w, let s): collect(i, wood: w, scrap: s, at: g.pickups[i].pos)
+            case .built(let i):
                 syncBuildings()
-                buildNodes[i]?.run(.sequence([.scale(to: 1.15, duration: 0.09), .scale(to: 1, duration: 0.12)]))
-            case .towerShot(let i, _, let at): shoot(from: i, to: at)
-            case .heroHit(_, let at): swing(at: at)
-            case .enemyHit(let id):
-                enemyNodes[id]?.run(.sequence([.colorize(with: .white, colorBlendFactor: 0.8, duration: 0.03), .colorize(withColorBlendFactor: 0, duration: 0.14)]))
-            case .buildingHit(let i): shake(buildNodes[i])
-            case .buildingDown: syncBuildings()
-            case .fireHit: shake(fire)
+                assemble(i)
+            case .repaired(let i):
+                syncBuildings()
+                if let n = buildNodes[i] {
+                    n.run(.sequence([.scaleY(to: 0.9, duration: 0.07), .scaleY(to: 1.08, duration: 0.1), .scaleY(to: 1, duration: 0.1)]))
+                    puff(at: n.position, z: n.zPosition + 1, scale: 0.9)
+                    floatText("+\(Int(g.balance.repairHP))", at: GameLogic.slots[i], color: UIColor(red: 0.2, green: 0.5, blue: 0.16, alpha: 1))
+                }
+            case .towerShot(let i, let id, let at): shoot(from: i, enemy: id, to: at)
+            case .heroSwing(let at):
+                hero.face(at.x < g.heroPos.x ? -1 : 1)
+                hero.play([("atk1", 0.08), ("atk2", 0.08), ("atk3", 0.12), ("atk4", 0.18)])
+                hero.bump(-1.8)
+            case .heroHit(let id, let at):
+                hero.bump(2.4)
+                let dir: CGFloat = at.x < g.heroPos.x ? -1 : 1
+                enemyNodes[id]?.knock(dx: dir * 170 * unit, dy: 120 * unit)
+                spark(at: hitPoint(at), scale: 1.15)
+                shake(1.6, 0.12)
+            case .enemyHit(let id, let damage):
+                guard let n = enemyNodes[id] else { break }
+                n.flash()
+                n.bump(-2.6)
+                n.knock(dx: 0, dy: 90 * unit)
+                if let z = g.enemies.first(where: { $0.id == id }), !z.attacking { n.play([("hurt1", 0.17)]) }
+                let p = n.root.position
+                number("\(damage)", at: CGPoint(x: p.x, y: p.y + 74 * unit))
+            case .buildingHit(let i): jolt(buildNodes[i])
+            case .buildingDown(let i): collapse(i)
+            case .fireHit:
+                jolt(fire)
+                shake(5, 0.28)
+                let c = CGPoint(x: fire.position.x, y: fire.position.y + 24 * unit)
+                for _ in 0..<5 { ember(at: c) }
             case .phase: syncPhase()
-            case .enemyDown: break
+            case .enemyDown, .reward: break
             }
         }
     }
 
     private func syncPhase() {
         guard let g = model?.game else { return }
-        if case .lost = g.phase {
+        if case .lost = g.phase, !fireOut {
+            fireOut = true
             fire.removeAllActions()
+            fire.colorBlendFactor = 0
             setup(fire, "logs", foot: 0.22)
+            shake(7, 0.28)
+            for i in 0..<6 {
+                puff(at: CGPoint(x: fire.position.x + CGFloat(i - 3) * 13, y: fire.position.y + CGFloat(i % 2) * 16), z: 95, scale: 1.3)
+            }
         }
+    }
+
+    // MARK: - Hiệu ứng
+
+    private func hitPoint(_ v: Vec) -> CGPoint { let p = point(v); return CGPoint(x: p.x, y: p.y + 40 * unit) }
+
+    private func shake(_ power: CGFloat, _ time: CGFloat) {
+        guard !UIAccessibility.isReduceMotionEnabled else { return }
+        if power >= shakePower || shakeLeft <= 0 { shakePower = power; shakeLeft = time }
+    }
+
+    private func puff(at p: CGPoint, z: CGFloat, scale: CGFloat) {
+        let n = SKSpriteNode(texture: Art.dust)
+        n.position = p
+        n.zPosition = z
+        n.setScale(scale * 0.4 * unit)
+        n.zRotation = .random(in: -0.5...0.5)
+        stage.addChild(n)
+        n.run(.sequence([.group([.scale(to: scale * unit, duration: 0.18), .moveBy(x: .random(in: -9...9), y: 7 * unit, duration: 0.42),
+                                 .sequence([.wait(forDuration: 0.16), .fadeOut(withDuration: 0.26)])]), .removeFromParent()]))
+    }
+
+    private func smoke(at p: CGPoint) {
+        let n = SKSpriteNode(texture: Art.dust)
+        n.color = UIColor(white: 0.35, alpha: 1)
+        n.colorBlendFactor = 0.6
+        n.position = p
+        n.zPosition = 260
+        n.alpha = 0.75
+        n.setScale(0.4 * unit)
+        stage.addChild(n)
+        n.run(.sequence([.group([.scale(to: 0.95 * unit, duration: 0.9), .moveBy(x: .random(in: -14...14), y: 46 * unit, duration: 0.9), .fadeOut(withDuration: 0.9)]), .removeFromParent()]))
+    }
+
+    /// Ném một vật theo đường vòng cung.
+    private func toss(_ n: SKSpriteNode, from p: CGPoint, dx: CGFloat, up: CGFloat, down: CGFloat, time: TimeInterval) {
+        n.position = p
+        stage.addChild(n)
+        let rise = SKAction.moveBy(x: 0, y: up, duration: time * 0.42)
+        rise.timingMode = .easeOut
+        let drop = SKAction.moveBy(x: 0, y: -up - down, duration: time * 0.58)
+        drop.timingMode = .easeIn
+        n.run(.sequence([.group([.moveBy(x: dx, y: 0, duration: time), .sequence([rise, drop]), .rotate(byAngle: dx > 0 ? -7 : 7, duration: time)]),
+                         .fadeOut(withDuration: 0.25), .removeFromParent()]))
+    }
+
+    private func ember(at p: CGPoint) {
+        let n = SKSpriteNode(texture: Art.pellet)
+        n.setScale(.random(in: 0.35...0.6))
+        n.zPosition = 250
+        toss(n, from: p, dx: .random(in: -46...46), up: .random(in: 26...58), down: 26, time: 0.55)
+    }
+
+    private func spark(at p: CGPoint, scale: CGFloat) {
+        let n = SKSpriteNode(imageNamed: "boom")
+        setup(n, "boom", foot: 0.5)
+        n.position = p
+        n.zPosition = 201
+        n.zRotation = .random(in: -0.6...0.6)
+        n.setScale(0.4 * scale)
+        stage.addChild(n)
+        n.run(.sequence([.scale(to: 1.25 * scale, duration: 0.07), .group([.scale(to: 0.9 * scale, duration: 0.14), .fadeOut(withDuration: 0.14)]), .removeFromParent()]))
+    }
+
+    private func number(_ text: String, at p: CGPoint) {
+        let l = SKLabelNode()
+        l.attributedText = NSAttributedString(string: text, attributes: [
+            .font: UIFont(name: "Baloo2-ExtraBold", size: 22) ?? .boldSystemFont(ofSize: 22),
+            .foregroundColor: UIColor(red: 1, green: 0.95, blue: 0.72, alpha: 1),
+            .strokeColor: Art.ink, .strokeWidth: -9,
+        ])
+        l.position = CGPoint(x: p.x + .random(in: -10...10), y: p.y)
+        l.zPosition = 390
+        l.setScale(0.5)
+        stage.addChild(l)
+        let up = SKAction.moveBy(x: 0, y: 26, duration: 0.5)
+        up.timingMode = .easeOut
+        l.run(.sequence([.group([up, .sequence([.scale(to: 1.2, duration: 0.09), .scale(to: 1, duration: 0.1)]),
+                                 .sequence([.wait(forDuration: 0.32), .fadeOut(withDuration: 0.2)])]), .removeFromParent()]))
+    }
+
+    /// Nhặt đồ: nảy lên rồi bay về ô đếm ở góc trên.
+    private func collect(_ i: Int, wood: Int, scrap: Int, at v: Vec) {
+        let n = pickupNodes[i]
+        n.run(.sequence([.scale(to: 1.22, duration: 0.09), .group([.scale(to: 0.3, duration: 0.14), .fadeOut(withDuration: 0.14)]), .hide()]))
+        puff(at: CGPoint(x: n.position.x, y: n.position.y - 6), z: n.zPosition + 1, scale: 1)
+        hero.bump(2)
+        var parts: [String] = []
+        if wood > 0 { parts.append("+\(wood) Wood"); fly("log", from: n.position, toX: size.width - 130) }
+        if scrap > 0 { parts.append("+\(scrap) Scrap"); fly("gear", from: n.position, toX: size.width - 48) }
+        floatText(parts.joined(separator: "  "), at: v, color: Art.ink)
+    }
+
+    private func fly(_ name: String, from p: CGPoint, toX: CGFloat) {
+        for j in 0..<3 {
+            let n = SKSpriteNode(imageNamed: name)
+            setup(n, name, foot: 0.5)
+            n.position = p
+            n.zPosition = 420
+            n.setScale(0)
+            stage.addChild(n)
+            let out = SKAction.moveBy(x: CGFloat(j - 1) * 26, y: 30, duration: 0.16)
+            out.timingMode = .easeOut
+            let go = SKAction.move(to: CGPoint(x: toX, y: size.height - 118), duration: 0.42)
+            go.timingMode = .easeIn
+            n.run(.sequence([.wait(forDuration: Double(j) * 0.05), .group([out, .scale(to: 1, duration: 0.14)]),
+                             .group([go, .scale(to: 0.6, duration: 0.42)]), .removeFromParent()]))
+        }
+    }
+
+    /// Lắp ráp: ván gỗ bay vào ô rồi công trình bật lên.
+    private func assemble(_ i: Int) {
+        guard let n = buildNodes[i] else { return }
+        let c = CGPoint(x: n.position.x, y: n.position.y + 14 * unit)
+        for j in 0..<6 {
+            let p = SKSpriteNode(texture: Art.plank)
+            let a = CGFloat(j) / 6 * 2 * .pi + 0.4
+            p.position = CGPoint(x: c.x + cos(a) * 78 * unit, y: c.y + sin(a) * 62 * unit)
+            p.zRotation = a
+            p.zPosition = n.zPosition + 2
+            p.setScale(1.1 * unit)
+            p.alpha = 0
+            stage.addChild(p)
+            let go = SKAction.move(to: c, duration: 0.2)
+            go.timingMode = .easeIn
+            p.run(.sequence([.wait(forDuration: Double(j) * 0.025), .fadeIn(withDuration: 0.05), .group([go, .rotate(byAngle: 2.6, duration: 0.2)]), .removeFromParent()]))
+        }
+        n.removeAllActions()
+        n.setScale(0.01)
+        bars[i]?.alpha = 0
+        bars[i]?.run(.sequence([.wait(forDuration: 0.6), .fadeIn(withDuration: 0.15)]))
+        n.run(.sequence([.wait(forDuration: 0.24),
+                         .group([.scaleX(to: 1.16, duration: 0.09), .scaleY(to: 0.72, duration: 0.09)]),
+                         .group([.scaleX(to: 0.92, duration: 0.1), .scaleY(to: 1.16, duration: 0.1)]),
+                         .group([.scaleX(to: 1.03, duration: 0.09), .scaleY(to: 0.96, duration: 0.09)]),
+                         .scale(to: 1, duration: 0.08)]))
+        run(.sequence([.wait(forDuration: 0.3), .run { [weak self] in
+            guard let self = self else { return }
+            for dx in [-34, 0, 34] as [CGFloat] { self.puff(at: CGPoint(x: n.position.x + dx * self.unit, y: n.position.y - 14 * self.unit), z: n.zPosition + 3, scale: 1.05) }
+        }]))
+    }
+
+    private func collapse(_ i: Int) {
+        syncBuildings()
+        let p = point(GameLogic.slots[i])
+        for j in 0..<10 {
+            let n = SKSpriteNode(texture: Art.plank)
+            n.setScale(.random(in: 0.7...1.2) * unit)
+            n.zPosition = 240
+            n.zRotation = .random(in: 0...3)
+            let dx = (CGFloat(j) - 4.5) * 15 * unit
+            toss(n, from: CGPoint(x: p.x + dx * 0.3, y: p.y + .random(in: 8...50) * unit), dx: dx, up: .random(in: 30...74) * unit, down: .random(in: 20...52) * unit, time: .random(in: 0.5...0.75))
+        }
+        for dx in [-30, 0, 30] as [CGFloat] { puff(at: CGPoint(x: p.x + dx * unit, y: p.y), z: 239, scale: 1.5) }
+        shake(4, 0.24)
     }
 
     func showTarget(_ v: Vec) {
@@ -313,53 +575,45 @@ final class CampScene: SKScene {
         target.run(.scale(to: 1, duration: 0.15))
     }
 
-    private func shake(_ n: SKNode?) {
-        guard let n = n, n.action(forKey: "shake") == nil else { return }
-        n.run(.sequence([.moveBy(x: 4, y: 0, duration: 0.03), .moveBy(x: -8, y: 0, duration: 0.05), .moveBy(x: 4, y: 0, duration: 0.03)]), withKey: "shake")
+    private func jolt(_ n: SKNode?) {
+        guard let n = n, n.action(forKey: "jolt") == nil else { return }
+        n.run(.sequence([.rotate(toAngle: 0.06, duration: 0.04), .rotate(toAngle: -0.05, duration: 0.06), .rotate(toAngle: 0, duration: 0.06)]), withKey: "jolt")
     }
 
-    private func shoot(from slot: Int, to v: Vec) {
-        let a = CGPoint(x: point(GameLogic.slots[slot]).x, y: point(GameLogic.slots[slot]).y + 62 * unit)
-        let foot = point(v)
-        let b = CGPoint(x: foot.x, y: foot.y + 34 * unit)
-        let path = CGMutablePath()
-        path.move(to: a)
-        path.addLine(to: b)
-        let line = SKShapeNode(path: path.copy(dashingWithPhase: 0, lengths: [14, 9]))
-        line.strokeColor = UIColor(red: 0.961, green: 0.514, blue: 0.165, alpha: 1)
-        line.lineWidth = 5
-        line.lineCap = .round
-        line.zPosition = 200
-        addChild(line)
-        line.run(.sequence([.fadeOut(withDuration: 0.16), .removeFromParent()]))
-        let boom = SKSpriteNode(imageNamed: "boom")
-        setup(boom, "boom", foot: 0.5)
-        boom.position = b
-        boom.zPosition = 201
-        addChild(boom)
-        boom.run(.sequence([.scale(to: 1.25, duration: 0.08), .fadeOut(withDuration: 0.12), .removeFromParent()]))
+    /// Tháp giật lùi, đạn bay tới zombie rồi nổ nhỏ.
+    private func shoot(from slot: Int, enemy: Int, to v: Vec) {
+        let base = point(GameLogic.slots[slot])
+        let a = CGPoint(x: base.x, y: base.y + 58 * unit)
+        let b = hitPoint(v)
+        let len = max(1, hypot(b.x - a.x, b.y - a.y))
+        let dir = CGVector(dx: (b.x - a.x) / len, dy: (b.y - a.y) / len)
+        if let n = buildNodes[slot], n.action(forKey: "recoil") == nil {
+            n.run(.sequence([.group([.moveBy(x: -dir.dx * 5, y: -dir.dy * 5, duration: 0.04), .scaleY(to: 0.94, duration: 0.04)]),
+                             .group([.move(to: base, duration: 0.14), .scaleY(to: 1, duration: 0.14)])]), withKey: "recoil")
+        }
+        spark(at: CGPoint(x: a.x + dir.dx * 12, y: a.y + dir.dy * 12), scale: 0.5)
+        let time = max(0.05, Double(len / unit) / 1500)
+        for j in 0..<4 {
+            let s = SKSpriteNode(texture: Art.pellet)
+            s.setScale((j == 0 ? 1 : 0.75 - CGFloat(j) * 0.15) * unit)
+            s.alpha = j == 0 ? 1 : 0.55 - CGFloat(j) * 0.12
+            s.position = a
+            s.zPosition = 200 - CGFloat(j)
+            stage.addChild(s)
+            s.run(.sequence([.wait(forDuration: Double(j) * 0.014), .move(to: b, duration: time), .removeFromParent()]))
+        }
+        run(.sequence([.wait(forDuration: time), .run { [weak self] in self?.spark(at: b, scale: 0.8) }]))
     }
 
-    private func swing(at v: Vec) {
-        let dir: CGFloat = CGFloat(v.x) < CGFloat(model?.game.heroPos.x ?? 0) ? -1 : 1
-        hero.xScale = dir
-        setup(hero, "hero_hit")
-        hero.xScale = dir
-        hero.run(.sequence([.wait(forDuration: 0.3), .run { [weak self] in
-            guard let self = self else { return }
-            self.setup(self.hero, "hero")
-        }]), withKey: "swing")
-    }
-
-    private func floatText(_ text: String, at v: Vec) {
+    private func floatText(_ text: String, at v: Vec, color: UIColor) {
         let l = SKLabelNode()
         l.attributedText = NSAttributedString(string: text, attributes: [
             .font: UIFont(name: "Baloo2-ExtraBold", size: 20) ?? .boldSystemFont(ofSize: 20),
-            .foregroundColor: UIColor(red: 0.169, green: 0.204, blue: 0.259, alpha: 1),
+            .foregroundColor: color, .strokeColor: UIColor(red: 1, green: 0.992, blue: 0.961, alpha: 1), .strokeWidth: -6,
         ])
         l.position = CGPoint(x: min(max(point(v).x, 70), size.width - 70), y: point(v).y + 30)
         l.zPosition = 400
-        addChild(l)
+        stage.addChild(l)
         l.run(.sequence([.moveBy(x: 0, y: 34, duration: 0.7), .fadeOut(withDuration: 0.3), .removeFromParent()]))
     }
 

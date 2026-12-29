@@ -1,13 +1,14 @@
 {
   "startWood": 0, "startScrap": 0,
-  "fireHP": 350, "reach": 35, "spawnGap": 1.8,
-  "hero": { "damage": 20, "interval": 1.0, "range": 75, "speed": 150 },
+  "fireHP": 350, "reach": 35, "spawnGap": 1.8, "clearPause": 2.0,
+  "hero": { "damage": 20, "interval": 1.0, "range": 75, "speed": 150, "windup": 0.16 },
   "tower": { "wood": 40, "scrap": 30, "hp": 40, "damage": 24, "interval": 1.0, "range": 180 },
   "fence": { "wood": 30, "scrap": 10, "hp": 440, "damage": 0, "interval": 0, "range": 0 },
   "repairWood": 10, "repairHP": 50,
-  "shambler": { "hp": 100, "speed": 45, "damage": 20, "interval": 1.5 },
-  "runner": { "hp": 60, "speed": 100, "damage": 12, "interval": 1.0 },
+  "shambler": { "hp": 100, "speed": 45, "damage": 20, "interval": 1.5, "windup": 0.4 },
+  "runner": { "hp": 60, "speed": 100, "damage": 12, "interval": 1.0, "windup": 0.25 },
   "waves": [ { "shambler": 5, "runner": 0 }, { "shambler": 4, "runner": 4 }, { "shambler": 6, "runner": 6 } ],
+  "rewards": [ { "wood": 30, "scrap": 10 }, { "wood": 40, "scrap": 30 } ],
   "cards": { "towerRate": 1.4, "fenceHP": 1.5, "heroDamage": 1.25 },
   "pickups": [
     { "kind": "wood", "x": 59, "y": 683, "wood": 30, "scrap": 0 },
