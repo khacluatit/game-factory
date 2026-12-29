@@ -318,6 +318,15 @@ platform :ios do
     emails.each do |email|
       user = (rc.get("v1/users", { "filter[username]" => email, limit: 1 }).body["data"] || []).first rescue nil
       internal = !user.nil?
+      # Tài khoản giới hạn theo từng app: chỉ mở thêm quyền app này khi game.env của game ghi GRANT_TESTER_ACCESS="1" (đã được chủ tài khoản đồng ý)
+      if internal && user["attributes"]["allAppsVisible"] == false && ENV["GRANT_TESTER_ACCESS"] == "1"
+        ok = say.call("Mở quyền xem app cho tester nội bộ") do
+          rc.post("v1/users/#{user['id']}/relationships/visibleApps", { data: [{ type: "apps", id: app.id }] })
+          true
+        end
+        puts "::notice::Mở quyền app cho tester: #{ok ? 'OK' : 'LỖI'}"
+        sleep 20
+      end
       g = ensure_group.call(internal) or next
       already = (rc.get("v1/betaGroups/#{g['id']}/betaTesters", { "filter[email]" => email, limit: 1 }).body["data"] || []).any? rescue false
       if already
@@ -330,6 +339,10 @@ platform :ios do
           relationships: { betaGroups: { data: [{ type: "betaGroups", id: g["id"] }] } } } })
       end
       need_review ||= !internal
+    end
+    groups.each do |x|
+      n = (rc.get("v1/betaGroups/#{x['id']}/betaTesters", { limit: 50 }).body["data"] || []).map { |t| t["attributes"]["state"] || t["attributes"]["inviteType"] } rescue []
+      puts "::notice::Nhóm #{x['attributes']['name']}: #{n.size} người thử #{n.join(',')}"
     end
     next unless need_review && build
     UI.user_error!("Build chưa xử lý xong, chạy lại lane testers sau ít phút") unless build["attributes"]["processingState"] == "VALID"
