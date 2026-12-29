@@ -25,7 +25,7 @@ permissions:
 jobs:
   ship:
     # Lane chỉ gọi API Apple chạy trên Linux (luôn có máy trống); còn lại cần macOS
-    runs-on: ${{ (inputs.lane == 'testers' || contains(github.event.head_commit.message, '[ship:testers]')) && 'ubuntu-latest' || 'macos-26' }}
+    runs-on: ${{ (inputs.lane == 'testers' || contains(github.event.head_commit.message, '[ship:testers]')) && 'ubuntu-latest' || 'macos-26-intel' }}
     timeout-minutes: 60
     env:
       GAME: ${{ inputs.game || 'OrbitDodge' }}
