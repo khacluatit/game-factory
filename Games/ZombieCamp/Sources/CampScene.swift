@@ -198,7 +198,10 @@ final class CampScene: SKScene {
         for (i, a) in arrowNodes.enumerated() {
             a.isHidden = !point || g.pickups[i].taken
             let p = pickupNodes[i].position
-            a.position = CGPoint(x: p.x, y: p.y + (56 + 6 * abs(sin(fireClock * 4))) * unit)
+            // Đống ở sát trên thì mũi tên nằm dưới, chỉ ngược lên, để không bị HUD che
+            let below = g.pickups[i].pos.y < 300
+            a.yScale = below ? -unit : unit
+            a.position = CGPoint(x: p.x, y: p.y + (below ? -1 : 1) * (54 + 7 * abs(sin(fireClock * 4))) * unit)
         }
         // Rung màn
         if shakeLeft > 0 {
@@ -218,7 +221,7 @@ final class CampScene: SKScene {
                 n.texture = SKTexture(imageNamed: want ? "slot_on" : "slot")
             }
         }
-        let showArrows = g.phase == .prep && g.standing > 0 && m.selectedSlot == nil
+        let showArrows = g.phase == .prep && g.standing > 0 && g.allCollected && m.selectedSlot == nil
         for a in arrows where a.isHidden == showArrows { a.isHidden = !showArrows }
         syncBuildings()
     }
