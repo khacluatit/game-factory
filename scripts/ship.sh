@@ -5,7 +5,8 @@ source "$(dirname "$0")/_common.sh"
 load_game "${1:?Tên game}"
 LANE="${2:-all}"
 
-"$ROOT/scripts/gen.sh" "$GAME_NAME"
+# Lane chỉ gọi API không cần dự án Xcode (chạy được trên Linux)
+[[ "$LANE" == testers ]] || "$ROOT/scripts/gen.sh" "$GAME_NAME"
 cd "$ROOT"
 
 case "$LANE" in
