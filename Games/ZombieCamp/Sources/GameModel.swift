@@ -71,7 +71,7 @@ final class GameModel: ObservableObject {
     // MARK: - Vòng lặp (gọi từ CampScene.update)
 
     func tick(_ dt: Double) {
-        guard !paused, !atHome else { return }
+        guard !paused, !atHome, shot != "clear" else { return }
         if autopilot, fighting {
             autoTimer -= dt
             if autoTimer <= 0 {
@@ -221,7 +221,7 @@ final class GameModel: ObservableObject {
         if name == "prep" { return }
         game.collectAllNow()
         if name == "build" { selectedSlot = 2; sync(); return }
-        if name == "ready" || name == "rest" || name == "cards" || name == "win" {
+        if name == "ready" || name == "rest" || name == "clear" || name == "cards" || name == "win" {
             _ = game.build(.tower, at: 2)
             _ = game.build(.tower, at: 3)
         } else if name == "wave" {
@@ -234,12 +234,14 @@ final class GameModel: ObservableObject {
             switch name {
             case "rest": if case .rest = p { return true } else { return false }
             case "wave": return p == .wave(1)
+            case "clear": return p == .cleared(0)
             case "cards": return p == .cards
             case "win": return p == .won
             default: if case .lost = p { return true } else { return false }
             }
         }
         if name == "wave" { autopilot = true }
+        if name == "clear" { lastReward = balance.rewards.first }
         finishStage()
     }
 
