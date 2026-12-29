@@ -131,7 +131,9 @@ struct PlayView: View {
         case .prep:
             if model.selectedSlot == nil {
                 VStack(spacing: 14) {
-                    if hasBuilding {
+                    if hasBuilding && !model.allCollected {
+                        Tip(text: T("Còn đồ chưa gom! Đi theo mũi tên.", "There is loot left! Follow the arrow."))
+                    } else if hasBuilding {
                         Tip(text: T("Zombie sẽ đến từ hai lối này", "Zombies come down both paths"))
                     } else if model.allCollected {
                         Tip(text: T("Chạm ô trống để xây", "Tap an empty spot to build"))
@@ -144,7 +146,7 @@ struct PlayView: View {
                                 .frame(maxWidth: hasBuilding ? 112 : 220)
                         }
                         if hasBuilding || (model.allCollected && !model.canBuildMore) {
-                            BigButton(title: T("Bắt đầu đợt 1", "Start wave 1"), height: 66, size: 25) { model.startWave() }
+                            BigButton(title: T("Bắt đầu đợt 1", "Start wave 1"), fill: model.allCollected ? Theme.yellow : Theme.white, height: 66, size: 25) { model.startWave() }
                         }
                     }
                 }
@@ -169,7 +171,9 @@ struct PlayView: View {
             if model.fireTip {
                 Tip(text: T("Lửa trại đang bị đánh!", "The campfire is under attack!"))
             } else if model.runnerTip {
-                Tip(text: T("Runner chạy nhanh hơn!", "Runners are faster!"))
+                Tip(text: T("Coi chừng zombie chạy nhanh!", "Watch out for fast runners!"))
+            } else if model.fightTip {
+                Tip(text: T("Chạm gần zombie để nhân vật tự động tấn công.", "Tap near a zombie and you attack on your own."))
             }
         default: EmptyView()
         }
@@ -244,6 +248,9 @@ struct ClearBanner: View {
         }
     }
 }
+
+var woodName: String { T("Gỗ", "Wood") }
+var scrapName: String { T("Sắt", "Scrap") }
 
 struct Tip: View {
     let text: String
@@ -321,8 +328,8 @@ struct HUD: View {
                         .padding(.horizontal, 12).frame(height: 42).panel(Theme.yellow, radius: 15)
                 }
                 Spacer(minLength: 0)
-                Stock(icon: "log", value: model.wood, name: "Wood")
-                Stock(icon: "gear", value: model.scrap, name: "Scrap")
+                Stock(icon: "log", value: model.wood, name: woodName)
+                Stock(icon: "gear", value: model.scrap, name: scrapName)
             }
             }
         }
@@ -369,6 +376,9 @@ struct Stock: View {
 struct BuildSheet: View {
     @EnvironmentObject var model: GameModel
 
+    /// Ô 0 và 1 nằm phía trước, zombie tới trước.
+    private var front: Bool { (model.selectedSlot ?? 2) < 2 }
+
     var body: some View {
         VStack(spacing: 14) {
             HStack {
@@ -379,8 +389,8 @@ struct BuildSheet: View {
                 }
             }
             HStack(spacing: 14) {
-                option(.tower, "tower", T("Tháp", "Tower"), T("Bắn từ xa, dễ sập", "Shoots far, breaks easily"))
-                option(.fence, "fence", T("Hàng rào", "Fence"), T("Chặn đường, rất bền", "Blocks the path, very tough"))
+                option(.tower, "tower", T("Tháp", "Tower"), T("Bắn từ xa", "Shoots far"), front ? (T("Dễ bị đánh sập ở đây", "Falls easily here"), false) : (T("Phù hợp với ô này", "Good for this spot"), true))
+                option(.fence, "fence", T("Hàng rào", "Fence"), T("Chặn đường, rất bền", "Blocks the path"), front ? (T("Phù hợp với ô này", "Good for this spot"), true) : (T("Nên đặt ở ô trước", "Better up front"), false))
             }
             if !shortScreen {
                 Text(model.phase == .prep
@@ -398,19 +408,23 @@ struct BuildSheet: View {
         }.padding(.horizontal, -4).padding(.bottom, -40))
     }
 
-    private func option(_ kind: BuildKind, _ image: String, _ name: String, _ info: String) -> some View {
+    private func option(_ kind: BuildKind, _ image: String, _ name: String, _ info: String, _ note: (String, Bool)) -> some View {
         let s = model.game.spec(kind)
         let lackW = max(0, s.wood - model.wood), lackS = max(0, s.scrap - model.scrap)
         let ok = lackW == 0 && lackS == 0
         var lack: [String] = []
-        if lackW > 0 { lack.append("\(lackW) Wood") }
-        if lackS > 0 { lack.append("\(lackS) Scrap") }
+        if lackW > 0 { lack.append("\(lackW) \(woodName)") }
+        if lackS > 0 { lack.append("\(lackS) \(scrapName)") }
         return Button { model.build(kind) } label: {
             VStack(spacing: 2) {
                 Image(image).resizable().scaledToFit().frame(height: shortScreen ? 50 : 92)
                 Text(name).font(Theme.title(23))
-                Text(info).font(Theme.hand(17)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8).frame(height: 40, alignment: .top)
-                Text(ok ? "\(s.wood) Wood · \(s.scrap) Scrap" : T("Thiếu ", "Need ") + lack.joined(separator: ", "))
+                VStack(spacing: 0) {
+                    Text(info).font(Theme.hand(17))
+                    Text(note.0).font(Theme.title(14)).foregroundColor(note.1 ? Color(red: 0.16, green: 0.42, blue: 0.13) : Theme.danger)
+                }
+                .lineLimit(1).minimumScaleFactor(0.7).frame(height: 42)
+                Text(ok ? "\(s.wood) \(woodName) · \(s.scrap) \(scrapName)" : T("Thiếu ", "Need ") + lack.joined(separator: ", "))
                     .font(Theme.title(16)).foregroundColor(ok ? Theme.ink : Theme.danger).lineLimit(1).minimumScaleFactor(0.6)
             }
             .padding(.horizontal, 8).padding(.vertical, 10)
@@ -459,10 +473,10 @@ struct ManageSheet: View {
 
     private func option(_ image: String, _ name: String, _ info: String, wood: Int, scrap: Int, done: String?, _ action: @escaping () -> Void) -> some View {
         var lack: [String] = []
-        if model.wood < wood { lack.append("\(wood - model.wood) Wood") }
-        if model.scrap < scrap { lack.append("\(scrap - model.scrap) Scrap") }
+        if model.wood < wood { lack.append("\(wood - model.wood) \(woodName)") }
+        if model.scrap < scrap { lack.append("\(scrap - model.scrap) \(scrapName)") }
         let ok = done == nil && lack.isEmpty
-        let price = scrap > 0 ? "\(wood) Wood · \(scrap) Scrap" : "\(wood) Wood"
+        let price = scrap > 0 ? "\(wood) \(woodName) · \(scrap) \(scrapName)" : "\(wood) \(woodName)"
         return Button(action: action) {
             VStack(spacing: 3) {
                 Image(image).resizable().scaledToFit().frame(height: shortScreen ? 38 : 54)
@@ -495,7 +509,7 @@ struct CardsView: View {
                 card(.fence, "fence", Theme.grass, T("Hàng rào bền", "Tough fence"), T("Hàng rào có thêm 50% máu", "Fences get 50% more health"))
                 card(.hero, "hero", Theme.yellow, T("Đòn mạnh", "Heavy swing"), T("Nhân vật đánh mạnh hơn 50%", "You hit 50% harder"))
                 let w = model.balance.waves[model.balance.waves.count - 1]
-                Text(T("Trại của bạn: \(model.game.count(.tower)) Tháp, \(model.game.count(.fence)) Hàng rào\nĐợt cuối: \(w.shambler) Shambler, \(w.runner) Runner",
+                Text(T("Trại của bạn: \(model.game.count(.tower)) Tháp, \(model.game.count(.fence)) Hàng rào\nĐợt cuối: \(w.shambler) zombie thường, \(w.runner) chạy nhanh",
                        "Your camp: \(model.game.count(.tower)) towers, \(model.game.count(.fence)) fences\nLast wave: \(w.shambler) Shamblers, \(w.runner) Runners"))
                     .font(Theme.hand(19)).multilineTextAlignment(.center).padding(.top, 4)
                 Spacer(minLength: 0)
@@ -526,15 +540,6 @@ struct ResultView: View {
     @EnvironmentObject var model: GameModel
     let won: Bool
 
-    private var cardName: String {
-        switch model.game.card {
-        case .tower: return T("Tháp bắn nhanh", "Rapid fire")
-        case .fence: return T("Hàng rào bền", "Tough fence")
-        case .hero: return T("Đòn mạnh", "Heavy swing")
-        case nil: return "–"
-        }
-    }
-
     private var winLine: String {
         if model.openedHard { return T("Đã mở chế độ Khó!", "Hard mode unlocked!") }
         if model.newBest { return T("Kỷ lục mới!", "New best!") }
@@ -546,9 +551,11 @@ struct ResultView: View {
         let g = model.game
         let left = g.buildings[0] != nil || g.buildings[2] != nil
         let right = g.buildings[1] != nil || g.buildings[3] != nil
+        if !g.allCollected { return T("Gom hết đồ rồi hãy đánh", "Collect everything first") }
         if !left || !right { return T("Che cả hai lối", "Cover both paths") }
         if g.buildings.compactMap({ $0 }).allSatisfy({ $0.kind == .fence }) { return T("Thêm một Tháp", "Add a tower") }
-        return T("Sửa và nâng cấp giữa đợt", "Repair and upgrade between waves")
+        if g.buildings[0]?.kind == .tower || g.buildings[1]?.kind == .tower { return T("Đặt Tháp ở ô sau", "Put towers in back") }
+        return T("Nâng cấp giữa các đợt", "Upgrade between waves")
     }
 
     var body: some View {
@@ -568,16 +575,15 @@ struct ResultView: View {
                 VStack(spacing: 5) {
                     if won {
                         row(T("Máu lửa trại", "Campfire"), "\(model.fireHP) / \(Int(model.balance.fireHP))")
+                        row(T("Số Tháp đã dùng", "Towers used"), "\(model.game.towerSlots.count)")
                         if model.stars < 3 {
-                            let need = Int(model.balance.starHP[model.stars - 1])
-                            row(T("Để có \(model.stars + 1) sao", "For \(model.stars + 1) stars"), T("Lửa còn từ \(need)", "Fire at \(need)+"))
+                            row(T("Để đạt \(model.stars + 1) sao", "For \(model.stars + 1) stars"), model.stars == 1 ? T("Lửa còn từ \(Int(model.balance.starHP))", "Fire at \(Int(model.balance.starHP))+") : T("Dùng tối đa \(model.balance.starTowers) Tháp", "Use \(model.balance.starTowers) tower at most"))
                         }
                         HStack {
                             Text(model.hard ? T("Kỷ lục chế độ Khó", "Hard mode best") : T("Kỷ lục", "Best")).font(Theme.hand(21))
                             Spacer(minLength: 8)
                             StarRow(count: model.best[model.hard ? 1 : 0], size: 24)
                         }
-                        row(T("Thẻ đã chọn", "Card"), cardName)
                     } else {
                         if case .lost(let i) = model.phase { row(T("Trụ được đến", "Reached"), T("Đợt \(i + 1)", "Wave \(i + 1)")) }
                         row(T("Zombie còn lại", "Zombies left"), "\(model.left)")

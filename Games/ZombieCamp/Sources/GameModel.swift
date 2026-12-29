@@ -12,6 +12,7 @@ final class GameModel: ObservableObject {
     @Published private(set) var allCollected = false
     @Published private(set) var runnerTip = false
     @Published private(set) var fireTip = false
+    @Published private(set) var fightTip = false
     @Published private(set) var lastReward: Balance.Reward?
     /// Bảng thua hiện sau khi lửa tắt hẳn một nhịp.
     @Published private(set) var showLost = false
@@ -36,6 +37,7 @@ final class GameModel: ObservableObject {
     private var autoTimer = 0.0
     private var runnerTipLeft = 0.0
     private var fireTipLeft = 0.0
+    private var fightTipLeft = 0.0
     private var lostDelay = 0.0
 
     init() {
@@ -54,7 +56,7 @@ final class GameModel: ObservableObject {
 
     func newGame(hard on: Bool? = nil) {
         if let on = on { hard = on && hardOpen }
-        game = GameLogic(balance: balance, seed: UInt64.random(in: 1...UInt64.max / 2), hard: hard)
+        game = GameLogic(balance: balance, seed: UInt64.random(in: 1...UInt64.max / 2), hard: hard, losses: hard || shot != nil ? 0 : UserDefaults.standard.integer(forKey: "lossesInRow"))
         scene = CampScene.make()
         scene.model = self
         selectedSlot = nil
@@ -63,6 +65,7 @@ final class GameModel: ObservableObject {
         fireTipLeft = 0
         runnerTip = false
         fireTip = false
+        fightTip = false
         lastReward = nil
         showLost = false
         lostDelay = 0
@@ -85,6 +88,12 @@ final class GameModel: ObservableObject {
         case .won, .lost: Sound.setMusic(0)
         default: Sound.setMusic(0.28)
         }
+    }
+
+    /// Thua liền ở bản thường thì lượt sau được trợ giúp; thắng thì về bình thường.
+    private func countLoss(_ lost: Bool) {
+        guard !hard, shot == nil else { return }
+        UserDefaults.standard.set(lost ? UserDefaults.standard.integer(forKey: "lossesInRow") + 1 : 0, forKey: "lossesInRow")
     }
 
     private func recordWin() {
@@ -129,6 +138,10 @@ final class GameModel: ObservableObject {
             fireTipLeft -= dt
             if fireTipLeft <= 0 { fireTip = false }
         }
+        if fightTipLeft > 0 {
+            fightTipLeft -= dt
+            if fightTipLeft <= 0 { fightTip = false }
+        }
         if lostDelay > 0 {
             lostDelay -= dt
             if lostDelay <= 0 { showLost = true }
@@ -156,10 +169,11 @@ final class GameModel: ObservableObject {
         case .phase(let p):
             updateMusic()
             switch p {
-            case .wave(1): runnerTip = true; runnerTipLeft = 5
+            case .wave(0): fightTip = best[0] == 0; fightTipLeft = 7
+            case .wave(1): fightTip = false; runnerTip = true; runnerTipLeft = 5
             case .cleared: Sound.play("wave")
-            case .won: recordWin(); Sound.play("win")
-            case .lost: Sound.play("lose", volume: 1); lostDelay = 1.6; Sound.hurtHaptic()
+            case .won: countLoss(false); recordWin(); Sound.play("win")
+            case .lost: countLoss(true); Sound.play("lose", volume: 1); lostDelay = 1.6; Sound.hurtHaptic()
             default: break
             }
         case .enemyHit, .heroSwing: break
@@ -282,8 +296,15 @@ final class GameModel: ObservableObject {
         if name == "home" || name == "home3" { best = name == "home" ? [0, 0] : [3, 1]; return }
         atHome = false
         if name == "prep" { return }
+        if name == "loot" {
+            for i in 0..<4 { game.moveHero(to: game.pickups[i].pos); for _ in 0..<120 { game.step(0.05) } }
+            _ = game.build(.tower, at: 2)
+            finishStage()
+            return
+        }
+        if name == "fight" { game.collectAllNow(); _ = game.build(.tower, at: 2); _ = game.build(.tower, at: 3); finishStage(); game.startWave(); autopilot = true; flush(); return }
         game.collectAllNow()
-        if name == "build" { selectedSlot = 2; sync(); return }
+        if name == "build" || name == "front" { selectedSlot = name == "build" ? 2 : 0; sync(); return }
         if name == "ready" || name == "rest" || name == "manage" || name == "clear" || name == "cards" || name == "win" {
             _ = game.build(.tower, at: 2)
             _ = game.build(.tower, at: 3)

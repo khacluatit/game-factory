@@ -32,7 +32,7 @@ func play(_ layout: [BuildKind?], _ card: Card, react: Double, seed: UInt64, har
             var again = true
             while again {
                 again = false
-                for s in 0..<4 { if let b = g.buildings[s], b.maxHP - b.hp >= 30, g.repair(s) { again = true } }
+                for s in 0..<4 { if let b = g.buildings[s], b.maxHP - b.hp >= 100, g.repair(s) { again = true } }
             }
             g.startWave()
         case .prep: return (false, g)
@@ -155,7 +155,11 @@ do {
 }
 do {
     let r = play([nil, nil, .tower, .tower], .tower, react: 0.3, seed: 5)
-    check(r.won && r.g.stars == (r.g.fireHP >= 245 ? 3 : r.g.fireHP >= 140 ? 2 : 1), "chấm sao theo máu lửa trại: \(r.g.stars) sao, \(Int(r.g.fireHP)) máu")
+check(r.won && r.g.stars == (r.g.fireHP < 245 ? 1 : r.g.towerSlots.count > 1 ? 2 : 3), "2 Tháp: \(r.g.stars) sao, lửa \(Int(r.g.fireHP))")
+    check((1...60).contains { let x = play([.fence, .fence, .tower, nil], .fence, react: 0.3, seed: UInt64($0)); return x.won && x.g.stars == 3 && x.g.towerSlots == [2] }, "1 Tháp + Hàng rào đạt được 3 sao")
+    let hp = [0, 1, 2, 3, 9].map { GameLogic(balance: balance, seed: 1, losses: $0).hpScale }
+    check(zip(hp, [1, 0.88, 0.76, 0.7, 0.7]).allSatisfy { abs($0 - $1) < 0.001 }, "thua liền thì zombie bớt 12, 24, tối đa 30% máu")
+    check(GameLogic(balance: balance, seed: 1, hard: true, losses: 5).hpScale == balance.hardHP, "chế độ Khó không có trợ giúp")
     check(GameLogic(balance: balance, seed: 1).stars == 0, "chưa thắng thì chưa có sao")
 }
 print("Cân bằng (phản ứng 2,5 giây / 0,3 giây / bỏ máy)")
@@ -167,7 +171,7 @@ for (name, l) in layouts {
     print("::notice::\(name): vừa T/F/H \(mid.map { Int($0 * 100) }) giỏi \(good.map { Int($0 * 100) }) bỏ máy \(Int(idle * 100))")
     if name.hasPrefix("2") {
         let m = mid.reduce(0, +) / 3
-        check(m > 0.66 && m < 0.85, "\(name): người chơi vừa thắng \(Int(m * 100))%")
+        check(m > 0.66 && m < 0.95, "\(name): người chơi vừa thắng \(Int(m * 100))%")
         check((mid.min() ?? 0) > (mid.max() ?? 1) - 0.2, "\(name): ba thẻ không chênh quá 20 điểm")
         let h = Card.allCases.map { Int(rate(l, $0, 2.5, n: 500, hard: true) * 100) }, hg = Card.allCases.map { Int(rate(l, $0, 0.3, n: 200, hard: true) * 100) }
         print("::notice::\(name), chế độ Khó: vừa \(h) giỏi \(hg)")

@@ -88,6 +88,29 @@ enum Art {
         }
     }
 
+    /// Mũi tên chỉ xuống chỗ còn đồ chưa gom.
+    static var arrow: SKTexture {
+        draw("fx_arrow", CGSize(width: 40, height: 44)) { _ in
+            let p = UIBezierPath()
+            p.move(to: CGPoint(x: 14, y: 4)); p.addLine(to: CGPoint(x: 26, y: 3)); p.addLine(to: CGPoint(x: 27, y: 21))
+            p.addLine(to: CGPoint(x: 36, y: 21)); p.addLine(to: CGPoint(x: 20, y: 40)); p.addLine(to: CGPoint(x: 4, y: 22))
+            p.addLine(to: CGPoint(x: 13, y: 21)); p.close()
+            UIColor(red: 1, green: 0.82, blue: 0.36, alpha: 1).setFill()
+            p.fill()
+            UIColor(red: 0.95, green: 0.62, blue: 0.16, alpha: 0.8).setStroke()
+            for (x, y) in [(15.0, 14.0), (15, 23), (15, 32), (20, 32)] as [(CGFloat, CGFloat)] {
+                let l = UIBezierPath()
+                l.move(to: CGPoint(x: x, y: y)); l.addLine(to: CGPoint(x: x + 7, y: y - 8))
+                l.lineWidth = 1.4
+                l.stroke()
+            }
+            ink.setStroke()
+            p.lineWidth = 3
+            p.lineJoinStyle = .round
+            p.stroke()
+        }
+    }
+
     static var glow: SKTexture {
         draw("fx_glow", CGSize(width: 128, height: 128)) { c in
             let colors = [UIColor(red: 1, green: 0.72, blue: 0.25, alpha: 0.55).cgColor, UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 0).cgColor] as CFArray

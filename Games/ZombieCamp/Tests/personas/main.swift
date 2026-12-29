@@ -2,7 +2,7 @@ import Foundation
 
 // Các vai người chơi AI, chạy trên luật thật. Tham số hành vi là GIẢ ĐỊNH, không đo từ người thật.
 // swiftc -O Sources/GameLogic.swift Tests/personas/main.swift -o p && ./p Resources/balance.json
-let balance = try JSONDecoder().decode(Balance.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
+var balance = try JSONDecoder().decode(Balance.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
 
 enum Aim { case random, nearest, danger }
 struct Persona {
@@ -28,10 +28,10 @@ let people = [
     Persona(name: "6 Luoi, xay xong bo tay", react: -1, err: 0, idle: 0, aim: .danger, repair: 1, upgrade: 1, rebuild: 1, learn: 1, patience: 3, layouts: [TT, FFT], smart: true),
 ]
 
-struct Result { var won = false, stars = 0, wave = 0; var fight = 0.0, near = 0.0; var heroDmg = 0, allDmg = 0, down = 0; var fire = 0.0; var ups = 0 }
+struct Result { var won = false, stars = 0, wave = 0; var fight = 0.0, near = 0.0; var heroDmg = 0, allDmg = 0, down = 0; var fire = 0.0; var ups = 0; var time = 0.0; var layout = "" }
 
-func run(_ p: Persona, _ layout: [BuildKind?], seed: UInt64, react: Double? = nil, hard: Bool = false, card fixed: Card? = nil) -> Result {
-    let g = GameLogic(balance: balance, seed: seed, hard: hard)
+func run(_ p: Persona, _ layout: [BuildKind?], seed: UInt64, react: Double? = nil, hard: Bool = false, losses: Int = 0, naive: Bool = true, oneTower: Bool = false, card fixed: Card? = nil) -> Result {
+    let g = GameLogic(balance: balance, seed: seed, hard: hard, losses: losses)
     var r = SeededRandom(seed: seed &* 7919 &+ 13)
     func chance(_ x: Double) -> Bool { Double.random(in: 0..<1, using: &r) < x }
     g.collectAllNow()
@@ -40,7 +40,7 @@ func run(_ p: Persona, _ layout: [BuildKind?], seed: UInt64, react: Double? = ni
     for _ in 0..<60 { g.step(0.05) }
     g.startWave()
     var out = Result(), timer = 0.0
-    let base = react ?? p.react
+    let step = react ?? p.react
     loop: for _ in 0..<30_000 {
         switch g.phase {
         case .won: out.won = true; break loop
@@ -53,15 +53,15 @@ func run(_ p: Persona, _ layout: [BuildKind?], seed: UInt64, react: Double? = ni
             if chance(p.repair) { for s in 0..<4 { if let b = g.buildings[s], b.alive, b.hp < b.maxHP * 0.5 { _ = g.repair(s) } } }
             if chance(p.rebuild) {
                 let empty = [2, 3, 0, 1].filter { s in !g.buildings.contains { $0.map { $0.alive && GameLogic.lane(of: $0.slot) == GameLogic.lane(of: s) } ?? false } }
-                for s in empty + [2, 3, 0, 1].filter({ !empty.contains($0) }) where g.canBuild(at: s) { _ = g.build(s >= 2 && g.canAfford(.tower) ? .tower : .fence, at: s) }
+                for s in empty + [2, 3, 0, 1].filter({ !empty.contains($0) }) where g.canBuild(at: s) { _ = g.build(s >= 2 && g.canAfford(.tower) && (!oneTower || g.towerSlots.isEmpty || g.towerSlots == [s]) ? .tower : .fence, at: s) }
             }
             if chance(p.upgrade) { for s in [2, 3, 0, 1] where g.upgrade(s) { out.ups += 1 } }
-            if chance(p.repair) { for _ in 0..<6 { for s in 0..<4 { if let b = g.buildings[s], b.maxHP - b.hp >= 30 { _ = g.repair(s) } } } }
+            if chance(p.repair) { for _ in 0..<6 { for s in 0..<4 { if let b = g.buildings[s], b.maxHP - b.hp >= Double(naive ? 30 : 100) { _ = g.repair(s) } } } }
             g.startWave()
         case .wave, .cleared:
             timer -= 0.05
-            if base >= 0, timer <= 0 {
-                timer = base * Double.random(in: 0.6...1.4, using: &r)
+            if step >= 0, timer <= 0 {
+                timer = step * Double.random(in: 0.6...1.4, using: &r)
                 if !chance(p.idle) {
                     let e: Enemy?
                     switch p.aim {
@@ -112,31 +112,38 @@ for p in people {
 }
 
 print("== C. CA HANH TRINH (500 nguoi moi vai): choi toi khi 3 sao, roi che do Kho; thua lien du so luot thi bo")
-for p in people {
+for follow in [0.0, 0.5] { for p in people {
+    var lossWave = [0, 0, 0], frontLoss = 0, allLoss = 0
     var quit0 = 0, got1: [Int] = [], got3: [Int] = [], hardWin: [Int] = [], hard3: [Int] = [], quitHard = 0, plays: [Int] = [], first3 = 0
     for person in 1...500 {
         var r = SeededRandom(seed: UInt64(person) &* 104729)
-        var react = p.react, lossRow = 0, n = 0, best = 0, li = Int.random(in: 0..<p.layouts.count, using: &r), hn = 0, hBest = 0
+        var react = p.react, lossRow = 0, n = 0, best = 0, li = Int.random(in: 0..<p.layouts.count, using: &r), hn = 0, hBest = 0, goal = false
         while n < 40 {
             n += 1
             let hard = best == 3
             if hard { hn += 1 }
-            let x = run(p, p.layouts[li], seed: UInt64(person * 1000 + n), react: react, hard: hard)
+            let x = run(p, p.layouts[li], seed: UInt64(person * 1000 + n), react: react, hard: hard, losses: hard ? 0 : lossRow, oneTower: goal)
             react = p.react < 0 ? -1 : max(p.react * 0.6, react * p.learn)
             if x.won {
                 lossRow = 0
+                // Được 2 sao, đọc "tối đa 1 Tháp" rồi thử cách đó
+                if x.stars == 2, p.layouts.contains(where: { $0 == FFT }), Double.random(in: 0..<1, using: &r) < 0.8 { goal = true; li = p.layouts.firstIndex { $0 == FFT } ?? li }
                 if !hard { if best == 0 { got1.append(n); if x.stars == 3 { first3 += 1 } }; if x.stars == 3 { got3.append(n) }; best = max(best, x.stars) }
                 else { if hBest == 0 { hardWin.append(hn) }; hBest = max(hBest, x.stars); if hBest == 3 { hard3.append(hn); break } }
             } else {
                 lossRow += 1
+                allLoss += 1; lossWave[max(0, x.wave - 1)] += 1
+                if p.layouts[li][0] == T || p.layouts[li][1] == T { frontLoss += 1 }
                 li = (li + 1) % p.layouts.count
+                if Double.random(in: 0..<1, using: &r) < follow { li = p.layouts.firstIndex { $0 == TT || $0 == FFT } ?? li }
                 if lossRow >= p.patience { if best == 0 { quit0 += 1 }; if hard && hBest == 0 { quitHard += 1 }; break }
             }
         }
         plays.append(n)
     }
     print("\(p.name): bo khi chua thang luot nao \(pc(quit0, 500))% | thang lan dau o luot thu (giua) \(med(got1)), \(pc(got1.count, 500))% nguoi | lan thang dau da 3 sao \(pc(first3, got1.count))% | dat 3 sao \(pc(got3.count, 500))% o luot \(med(got3)) | Kho: thang \(pc(hardWin.count, got3.count))% o luot \(med(hardWin)), bo \(pc(quitHard, got3.count))%, 3 sao \(pc(hard3.count, got3.count))% | tong luot giua \(med(plays))")
-}
+    print("  lam theo goi y \(Int(follow * 100))% -> thua o dot 1/2/3 \(lossWave.map { pc($0, allLoss) }), thua do Thap o truoc \(pc(frontLoss, allLoss))%")
+} }
 
 print("== D. BRO DO MOI CACH XAY (150 luot, phan xa 0,3s): thuong / kho")
 let bro = people[4]
@@ -150,29 +157,10 @@ for a in [nil, T, F] as [BuildKind?] { for b in [nil, T, F] as [BuildKind?] { fo
 } } } }
 for x in rows.sorted(by: { $0.1 + $0.2 > $1.1 + $1.2 }) { print("\(x.0) \(x.1)/\(x.2)") }
 
-print("== E. PHA GAME")
-var only = bro; only.rebuild = 0; only.repair = 0; only.upgrade = 0
-let N: [BuildKind?] = [nil, nil, nil, nil]
-for (n, r) in [("bro", 0.3), ("kha", 1.0), ("vua", 1.8)] {
-    let a = (1...400).map { run(only, N, seed: UInt64($0), react: r) }
-    print("chi danh tay, khong xay gi, \(n): thang \(pc(a.filter { $0.won }.count, 400))% 3 sao \(pc(a.filter { $0.stars == 3 }.count, 400))%")
-}
-for (n, l) in [("2T", TT), ("2R+1T", FFT)] {
-    var x = people[2]
-    x.repair = 1; x.rebuild = 1; x.upgrade = 1
-    let full = pc((1...800).filter { run(x, l, seed: UInt64($0)).won }.count, 800)
-    x.upgrade = 0; let noUp = pc((1...800).filter { run(x, l, seed: UInt64($0)).won }.count, 800)
-    x.upgrade = 1; x.repair = 0; let noRe = pc((1...800).filter { run(x, l, seed: UInt64($0)).won }.count, 800)
-    x.repair = 1; x.rebuild = 0; let noBu = pc((1...800).filter { run(x, l, seed: UInt64($0)).won }.count, 800)
-    x.repair = 0; x.upgrade = 0; let none = pc((1...800).filter { run(x, l, seed: UInt64($0)).won }.count, 800)
-    print("gia tri tung tinh nang, vai 3, \(n): du ca \(full) | khong nang cap \(noUp) | khong sua \(noRe) | khong xay them \(noBu) | khong lam gi giua dot \(none)")
-    x.repair = 1; x.rebuild = 1; x.upgrade = 1
-    print("  the: " + Card.allCases.map { c in "\(c.rawValue) \(pc((1...800).filter { run(x, l, seed: UInt64($0), card: c).won }.count, 800))" }.joined(separator: " "))
-}
-// May rui: cung mot kieu choi, van nao bro cung thua ca hai cach xay?
-var never = 0, neverHard = 0
-for s in 1...300 {
-    if ![TT, FFT].contains(where: { run(bro, $0, seed: UInt64(s)).won }) { never += 1 }
-    if ![TT, FFT].contains(where: { run(bro, $0, seed: UInt64(s), hard: true).won }) { neverHard += 1 }
-}
-print("van ma bro thua voi ca 2 cach xay: thuong \(pc(never, 300))% kho \(pc(neverHard, 300))%")
+print("== E. MOI TINH NANG CO ICH KHONG (vai 3 va 4)")
+for k in [2, 3] { for (n, l) in [("2T", TT), ("2R+1T", FFT)] {
+    var a = people[k]; a.repair = 1; a.rebuild = 1; a.upgrade = 1
+    let f = { (q: Persona) in pc((1...800).filter { run(q, l, seed: UInt64($0)).won }.count, 800) }
+    var b = a, c = a, d = a; b.repair = 0; c.upgrade = 0; d.rebuild = 0
+    print("\(a.name) \(n): du ca \(f(a)) | khong sua \(f(b)) | khong nang cap \(f(c)) | khong xay them \(f(d))")
+} }

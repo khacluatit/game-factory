@@ -18,6 +18,7 @@ final class CampScene: SKScene {
     private var bars: [SKNode?] = [nil, nil, nil, nil]
     private var shownRatio: [Double] = [-1, -1, -1, -1]
     private var pickupNodes: [SKSpriteNode] = []
+    private var arrowNodes: [SKSpriteNode] = []
     private var arrows: [SKNode] = []
     private var enemyNodes: [Int: Actor] = [:]
     private var lastPos: [Int: Vec] = [:]
@@ -92,6 +93,11 @@ final class CampScene: SKScene {
             pickupNodes.append(n)
             n.isHidden = p.taken
             stage.addChild(n)
+            let a = SKSpriteNode(texture: Art.arrow)
+            a.zPosition = 300
+            a.isHidden = true
+            arrowNodes.append(a)
+            stage.addChild(a)
         }
         for _ in 0..<2 {
             let path = CGMutablePath()
@@ -142,6 +148,7 @@ final class CampScene: SKScene {
             setup(n, g.pickups[i].info.kind, foot: 0.4)
             place(n, g.pickups[i].pos)
         }
+        for a in arrowNodes { a.setScale(unit) }
         for (i, a) in arrows.enumerated() { a.position = point(Vec(x: GameLogic.laneX(i), y: 200)) }
         setup(fire, fireOut ? "logs" : "fire_burn1", foot: 0.2)
         place(fire, GameLogic.fire)
@@ -185,6 +192,14 @@ final class CampScene: SKScene {
         drawHero(g, dt)
         drawEnemies(g, dt)
         drawFire(g, dt)
+        // Đã xây mà còn đồ, hoặc chỉ còn một hai đống: chỉ chỗ cho người chơi
+        let loot = g.pickups.filter { !$0.taken }.count
+        let point = g.phase == .prep && loot > 0 && (loot <= 2 || g.standing > 0)
+        for (i, a) in arrowNodes.enumerated() {
+            a.isHidden = !point || g.pickups[i].taken
+            let p = pickupNodes[i].position
+            a.position = CGPoint(x: p.x, y: p.y + (56 + 6 * abs(sin(fireClock * 4))) * unit)
+        }
         // Rung màn
         if shakeLeft > 0 {
             shakeLeft -= dt
@@ -530,8 +545,8 @@ final class CampScene: SKScene {
         puff(at: CGPoint(x: n.position.x, y: n.position.y - 6), z: n.zPosition + 1, scale: 1)
         hero.bump(2)
         var parts: [String] = []
-        if wood > 0 { parts.append("+\(wood) Wood"); fly("log", from: n.position, toX: size.width - 130) }
-        if scrap > 0 { parts.append("+\(scrap) Scrap"); fly("gear", from: n.position, toX: size.width - 48) }
+        if wood > 0 { parts.append("+\(wood) \(woodName)"); fly("log", from: n.position, toX: size.width - 130) }
+        if scrap > 0 { parts.append("+\(scrap) \(scrapName)"); fly("gear", from: n.position, toX: size.width - 48) }
         floatText(parts.joined(separator: "  "), at: v, color: Art.ink)
     }
 

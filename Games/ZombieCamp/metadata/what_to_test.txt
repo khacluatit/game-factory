@@ -1,3 +1,3 @@
-Bản 0.3: chấm 1-3 sao theo máu lửa trại và lưu kỷ lục; đạt 3 sao thì mở chế độ Khó; giữa các đợt nâng Tháp và Hàng rào lên cấp 2; có nhạc nền và âm thanh mới. Độ khó đã tăng. Cho biết: thắng được mấy sao, có muốn chơi lại để đủ 3 sao không, nhạc có hợp không.
+Bản 0.4: dễ vào hơn cho người mới, có lời nhắc khi còn đồ chưa gom và khi chọn chỗ xây. Sửa công trình nay hồi 150 máu. Sao thứ ba là một thử thách: thắng với lửa từ 245 máu mà chỉ dùng tối đa 1 Tháp. Cho biết: có hiểu ngay phải làm gì không, thua ở đợt mấy, có muốn thử lấy đủ 3 sao không.
 
-0.3: win 1-3 stars based on campfire health, with a saved best; 3 stars unlocks Hard mode; upgrade towers and fences to level 2 between waves; new music and sounds. It is harder now. Tell us how many stars you got, whether you wanted to replay for 3 stars, and if the music fits.
+0.4: friendlier start, reminders about loot left behind and where to build. Repairs now restore 150 health. The third star is a challenge: win with the fire at 245+ using at most 1 tower. Tell us if it was clear what to do, which wave beat you, and whether you went for 3 stars.

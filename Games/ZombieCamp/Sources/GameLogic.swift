@@ -32,10 +32,13 @@ struct Balance: Codable {
     var hero: Hero
     var tower, fence: Build
     var towerUp, fenceUp: Upgrade
-    /// Máu lửa trại tối thiểu cho 2 sao và 3 sao.
-    var starHP: [Double]
+    /// 2 sao: lửa còn từ `starHP`. 3 sao: thêm điều kiện cả lượt dùng không quá `starTowers` Tháp.
+    var starHP: Double
+    var starTowers: Int
     /// Hệ số máu zombie ở chế độ Khó.
     var hardHP: Double
+    /// Trợ giúp ẩn ở bản thường: mỗi lần thua liền, zombie bớt máu chừng này, tối đa `helpMax`.
+    var helpStep, helpMax: Double
     var repairWood: Int
     var repairHP: Double
     var shambler, runner: Enemy
@@ -129,6 +132,10 @@ final class GameLogic {
     let balance: Balance
     /// Chế độ Khó: cùng màn, zombie nhiều máu hơn.
     let hard: Bool
+    /// Số lần thua liền trước lượt này.
+    let losses: Int
+    /// Các ô đã từng xây Tháp. Xây lại Tháp sập ở ô cũ không tính là thêm Tháp.
+    private(set) var towerSlots = Set<Int>()
     private(set) var phase: Phase = .prep
     private(set) var wood: Int
     private(set) var scrap: Int
@@ -151,9 +158,10 @@ final class GameLogic {
     private var nextID = 1
     private var rng: SeededRandom
 
-    init(balance: Balance, seed: UInt64, hard: Bool = false) {
+    init(balance: Balance, seed: UInt64, hard: Bool = false, losses: Int = 0) {
         self.balance = balance
         self.hard = hard
+        self.losses = losses
         wood = balance.startWood
         scrap = balance.startScrap
         fireHP = balance.fireHP
@@ -199,7 +207,11 @@ final class GameLogic {
         return wood >= u.wood && scrap >= u.scrap
     }
     /// 0 khi chưa thắng.
-    var stars: Int { phase == .won ? 1 + balance.starHP.filter { fireHP >= $0 }.count : 0 }
+    var stars: Int {
+        guard phase == .won else { return 0 }
+        return fireHP < balance.starHP ? 1 : towerSlots.count > balance.starTowers ? 2 : 3
+    }
+    var hpScale: Double { hard ? balance.hardHP : 1 - min(balance.helpMax, balance.helpStep * Double(losses)) }
     func towerDamage(_ b: Building) -> Double { balance.tower.damage * (b.level > 1 ? balance.towerUp.power : 1) }
 
     // MARK: - Lệnh của người chơi
@@ -217,6 +229,7 @@ final class GameLogic {
         // Đã chọn thẻ hàng rào thì rào xây sau cũng được cộng máu
         let hp = s.hp * (kind == .fence && card == .fence ? balance.cards.fenceHP : 1)
         buildings[slot] = Building(kind: kind, slot: slot, hp: hp, maxHP: hp)
+        if kind == .tower { towerSlots.insert(slot) }
         events.append(.built(slot: slot))
         return true
     }
@@ -354,7 +367,7 @@ final class GameLogic {
         if isRunner { queueRunner -= 1 } else { queueShambler -= 1 }
         let lane = Int.random(in: 0...1, using: &rng)
         let kind: EnemyKind = isRunner ? .runner : .shambler
-        let hp = (isRunner ? balance.runner.hp : balance.shambler.hp) * (hard ? balance.hardHP : 1)
+        let hp = (isRunner ? balance.runner.hp : balance.shambler.hp) * hpScale
         events.append(.spawned(kind: kind, lane: lane))
         enemies.append(Enemy(id: nextID, kind: kind, lane: lane, pos: Vec(x: Self.laneX(lane), y: balance.spawnY), hp: hp, maxHP: hp))
         nextID += 1
