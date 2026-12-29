@@ -1,3 +1,3 @@
-Bản 0.2: thắng mỗi đợt được thưởng gỗ và sắt, giữa các đợt xây thêm và xây lại được. Nhân vật, zombie và lửa trại có hoạt ảnh, thêm hiệu ứng khi đánh, bắn, xây, sập. Cho biết: có qua được đợt 3 không, chuyển động đã mượt chưa, có muốn chơi lại không.
+Bản 0.3: chấm 1-3 sao theo máu lửa trại và lưu kỷ lục; đạt 3 sao thì mở chế độ Khó; giữa các đợt nâng Tháp và Hàng rào lên cấp 2; có nhạc nền và âm thanh mới. Độ khó đã tăng. Cho biết: thắng được mấy sao, có muốn chơi lại để đủ 3 sao không, nhạc có hợp không.
 
-0.2: clearing a wave now rewards wood and scrap, and you can build or rebuild between waves. Characters, zombies and the fire are animated, with new hit, shot, build and collapse effects. Tell us if you got past wave 3, whether movement feels smooth, and if you wanted to replay.
+0.3: win 1-3 stars based on campfire health, with a saved best; 3 stars unlocks Hard mode; upgrade towers and fences to level 2 between waves; new music and sounds. It is harder now. Tell us how many stars you got, whether you wanted to replay for 3 stars, and if the music fits.
