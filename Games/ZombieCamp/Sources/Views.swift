@@ -190,7 +190,7 @@ struct PlayView: View {
                             .panel(ok ? Theme.yellow : Color(white: 0.88), radius: 14)
                             .frame(height: 44).contentShape(Rectangle())
                     }
-                    .position(x: full.width * p.x / 390, y: full.height * (p.y + 64) / 844 - top)
+                    .position(x: full.width * p.x / 390, y: full.height * (p.y + (shortScreen ? 73 : 64)) / 844 - top)
                 }
             }
         }
