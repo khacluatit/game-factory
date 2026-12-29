@@ -55,6 +55,14 @@ if [[ -n "${SHOT_LIST:-}" ]]; then
       i=$((i+1))
     done
   done
+  # SHOT_VIDEO="wave": quay 14 giây để soi hoạt ảnh (chỉ để kiểm tra, không nộp App Store)
+  if [[ -n "${SHOT_VIDEO:-}" ]]; then
+    xcrun simctl launch "$UDID" "$BUNDLE_ID" -shot "$SHOT_VIDEO" -AppleLanguages "(vi)" >/dev/null
+    sleep 2
+    xcrun simctl io "$UDID" recordVideo --codec h264 --force "$LOUT/clip.mp4" & REC=$!
+    sleep 16; kill -INT $REC; wait $REC || true
+    ls -la "$LOUT"
+  fi
   echo "✅ Screenshots: $GAME_DIR/screenshots"
   exit 0
 fi
