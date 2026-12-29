@@ -24,6 +24,14 @@ final class GameModel: ObservableObject {
     let balance: Balance
     /// Chụp ảnh App Store / kiểm tra: mở app với -shot <tên>.
     let shot: String?
+    /// Chế độ Khó mở khi bản thường đạt 3 sao; kỷ lục sao của mỗi chế độ lưu riêng trên máy.
+    @Published private(set) var hard = false
+    @Published private(set) var best = [0, 0]
+    /// Sao của lượt vừa thắng, và lượt này có phá kỷ lục / mở chế độ Khó không.
+    private(set) var stars = 0
+    private(set) var newBest = false
+    private(set) var openedHard = false
+    var hardOpen: Bool { best[0] >= 3 }
     private var autopilot = false
     private var autoTimer = 0.0
     private var runnerTipLeft = 0.0
@@ -35,6 +43,7 @@ final class GameModel: ObservableObject {
               let data = try? Data(contentsOf: url),
               let b = try? JSONDecoder().decode(Balance.self, from: data) else { fatalError("Thiếu balance.json") }
         balance = b
+        best = ["bestNormal", "bestHard"].map { min(3, max(0, UserDefaults.standard.integer(forKey: $0))) }
         shot = UserDefaults.standard.string(forKey: "shot")
         game = GameLogic(balance: b, seed: UInt64.random(in: 1...UInt64.max / 2))
         scene = CampScene.make()
@@ -43,8 +52,9 @@ final class GameModel: ObservableObject {
         if let s = shot { stage(s) }
     }
 
-    func newGame() {
-        game = GameLogic(balance: balance, seed: UInt64.random(in: 1...UInt64.max / 2))
+    func newGame(hard on: Bool? = nil) {
+        if let on = on { hard = on && hardOpen }
+        game = GameLogic(balance: balance, seed: UInt64.random(in: 1...UInt64.max / 2), hard: hard)
         scene = CampScene.make()
         scene.model = self
         selectedSlot = nil
@@ -58,11 +68,33 @@ final class GameModel: ObservableObject {
         lostDelay = 0
         atHome = false
         sync()
+        updateMusic()
     }
 
     func goHome() {
         paused = false
         atHome = true
+        updateMusic()
+    }
+
+    func updateMusic() {
+        guard shot == nil else { return }
+        if atHome { Sound.setMusic(0.22); return }
+        switch game.phase {
+        case .wave: Sound.setMusic(0.42)
+        case .won, .lost: Sound.setMusic(0)
+        default: Sound.setMusic(0.28)
+        }
+    }
+
+    private func recordWin() {
+        stars = game.stars
+        let i = hard ? 1 : 0
+        newBest = stars > best[i]
+        openedHard = !hard && best[0] < 3 && stars == 3
+        guard newBest else { return }
+        best[i] = stars
+        if shot == nil { UserDefaults.standard.set(stars, forKey: hard ? "bestHard" : "bestNormal") }
     }
 
     var fighting: Bool { if case .wave = phase { return true } else { return false } }
@@ -112,21 +144,25 @@ final class GameModel: ObservableObject {
         case .heroHit: Sound.play("hit", volume: 0.7); Sound.tapHaptic()
         case .reward(let w, let s): lastReward = Balance.Reward(wood: w, scrap: s); Sound.play("collect")
         case .enemyDown: Sound.play("defeat", volume: 0.6)
-        case .buildingDown: Sound.play("build", volume: 1); Sound.hurtHaptic()
+        case .spawned: Sound.play("groan", volume: 0.35)
+        case .upgraded: Sound.play("upgrade"); Sound.tapHaptic()
+        case .buildingHit: Sound.play("thud", volume: 0.5)
+        case .buildingDown: Sound.play("crash", volume: 1); Sound.hurtHaptic()
         case .fireHit:
             Sound.play("fire_hurt")
             Sound.hurtHaptic()
             fireTip = true
             fireTipLeft = 1.5
         case .phase(let p):
+            updateMusic()
             switch p {
             case .wave(1): runnerTip = true; runnerTipLeft = 5
             case .cleared: Sound.play("wave")
-            case .won: Sound.play("wave")
-            case .lost: Sound.play("defeat", volume: 1); lostDelay = 1.6; Sound.hurtHaptic()
+            case .won: recordWin(); Sound.play("win")
+            case .lost: Sound.play("lose", volume: 1); lostDelay = 1.6; Sound.hurtHaptic()
             default: break
             }
-        case .enemyHit, .buildingHit, .heroSwing: break
+        case .enemyHit, .heroSwing: break
         }
     }
 
@@ -139,13 +175,19 @@ final class GameModel: ObservableObject {
         if fireHP != hp { fireHP = hp }
         if left != game.enemiesLeft { left = game.enemiesLeft }
         if allCollected != game.allCollected { allCollected = game.allCollected }
-        let changed = zip(buildings, game.buildings).contains { a, b in a?.hp != b?.hp || a?.maxHP != b?.maxHP || a?.kind != b?.kind }
+        let changed = zip(buildings, game.buildings).contains { a, b in a?.hp != b?.hp || a?.maxHP != b?.maxHP || a?.kind != b?.kind || a?.level != b?.level }
         if changed { buildings = game.buildings }
     }
 
     /// Ô còn xây được mà đủ đồ.
     var canBuildMore: Bool {
         GameLogic.slots.indices.contains { game.canBuild(at: $0) } && (game.canAfford(.tower) || game.canAfford(.fence))
+    }
+
+    /// Công trình có thể sửa hoặc nâng cấp trong lúc nghỉ.
+    func manageable(_ i: Int) -> Bool {
+        guard case .rest = phase, let b = buildings[i], b.alive else { return false }
+        return b.hp < b.maxHP || b.level == 1
     }
 
     private func flush() {
@@ -163,6 +205,13 @@ final class GameModel: ObservableObject {
         case .prep, .rest:
             if let s = GameLogic.slots.indices.first(where: { k in
                 game.canBuild(at: k) && abs(GameLogic.slots[k].x - p.x) < 50 && abs(GameLogic.slots[k].y - p.y) < 36
+            }) {
+                Sound.play("tap")
+                selectedSlot = s
+                return
+            }
+            if selectedSlot == nil, let s = GameLogic.slots.indices.first(where: { k in
+                manageable(k) && abs(GameLogic.slots[k].x - p.x) < 46 && p.y < GameLogic.slots[k].y + 36 && p.y > GameLogic.slots[k].y - (buildings[k]?.kind == .tower ? 88 : 44)
             }) {
                 Sound.play("tap")
                 selectedSlot = s
@@ -208,6 +257,11 @@ final class GameModel: ObservableObject {
 
     func repair(_ slot: Int) {
         if game.repair(slot) { flush() }
+        if !manageable(slot) { selectedSlot = nil }
+    }
+
+    func upgrade(_ slot: Int) {
+        if game.upgrade(slot) { flush(); selectedSlot = nil }
     }
 
     func startWave() {
@@ -217,6 +271,7 @@ final class GameModel: ObservableObject {
     }
 
     func choose(_ c: Card) {
+        Sound.play("card")
         game.choose(c)
         flush()
     }
@@ -224,12 +279,12 @@ final class GameModel: ObservableObject {
     // MARK: - Dựng sẵn màn hình để chụp
 
     private func stage(_ name: String) {
-        guard name != "home" else { return }
+        if name == "home" || name == "home3" { best = name == "home" ? [0, 0] : [3, 1]; return }
         atHome = false
         if name == "prep" { return }
         game.collectAllNow()
         if name == "build" { selectedSlot = 2; sync(); return }
-        if name == "ready" || name == "rest" || name == "clear" || name == "cards" || name == "win" {
+        if name == "ready" || name == "rest" || name == "manage" || name == "clear" || name == "cards" || name == "win" {
             _ = game.build(.tower, at: 2)
             _ = game.build(.tower, at: 3)
         } else if name == "wave" {
@@ -240,7 +295,7 @@ final class GameModel: ObservableObject {
         if name == "ready" { finishStage(); return }
         run { p in
             switch name {
-            case "rest": if case .rest = p { return true } else { return false }
+            case "rest", "manage": if case .rest = p { return true } else { return false }
             case "wave": return p == .wave(1)
             case "clear": return p == .cleared(0)
             case "cards": return p == .cards
@@ -249,6 +304,7 @@ final class GameModel: ObservableObject {
             }
         }
         if name == "wave" { autopilot = true }
+        if name == "manage" { _ = game.upgrade(2); selectedSlot = 3 }
         if name == "clear" { lastReward = balance.rewards.first }
         finishStage()
     }
@@ -277,6 +333,7 @@ final class GameModel: ObservableObject {
     private func finishStage() {
         _ = game.drainEvents()
         if case .lost = game.phase { showLost = true }
+        if case .won = game.phase { recordWin() }
         sync()
     }
 }

@@ -13,7 +13,7 @@ struct ZombieCampApp: App {
                 .statusBarHidden()
                 .persistentSystemOverlays(.hidden)
                 .onChange(of: scenePhase) { p in
-                    if p != .active { model.pauseIfFighting() }
+                    if p != .active { model.pauseIfFighting() } else { model.updateMusic() }
                 }
         }
     }

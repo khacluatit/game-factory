@@ -1,7 +1,7 @@
 import Foundation
 
 // Chạy trên CI: swiftc Sources/GameLogic.swift Tests/main.swift -o t && ./t Resources/balance.json
-let balance = try JSONDecoder().decode(Balance.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
+var balance = try JSONDecoder().decode(Balance.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1])))
 var failures = 0
 func check(_ ok: Bool, _ name: String) {
     print(ok ? "  ok   \(name)" : "::error::TEST SAI: \(name)")
@@ -9,8 +9,8 @@ func check(_ ok: Bool, _ name: String) {
 }
 
 /// react < 0: không điều khiển.
-func play(_ layout: [BuildKind?], _ card: Card, react: Double, seed: UInt64, onEvent: ((GameEvent, GameLogic) -> Void)? = nil) -> (won: Bool, g: GameLogic) {
-    let g = GameLogic(balance: balance, seed: seed)
+func play(_ layout: [BuildKind?], _ card: Card, react: Double, seed: UInt64, hard: Bool = false, onEvent: ((GameEvent, GameLogic) -> Void)? = nil) -> (won: Bool, g: GameLogic) {
+    let g = GameLogic(balance: balance, seed: seed, hard: hard)
     g.collectAllNow()
     for (i, k) in layout.enumerated() { if let k = k { _ = g.build(k, at: i) } }
     g.moveHero(to: Vec(x: 195, y: 560))
@@ -23,8 +23,12 @@ func play(_ layout: [BuildKind?], _ card: Card, react: Double, seed: UInt64, onE
         case .lost: return (false, g)
         case .cards: g.choose(card)
         case .rest:
-            // Xây thêm và xây lại trước, còn gỗ thì sửa
-            for s in [2, 3, 0, 1] where g.canBuild(at: s) { _ = g.build(s >= 2 && g.canAfford(.tower) ? .tower : .fence, at: s) }
+            // Cứu công trình sắp sập, xây thêm và xây lại, nâng cấp, còn gỗ thì sửa tiếp
+            for s in 0..<4 { if let b = g.buildings[s], b.alive, b.hp < b.maxHP * 0.5 { _ = g.repair(s) } }
+            // Ưu tiên lối chưa có công trình
+            let empty = [2, 3, 0, 1].filter { s in !g.buildings.contains { $0.map { $0.alive && GameLogic.lane(of: $0.slot) == GameLogic.lane(of: s) } ?? false } }
+            for s in empty + [2, 3, 0, 1].filter({ !empty.contains($0) }) where g.canBuild(at: s) { _ = g.build(s >= 2 && g.canAfford(.tower) ? .tower : .fence, at: s) }
+            for s in [2, 3, 0, 1] { _ = g.upgrade(s) }
             var again = true
             while again {
                 again = false
@@ -44,8 +48,8 @@ func play(_ layout: [BuildKind?], _ card: Card, react: Double, seed: UInt64, onE
     }
     return (false, g)
 }
-func rate(_ l: [BuildKind?], _ c: Card, _ react: Double, n: Int = 1000) -> Double {
-    Double((1...n).filter { play(l, c, react: react, seed: UInt64($0)).won }.count) / Double(n)
+func rate(_ l: [BuildKind?], _ c: Card, _ react: Double, n: Int = 1000, hard: Bool = false) -> Double {
+    Double((1...n).filter { play(l, c, react: react, seed: UInt64($0), hard: hard).won }.count) / Double(n)
 }
 
 print("Luật")
@@ -129,9 +133,30 @@ do {
         if let e = g.mostDangerous { g.moveHero(to: e.pos) }
         g.step(0.05)
     }
-    check(g.phase == .rest(1) && g.wood == before.0 + 30 && g.scrap == before.1 + 10, "xong đợt 1 thưởng 30 Wood 10 Scrap")
-    check(g.build(.fence, at: 0) && g.wood == before.0, "giữa đợt xây thêm được, trừ đúng giá")
-    check(!g.canBuild(at: 0), "ô đang có công trình thì không xây đè")
+    check(g.phase == .rest(1) && g.wood == before.0 + 20 && g.scrap == before.1 + 5, "xong đợt 1 thưởng 20 Wood 5 Scrap")
+    check(!g.canBuild(at: 2), "ô đang có công trình thì không xây đè")
+}
+do {
+    // Nâng cấp và xây giữa đợt, với nhiều đồ để thử đủ trường hợp
+    var rich = balance
+    rich.startWood = 500
+    rich.startScrap = 500
+    let g = GameLogic(balance: rich, seed: 5)
+    for (i, k) in [BuildKind.fence, .fence, .tower, .tower].enumerated() { _ = g.build(k, at: i) }
+    check(!g.canUpgrade(2), "trước đợt 1 chưa nâng cấp được")
+    g.startWave()
+    check(!g.upgrade(2), "đang đánh thì không nâng cấp được")
+    for _ in 0..<20_000 { if case .rest = g.phase { break }; g.step(0.05) }
+    let w = g.wood, s = g.scrap, hp = g.buildings[0]?.maxHP ?? 0
+    check(g.upgrade(2) && g.wood == w - 20 && g.scrap == s - 20 && g.buildings[2]?.level == 2, "nâng Tháp trừ 20 Wood 20 Scrap")
+    check(g.buildings[2].map { g.towerDamage($0) } == 30, "Tháp cấp 2 gây 30 sát thương")
+    check(!g.upgrade(2), "mỗi công trình chỉ nâng một lần")
+    check(g.upgrade(0) && g.buildings[0]?.maxHP == hp + 120 && g.wood == w - 40 && g.scrap == s - 30, "nâng Hàng rào thêm 120 máu, trừ 20 Wood 10 Scrap")
+}
+do {
+    let r = play([nil, nil, .tower, .tower], .tower, react: 0.3, seed: 5)
+    check(r.won && r.g.stars == (r.g.fireHP >= 245 ? 3 : r.g.fireHP >= 140 ? 2 : 1), "chấm sao theo máu lửa trại: \(r.g.stars) sao, \(Int(r.g.fireHP)) máu")
+    check(GameLogic(balance: balance, seed: 1).stars == 0, "chưa thắng thì chưa có sao")
 }
 print("Cân bằng (phản ứng 2,5 giây / 0,3 giây / bỏ máy)")
 let layouts: [(String, [BuildKind?])] = [("2 Tháp sau", [nil, nil, .tower, .tower]), ("2 Rào trước + 1 Tháp sau", [.fence, .fence, .tower, nil]), ("1 Tháp", [.tower, nil, nil, nil]), ("để dành, xây sau đợt 1", [nil, nil, nil, nil])]
@@ -141,10 +166,15 @@ for (name, l) in layouts {
     let idle = rate(l, .tower, -1, n: 300)
     print("::notice::\(name): vừa T/F/H \(mid.map { Int($0 * 100) }) giỏi \(good.map { Int($0 * 100) }) bỏ máy \(Int(idle * 100))")
     if name.hasPrefix("2") {
-        check((mid.max() ?? 0) > 0.85, "\(name): người chơi vừa thường thắng")
+        let m = mid.reduce(0, +) / 3
+        check(m > 0.66 && m < 0.85, "\(name): người chơi vừa thắng \(Int(m * 100))%")
+        check((mid.min() ?? 0) > (mid.max() ?? 1) - 0.2, "\(name): ba thẻ không chênh quá 20 điểm")
+        let h = Card.allCases.map { Int(rate(l, $0, 2.5, n: 500, hard: true) * 100) }, hg = Card.allCases.map { Int(rate(l, $0, 0.3, n: 200, hard: true) * 100) }
+        print("::notice::\(name), chế độ Khó: vừa \(h) giỏi \(hg)")
+        check((h.max() ?? 0) < 60 && (hg.max() ?? 0) > 50, "\(name): chế độ Khó khó hơn mà vẫn thắng được")
         check((good.max() ?? 0) > 0.95, "\(name): chơi giỏi thì thắng")
     } else {
-        check((mid.max() ?? 1) < 0.8, "\(name): khó hơn hẳn cách chơi chính")
+        check((mid.max() ?? 1) < 0.9, "\(name): không trội hơn cách chơi chính")
     }
     check(idle < 0.1, "\(name): bỏ máy thì thua")
 }

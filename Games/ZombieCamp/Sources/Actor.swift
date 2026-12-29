@@ -140,6 +140,32 @@ final class Actor {
         body.anchorPoint = CGPoint(x: 0.5, y: 0)
     }
 
+    /// Thanh máu chỉ hiện khi vừa trúng đòn, tự ẩn sau 1,5 giây.
+    private var bar: (root: SKNode, fill: SKSpriteNode)?
+    func showHP(_ ratio: CGFloat) {
+        let w = 40 * k, h = 5 * k
+        if bar == nil {
+            let r = SKNode()
+            let back = SKSpriteNode(color: Art.ink, size: CGSize(width: w + 4, height: h + 4))
+            let empty = SKSpriteNode(color: UIColor(red: 1, green: 0.992, blue: 0.961, alpha: 1), size: CGSize(width: w, height: h))
+            let fill = SKSpriteNode(color: UIColor(red: 0.839, green: 0.231, blue: 0.204, alpha: 1), size: CGSize(width: w, height: h))
+            fill.anchorPoint = CGPoint(x: 0, y: 0.5)
+            fill.position = CGPoint(x: -w / 2, y: 0)
+            empty.zPosition = 0.1
+            fill.zPosition = 0.2
+            [back, empty, fill].forEach { r.addChild($0) }
+            r.position = CGPoint(x: 0, y: body.size.height + 5 * k)
+            r.zPosition = 180
+            root.addChild(r)
+            bar = (r, fill)
+        }
+        guard let b = bar else { return }
+        b.fill.xScale = max(0, min(1, ratio))
+        b.root.removeAllActions()
+        b.root.alpha = 1
+        b.root.run(.sequence([.wait(forDuration: 1.5), .fadeOut(withDuration: 0.25)]))
+    }
+
     var busy: Bool { !once.isEmpty }
 
     func layout(scale: CGFloat) {
@@ -222,6 +248,7 @@ final class Actor {
 
     /// Gục xuống bốn khung, nằm một nhịp rồi mờ dần. Tự gỡ khỏi cảnh.
     func fall() {
+        bar?.root.removeFromParent()
         body.removeAllActions()
         body.colorBlendFactor = 0
         holder.zRotation = 0

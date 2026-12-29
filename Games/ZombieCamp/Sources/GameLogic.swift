@@ -22,13 +22,20 @@ struct Balance: Codable {
     struct Build: Codable { var wood, scrap: Int; var hp, damage, interval, range: Double }
     struct Enemy: Codable { var hp, speed, damage, interval, windup: Double }
     struct Reward: Codable { var wood, scrap: Int }
-    struct Wave: Codable { var shambler, runner: Int }
+    struct Wave: Codable { var shambler, runner: Int; var gap: Double }
+    /// Nâng một lần lên cấp 2. `power`: hệ số sát thương của Tháp hoặc máu cộng thêm của Hàng rào.
+    struct Upgrade: Codable { var wood, scrap: Int; var power: Double }
     struct Cards: Codable { var towerRate, fenceHP, heroDamage: Double }
     struct Pickup: Codable { var kind: String; var x, y: Double; var wood, scrap: Int }
     var startWood, startScrap: Int
-    var fireHP, reach, spawnGap, clearPause: Double
+    var fireHP, reach, spawnY, clearPause: Double
     var hero: Hero
     var tower, fence: Build
+    var towerUp, fenceUp: Upgrade
+    /// Máu lửa trại tối thiểu cho 2 sao và 3 sao.
+    var starHP: [Double]
+    /// Hệ số máu zombie ở chế độ Khó.
+    var hardHP: Double
     var repairWood: Int
     var repairHP: Double
     var shambler, runner: Enemy
@@ -58,6 +65,7 @@ struct Building {
     let slot: Int
     var hp: Double
     var maxHP: Double
+    var level = 1
     var cooldown: Double = 0
     var alive: Bool { hp > 0 }
 }
@@ -84,6 +92,8 @@ enum GameEvent {
     case collected(index: Int, wood: Int, scrap: Int)
     case built(slot: Int)
     case repaired(slot: Int)
+    case upgraded(slot: Int)
+    case spawned(kind: EnemyKind, lane: Int)
     case towerShot(slot: Int, enemy: Int, at: Vec)
     case heroSwing(at: Vec)
     case heroHit(enemy: Int, at: Vec)
@@ -111,13 +121,14 @@ final class GameLogic {
     static let fire = Vec(x: 195, y: 620)
     /// Ô 0,2 = lối trái (trước, sau); ô 1,3 = lối phải (trước, sau).
     static let slots = [Vec(x: 110, y: 300), Vec(x: 280, y: 300), Vec(x: 110, y: 440), Vec(x: 280, y: 440)]
-    static let spawnY = 60.0
     static let bendY = 470.0
     static let pickupRange = 42.0
     static func lane(of slot: Int) -> Int { slot % 2 }
     static func laneX(_ lane: Int) -> Double { lane == 0 ? 110 : 280 }
 
     let balance: Balance
+    /// Chế độ Khó: cùng màn, zombie nhiều máu hơn.
+    let hard: Bool
     private(set) var phase: Phase = .prep
     private(set) var wood: Int
     private(set) var scrap: Int
@@ -133,14 +144,16 @@ final class GameLogic {
     private var queueShambler = 0
     private var queueRunner = 0
     private var spawnTimer = 0.0
+    private var waveGap = 1.8
     private var heroCooldown = 0.0
     private var heroWindup = 0.0
     private var clearTimer = 0.0
     private var nextID = 1
     private var rng: SeededRandom
 
-    init(balance: Balance, seed: UInt64) {
+    init(balance: Balance, seed: UInt64, hard: Bool = false) {
         self.balance = balance
+        self.hard = hard
         wood = balance.startWood
         scrap = balance.startScrap
         fireHP = balance.fireHP
@@ -174,6 +187,21 @@ final class GameLogic {
         return b.hp < b.maxHP && wood >= balance.repairWood
     }
 
+    func upgradeCost(_ kind: BuildKind) -> Balance.Upgrade { kind == .tower ? balance.towerUp : balance.fenceUp }
+    /// Còn nâng được (chưa xét đủ đồ).
+    func upgradable(_ slot: Int) -> Bool {
+        guard case .rest = phase, let b = buildings[slot] else { return false }
+        return b.alive && b.level == 1
+    }
+    func canUpgrade(_ slot: Int) -> Bool {
+        guard upgradable(slot), let b = buildings[slot] else { return false }
+        let u = upgradeCost(b.kind)
+        return wood >= u.wood && scrap >= u.scrap
+    }
+    /// 0 khi chưa thắng.
+    var stars: Int { phase == .won ? 1 + balance.starHP.filter { fireHP >= $0 }.count : 0 }
+    func towerDamage(_ b: Building) -> Double { balance.tower.damage * (b.level > 1 ? balance.towerUp.power : 1) }
+
     // MARK: - Lệnh của người chơi
 
     func moveHero(to p: Vec) {
@@ -200,6 +228,23 @@ final class GameLogic {
         b.hp = min(b.maxHP, b.hp + balance.repairHP)
         buildings[slot] = b
         events.append(.repaired(slot: slot))
+        return true
+    }
+
+    @discardableResult
+    func upgrade(_ slot: Int) -> Bool {
+        guard canUpgrade(slot), var b = buildings[slot] else { return false }
+        let u = upgradeCost(b.kind)
+        wood -= u.wood
+        scrap -= u.scrap
+        b.level = 2
+        if b.kind == .fence {
+            let more = u.power * (card == .fence ? balance.cards.fenceHP : 1)
+            b.hp += more
+            b.maxHP += more
+        }
+        buildings[slot] = b
+        events.append(.upgraded(slot: slot))
         return true
     }
 
@@ -233,6 +278,7 @@ final class GameLogic {
     private func begin(_ i: Int) {
         queueShambler = balance.waves[i].shambler
         queueRunner = balance.waves[i].runner
+        waveGap = balance.waves[i].gap
         spawnTimer = 0
         set(.wave(i))
     }
@@ -308,10 +354,11 @@ final class GameLogic {
         if isRunner { queueRunner -= 1 } else { queueShambler -= 1 }
         let lane = Int.random(in: 0...1, using: &rng)
         let kind: EnemyKind = isRunner ? .runner : .shambler
-        let hp = isRunner ? balance.runner.hp : balance.shambler.hp
-        enemies.append(Enemy(id: nextID, kind: kind, lane: lane, pos: Vec(x: Self.laneX(lane), y: Self.spawnY), hp: hp, maxHP: hp))
+        let hp = (isRunner ? balance.runner.hp : balance.shambler.hp) * (hard ? balance.hardHP : 1)
+        events.append(.spawned(kind: kind, lane: lane))
+        enemies.append(Enemy(id: nextID, kind: kind, lane: lane, pos: Vec(x: Self.laneX(lane), y: balance.spawnY), hp: hp, maxHP: hp))
         nextID += 1
-        spawnTimer = balance.spawnGap * Double.random(in: 0.6...1.4, using: &rng)
+        spawnTimer = waveGap * Double.random(in: 0.6...1.4, using: &rng)
     }
 
     private func moveEnemies(_ dt: Double) {
@@ -366,10 +413,11 @@ final class GameLogic {
                     .filter { enemies[$0].hp > 0 && enemies[$0].pos.distance(to: from) <= balance.tower.range }
                     .max { enemies[$0].pos.y < enemies[$1].pos.y }
                 if let t = target {
-                    enemies[t].hp -= balance.tower.damage
+                    let damage = towerDamage(b)
+                    enemies[t].hp -= damage
                     b.cooldown = balance.tower.interval / rate
                     events.append(.towerShot(slot: k, enemy: enemies[t].id, at: enemies[t].pos))
-                    events.append(.enemyHit(enemy: enemies[t].id, damage: Int(balance.tower.damage)))
+                    events.append(.enemyHit(enemy: enemies[t].id, damage: Int(damage)))
                 }
             }
             buildings[k] = b

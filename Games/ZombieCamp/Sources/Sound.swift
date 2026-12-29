@@ -1,18 +1,44 @@
 import AVFoundation
 import UIKit
 
-/// 8 tiếng động ngắn. Dùng phiên .ambient nên theo công tắc im lặng của máy.
+/// Tiếng động ngắn và nhạc nền. Dùng phiên .ambient nên theo công tắc im lặng của máy.
 @MainActor
 enum Sound {
     private static var pools: [String: [AVAudioPlayer]] = [:]
     private static var last: [String: TimeInterval] = [:]
     private static var ready = false
 
-    static func play(_ name: String, volume: Float = 0.8) {
-        if !ready {
-            ready = true
-            try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+    private static var music: AVAudioPlayer?
+    static var musicOff: Bool {
+        get { UserDefaults.standard.bool(forKey: "musicOff") }
+        set { UserDefaults.standard.set(newValue, forKey: "musicOff"); if newValue { music?.pause() } }
+    }
+
+    private static func prepare() {
+        guard !ready else { return }
+        ready = true
+        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+    }
+
+    /// Âm lượng nhạc nền; 0 là lặng dần rồi dừng.
+    static func setMusic(_ volume: Float) {
+        prepare()
+        if musicOff || volume <= 0 {
+            music?.setVolume(0, fadeDuration: 0.6)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { if let m = music, m.volume < 0.01 { m.pause() } }
+            return
         }
+        if music == nil, let url = Bundle.main.url(forResource: "music", withExtension: "wav") {
+            music = try? AVAudioPlayer(contentsOf: url)
+            music?.numberOfLoops = -1
+            music?.volume = 0
+        }
+        if music?.isPlaying == false { music?.play() }
+        music?.setVolume(volume, fadeDuration: 0.6)
+    }
+
+    static func play(_ name: String, volume: Float = 0.8) {
+        prepare()
         let now = ProcessInfo.processInfo.systemUptime
         if let t = last[name], now - t < 0.05 { return }
         last[name] = now

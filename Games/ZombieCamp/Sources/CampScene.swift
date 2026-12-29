@@ -14,6 +14,7 @@ final class CampScene: SKScene {
     private let target = SKShapeNode(circleOfRadius: 15)
     private var slotNodes: [SKSpriteNode] = []
     private var buildNodes: [SKSpriteNode?] = [nil, nil, nil, nil]
+    private var badges: [Int: SKSpriteNode] = [:]
     private var bars: [SKNode?] = [nil, nil, nil, nil]
     private var shownRatio: [Double] = [-1, -1, -1, -1]
     private var pickupNodes: [SKSpriteNode] = []
@@ -53,7 +54,7 @@ final class CampScene: SKScene {
     /// Cỡ hiển thị so với tranh gốc (điểm ở màn rộng 390). Hai tư thế của một nhân vật dùng chung hệ số nên không bị phình.
     private static let art: [String: CGFloat] = [
         "tower": 0.98, "tower_hurt": 0.98, "fence": 1.02, "fence_hurt": 1.0, "rubble": 0.95,
-        "fire_burn1": 1.0, "logs": 1.1, "gear": 0.3, "log": 0.42, "wood": 0.76, "wreck": 0.86, "slot": 0.88, "slot_on": 0.88, "boom": 0.42,
+        "fire_burn1": 1.0, "logs": 1.1, "gear": 0.3, "log": 0.42, "wood": 0.76, "wreck": 0.86, "slot": 0.88, "slot_on": 0.88, "boom": 0.42, "badge2": 0.72,
     ]
 
     private func setup(_ n: SKSpriteNode, _ name: String, foot: CGFloat = 0.06) {
@@ -141,7 +142,7 @@ final class CampScene: SKScene {
             setup(n, g.pickups[i].info.kind, foot: 0.4)
             place(n, g.pickups[i].pos)
         }
-        for (i, a) in arrows.enumerated() { a.position = point(Vec(x: GameLogic.laneX(i), y: 190)) }
+        for (i, a) in arrows.enumerated() { a.position = point(Vec(x: GameLogic.laneX(i), y: 200)) }
         setup(fire, fireOut ? "logs" : "fire_burn1", foot: 0.2)
         place(fire, GameLogic.fire)
         glow.position = CGPoint(x: fire.position.x, y: fire.position.y + 14 * unit)
@@ -311,11 +312,12 @@ final class CampScene: SKScene {
         guard let g = model?.game else { return }
         for i in g.buildings.indices {
             guard let b = g.buildings[i] else { continue }
-            let ratio = b.hp / b.maxHP
+            let ratio = b.hp / b.maxHP + Double(b.level) * 10
             if ratio == shownRatio[i] { continue }
             shownRatio[i] = ratio
+            let hp = b.hp / b.maxHP
             let base = b.kind == .tower ? "tower" : "fence"
-            let name = !b.alive ? "rubble" : ratio <= 0.5 ? base + "_hurt" : base
+            let name = !b.alive ? "rubble" : hp <= 0.5 ? base + "_hurt" : base
             let n = buildNodes[i] ?? {
                 let n = SKSpriteNode(imageNamed: name)
                 buildNodes[i] = n
@@ -326,11 +328,21 @@ final class CampScene: SKScene {
             setup(n, name, foot: b.kind == .tower && b.alive ? 0.26 : 0.45)
             n.position = point(GameLogic.slots[i])
             n.zPosition = 10 + CGFloat(GameLogic.slots[i].y) / 10 + (b.alive ? 2 : -20)
+            badges[i]?.removeFromParent()
+            badges[i] = nil
+            if b.alive, b.level > 1 {
+                let s = SKSpriteNode(imageNamed: "badge2")
+                setup(s, "badge2", foot: 0.5)
+                s.position = CGPoint(x: n.position.x - 34 * unit, y: n.position.y - 12 * unit)
+                s.zPosition = n.zPosition + 1
+                stage.addChild(s)
+                badges[i] = s
+            }
             bars[i]?.removeFromParent()
             bars[i] = nil
             if b.alive {
-                let bar = makeBar(ratio)
-                bar.position = CGPoint(x: n.position.x, y: n.position.y + (b.kind == .tower ? 90 : 52) * unit)
+                let bar = makeBar(hp)
+                bar.position = CGPoint(x: n.position.x, y: n.position.y - 36 * unit)
                 bar.zPosition = 300
                 stage.addChild(bar)
                 bars[i] = bar
@@ -370,6 +382,19 @@ final class CampScene: SKScene {
                     puff(at: n.position, z: n.zPosition + 1, scale: 0.9)
                     floatText("+\(Int(g.balance.repairHP))", at: GameLogic.slots[i], color: UIColor(red: 0.2, green: 0.5, blue: 0.16, alpha: 1))
                 }
+            case .upgraded(let i):
+                syncBuildings()
+                if let n = buildNodes[i] {
+                    n.run(.sequence([.group([.scaleX(to: 1.12, duration: 0.09), .scaleY(to: 0.8, duration: 0.09)]),
+                                     .group([.scaleX(to: 0.94, duration: 0.11), .scaleY(to: 1.14, duration: 0.11)]), .scale(to: 1, duration: 0.12)]))
+                    for dx in [-32, 0, 32] as [CGFloat] { puff(at: CGPoint(x: n.position.x + dx * unit, y: n.position.y - 14 * unit), z: n.zPosition + 3, scale: 1) }
+                    for _ in 0..<7 { ember(at: CGPoint(x: n.position.x, y: n.position.y + 30 * unit)) }
+                    if let b = badges[i] {
+                        b.setScale(0.1)
+                        b.run(.sequence([.wait(forDuration: 0.12), .scale(to: 1.7, duration: 0.14), .scale(to: 1, duration: 0.16)]))
+                    }
+                    floatText(T("Cấp 2!", "Level 2!"), at: GameLogic.slots[i], color: Art.ink)
+                }
             case .towerShot(let i, let id, let at): shoot(from: i, enemy: id, to: at)
             case .heroSwing(let at):
                 hero.face(at.x < g.heroPos.x ? -1 : 1)
@@ -386,9 +411,12 @@ final class CampScene: SKScene {
                 n.flash()
                 n.bump(-2.6)
                 n.knock(dx: 0, dy: 90 * unit)
-                if let z = g.enemies.first(where: { $0.id == id }), !z.attacking { n.play([("hurt1", 0.17)]) }
+                if let z = g.enemies.first(where: { $0.id == id }) {
+                    if !z.attacking { n.play([("hurt1", 0.17)]) }
+                    n.showHP(CGFloat(z.hp / z.maxHP))
+                }
                 let p = n.root.position
-                number("\(damage)", at: CGPoint(x: p.x, y: p.y + 74 * unit))
+                number("\(damage)", at: CGPoint(x: p.x, y: p.y + 84 * unit))
             case .buildingHit(let i): jolt(buildNodes[i])
             case .buildingDown(let i): collapse(i)
             case .fireHit:
@@ -397,7 +425,7 @@ final class CampScene: SKScene {
                 let c = CGPoint(x: fire.position.x, y: fire.position.y + 24 * unit)
                 for _ in 0..<5 { ember(at: c) }
             case .phase: syncPhase()
-            case .enemyDown, .reward: break
+            case .enemyDown, .reward, .spawned: break
             }
         }
     }
