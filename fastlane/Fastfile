@@ -329,7 +329,7 @@ platform :ios do
         sleep 20
       end
       g = ensure_group.call(internal) or next
-      already = (rc.get("v1/betaGroups/#{g['id']}/betaTesters", { "filter[email]" => email, limit: 1 }).body["data"] || []).any? rescue false
+      already = (rc.get("v1/betaGroups/#{g['id']}/betaTesters", { limit: 200 }).body["data"] || []).any? { |t| t["attributes"]["email"].to_s.casecmp?(email) } rescue false
       if already
         UI.message("#{email}: đã có trong nhóm #{internal ? 'nội bộ' : 'ngoài'}")
         need_review ||= !internal
