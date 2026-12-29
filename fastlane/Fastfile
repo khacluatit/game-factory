@@ -291,6 +291,7 @@ platform :ios do
       rescue StandardError => e
         detail = e.respond_to?(:error_info) && e.error_info ? JSON.generate(e.error_info)[0, 500] : e.message[0, 500]
         UI.important("#{label}: LỖI — #{detail}")
+        $stdout.puts "::warning::#{label.gsub(/\S+@\S+/, 'tester')}: #{detail.gsub(/\S+@\S+/, 'tester')}"
         nil
       end
     end
@@ -324,7 +325,7 @@ platform :ios do
           rc.post("v1/users/#{user['id']}/relationships/visibleApps", { data: [{ type: "apps", id: app.id }] })
           true
         end
-        puts "::notice::Mở quyền app cho tester: #{ok ? 'OK' : 'LỖI'}"
+        $stdout.puts "::notice::Mở quyền app cho tester: #{ok ? 'OK' : 'LỖI'}"
         sleep 20
       end
       g = ensure_group.call(internal) or next
@@ -342,7 +343,7 @@ platform :ios do
     end
     groups.each do |x|
       n = (rc.get("v1/betaGroups/#{x['id']}/betaTesters", { limit: 50 }).body["data"] || []).map { |t| t["attributes"]["state"] || t["attributes"]["inviteType"] } rescue []
-      puts "::notice::Nhóm #{x['attributes']['name']}: #{n.size} người thử #{n.join(',')}"
+      $stdout.puts "::notice::Nhóm #{x['attributes']['name']}: #{n.size} người thử #{n.join(',')}"
     end
     next unless need_review && build
     UI.user_error!("Build chưa xử lý xong, chạy lại lane testers sau ít phút") unless build["attributes"]["processingState"] == "VALID"
