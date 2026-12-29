@@ -236,6 +236,9 @@ final class CampScene: SKScene {
             alive.insert(e.id)
             let n = enemyNodes[e.id] ?? spawnNode(e)
             place(n.root, e.pos)
+            // Cùng một lối thì đứng lệch nhau cho dễ nhìn
+            n.root.position.x += CGFloat((e.id * 2) % 5 - 2) * 6 * unit
+            n.root.zPosition += CGFloat(e.id % 7) * 0.01
             let moved = lastPos[e.id].map { CGFloat($0.distance(to: e.pos)) } ?? 0
             if let old = lastPos[e.id], abs(e.pos.x - old.x) > 0.05 { n.face(CGFloat(e.pos.x - old.x)) }
             lastPos[e.id] = e.pos

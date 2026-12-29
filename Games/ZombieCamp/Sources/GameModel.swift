@@ -76,7 +76,7 @@ final class GameModel: ObservableObject {
             autoTimer -= dt
             if autoTimer <= 0 {
                 autoTimer = 0.4
-                if let e = game.mostDangerous { game.moveHero(to: e.pos) }
+                if let e = game.mostDangerous { game.moveHero(to: beside(e.pos)) }
             }
         }
         // Bước cố định để kết quả giống phần kiểm thử, không phụ thuộc tốc độ khung hình.
@@ -172,10 +172,18 @@ final class GameModel: ObservableObject {
             game.moveHero(to: p)
             scene.showTarget(p)
         case .wave, .cleared:
-            game.moveHero(to: p)
-            scene.showTarget(p)
+            let q = beside(p)
+            game.moveHero(to: q)
+            scene.showTarget(q)
         default: break
         }
+    }
+
+    /// Chạm trúng zombie thì đứng cạnh nó trong tầm đánh, không giẫm lên.
+    private func beside(_ p: Vec) -> Vec {
+        guard let e = game.enemies.min(by: { $0.pos.distance(to: p) < $1.pos.distance(to: p) }), e.pos.distance(to: p) < 46 else { return p }
+        let side: Double = game.heroPos.x < e.pos.x - 4 ? -1 : game.heroPos.x > e.pos.x + 4 ? 1 : (e.pos.x < 195 ? 1 : -1)
+        return Vec(x: e.pos.x + side * 48, y: e.pos.y + 4)
     }
 
     func dragWorld(_ p: Vec) {
