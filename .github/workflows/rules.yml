@@ -1,0 +1,23 @@
+# Kiểm thử luật chơi trên Linux: nhanh, không phụ thuộc máy macOS
+name: Rules test
+on:
+  push:
+    paths: ["Games/**/GameLogic.swift", "Games/**/Tests/**", "Games/**/balance.json", ".github/workflows/rules.yml"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: |
+          set -o pipefail
+          for t in Games/*/Tests/main.swift; do
+            d=$(dirname "$(dirname "$t")")
+            [ -f "$d/Sources/GameLogic.swift" ] || continue
+            swiftc -O "$d/Sources/GameLogic.swift" "$t" -o /tmp/t 2>&1 | tee /tmp/build.log || { echo "::error::$(grep error: /tmp/build.log | head -8 | tr '\n' '|')"; exit 1; }
+            (cd "$d" && /tmp/t Resources/balance.json) 2>&1 | tee /tmp/run.log || { echo "::error::$(tail -40 /tmp/run.log | tr '\n' '|')"; exit 1; }
+            echo "::notice::$(tail -40 /tmp/run.log | tr '\n' '|')"
+          done
