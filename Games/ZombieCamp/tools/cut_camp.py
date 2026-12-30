@@ -18,9 +18,9 @@ def cut(sheet,rows,names,size):
 cut('sheet_camp',2,['c_fire','c_wood','c_iron','c_kitchen','c_tent','c_shop'],[400,400])
 cut('sheet_people',2,['p_0','p_1','p_2','p_3','i_food','i_time','i_gift','i_task'],[230,190])
 if len(sys.argv)>1:
-    W=np.full((820,1700,3),(110,185,150),'uint8').astype(float);x=y=10
+    W=np.full((820,2700,3),(110,185,150),'uint8').astype(float);x=y=10
     for m in out:
         h,w=m.shape[:2]
-        if x+w>1690:x=10;y+=400
+        if x+w>2480:x=10;y+=400
         a=m[...,3:]/255.;W[y:y+h,x:x+w]=W[y:y+h,x:x+w]*(1-a)+m[...,:3]*a;x+=w+10
     cv2.imwrite(sys.argv[1],W)

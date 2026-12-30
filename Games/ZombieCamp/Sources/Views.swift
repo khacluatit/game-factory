@@ -2,7 +2,7 @@ import SpriteKit
 import SwiftUI
 
 struct HomeView: View {
-    @EnvironmentObject var model: GameModel
+    @EnvironmentObject var model: CampModel
 
     var body: some View {
         ZStack {
@@ -19,25 +19,9 @@ struct HomeView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Zombie Camp Builder")
                 Spacer()
-                VStack(spacing: 16) {
-                    if model.best[0] > 0 {
-                        HStack(spacing: 8) {
-                            Text(T("Kỷ lục", "Best")).font(Theme.title(19)).foregroundColor(Theme.ink)
-                            StarRow(count: model.best[0], size: 26)
-                        }
-                        .padding(.horizontal, 14).frame(height: 42).panel(radius: 15)
-                    }
-                    BigButton(title: T("Chơi ngay", "Play"), height: model.hardOpen ? 66 : 76, size: model.hardOpen ? 28 : 32) { model.newGame(hard: false) }
-                    if model.hardOpen {
-                        Button { Sound.play("tap"); model.newGame(hard: true) } label: {
-                            HStack(spacing: 10) {
-                                Text(T("Chế độ Khó", "Hard mode")).font(Theme.title(23))
-                                StarRow(count: model.best[1], size: 24)
-                            }
-                            .frame(maxWidth: .infinity).frame(height: 58).contentShape(Rectangle())
-                        }
-                        .buttonStyle(ChunkyStyle(fill: Theme.white))
-                    }
+                VStack(spacing: 14) {
+                    Tip(text: T("Dựng trại, đón người sống sót, giữ lửa qua 20 ải.", "Build a camp, take in survivors, keep the fire alive for 20 stages."))
+                    BigButton(title: T("Dựng trại", "Start your camp"), height: 76, size: 32) { model.title = false }
                 }
                 .frame(maxWidth: 320)
                 .padding(.bottom, 34)
@@ -316,7 +300,7 @@ struct HUD: View {
             if case .wave(let i) = model.phase {
                 // Đang đánh: chỉ để số đợt ở giữa hai lối cho thoáng chỗ zombie xuất hiện
                 VStack(spacing: -5) {
-                    Text((model.hard ? T("Khó · ", "Hard · ") : "") + T("Đợt \(i + 1)/3", "Wave \(i + 1)/3")).font(Theme.title(17))
+                    Text(T("Đợt \(i + 1)/3", "Wave \(i + 1)/3")).font(Theme.title(17))
                     Text(T("còn \(model.left)", "\(model.left) left")).font(Theme.title(17))
                 }
                 .foregroundColor(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
@@ -541,9 +525,9 @@ struct ResultView: View {
     let won: Bool
 
     private var winLine: String {
-        if model.openedHard { return T("Đã mở chế độ Khó!", "Hard mode unlocked!") }
-        if model.newBest { return T("Kỷ lục mới!", "New best!") }
-        return T("Lửa vẫn cháy qua cả 3 đợt.", "It burned through all 3 waves.")
+        if model.win.heroUp { return T("Nhân vật lên cấp \(model.camp.camp.heroLevel)!", "Hero reached level \(model.camp.camp.heroLevel)!") }
+        if model.win.person { return T("Một người sống sót xin vào trại!", "A survivor wants to join you!") }
+        return T("Đã vượt ải \(model.stage + 1)", "Stage \(model.stage + 1) cleared")
     }
 
     /// Gợi ý dựa trên trại vừa thua.
@@ -555,7 +539,7 @@ struct ResultView: View {
         if !left || !right { return T("Che cả hai lối", "Cover both paths") }
         if g.buildings.compactMap({ $0 }).allSatisfy({ $0.kind == .fence }) { return T("Thêm một Tháp", "Add a tower") }
         if g.buildings[0]?.kind == .tower || g.buildings[1]?.kind == .tower { return T("Đặt Tháp ở ô sau", "Put towers in back") }
-        return T("Nâng cấp giữa các đợt", "Upgrade between waves")
+        return model.stage > 2 ? T("Về trại nâng Xưởng", "Upgrade the Workshop") : T("Nâng cấp giữa các đợt", "Upgrade between waves")
     }
 
     var body: some View {
@@ -575,14 +559,14 @@ struct ResultView: View {
                 VStack(spacing: 5) {
                     if won {
                         row(T("Máu lửa trại", "Campfire"), "\(model.fireHP) / \(Int(model.balance.fireHP))")
-                        row(T("Số Tháp đã dùng", "Towers used"), "\(model.game.towerSlots.count)")
+                        HStack {
+                            Text(T("Nhận được", "You got")).font(Theme.hand(21))
+                            Spacer(minLength: 8)
+                            GoodsRow(goods: model.win.goods)
+                        }
+                        row(T("Kinh nghiệm", "Experience"), "+\(model.win.xp)")
                         if model.stars < 3 {
                             row(T("Để đạt \(model.stars + 1) sao", "For \(model.stars + 1) stars"), model.stars == 1 ? T("Lửa còn từ \(Int(model.balance.starHP))", "Fire at \(Int(model.balance.starHP))+") : T("Dùng tối đa \(model.balance.starTowers) Tháp", "Use \(model.balance.starTowers) tower at most"))
-                        }
-                        HStack {
-                            Text(model.hard ? T("Kỷ lục chế độ Khó", "Hard mode best") : T("Kỷ lục", "Best")).font(Theme.hand(21))
-                            Spacer(minLength: 8)
-                            StarRow(count: model.best[model.hard ? 1 : 0], size: 24)
                         }
                     } else {
                         if case .lost(let i) = model.phase { row(T("Trụ được đến", "Reached"), T("Đợt \(i + 1)", "Wave \(i + 1)")) }
@@ -593,14 +577,15 @@ struct ResultView: View {
                 .padding(.horizontal, 20).padding(.vertical, 13)
                 .panel(radius: 22, line: 4)
                 .padding(.bottom, 24)
-                if won && model.stars == 3 && !model.hard {
-                    BigButton(title: T("Chơi chế độ Khó", "Play Hard mode")) { model.newGame(hard: true) }.frame(maxWidth: 320)
+                if won, let n = model.nextStage {
+                    BigButton(title: T("Ải tiếp theo", "Next stage")) { model.play(stage: n) }.frame(maxWidth: 320)
+                } else if won {
+                    BigButton(title: T("Về trại", "Back to camp")) { model.goHome() }.frame(maxWidth: 320)
                 } else {
-                    BigButton(title: !won ? T("Chơi lại miễn phí", "Try again, free") : model.stars < 3 ? T("Chơi lại để đạt 3 sao", "Replay for 3 stars") : T("Chơi lại", "Play again"), size: 25) { model.newGame() }
-                        .frame(maxWidth: 320)
+                    BigButton(title: T("Thử lại", "Try again")) { model.newGame() }.frame(maxWidth: 320)
                 }
-                Button { Sound.play("tap"); model.goHome() } label: {
-                    Text(T("Về màn đầu", "Home")).font(Theme.title(20)).underline().frame(minWidth: 120, minHeight: 44)
+                Button { Sound.play("tap"); if won, model.nextStage == nil { model.newGame() } else { model.goHome() } } label: {
+                    Text(won && model.nextStage == nil ? T("Đánh lại", "Play again") : won ? T("Về trại", "Back to camp") : T("Về trại nâng cấp", "Back to camp to upgrade")).font(Theme.title(20)).underline().frame(minWidth: 120, minHeight: 44)
                 }
                 .foregroundColor(won ? Theme.ink : Theme.white)
                 .shadow(color: won ? Theme.white : Theme.ink.opacity(0.75), radius: 2)
@@ -665,7 +650,7 @@ struct PauseView: View {
                     Sound.musicOff = musicOff
                     model.updateMusic()
                 }
-                BigButton(title: T("Về màn đầu", "Home"), fill: Theme.white, height: 54, size: 20) { model.goHome() }
+                BigButton(title: T("Về trại", "Back to camp"), fill: Theme.white, height: 54, size: 20) { model.goHome() }
             }
             .padding(.horizontal, 30).padding(.top, 20).padding(.bottom, 32)
             .panel(Theme.paper, radius: 28, line: 4)

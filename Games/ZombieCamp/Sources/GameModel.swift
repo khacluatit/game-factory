@@ -22,17 +22,15 @@ final class GameModel: ObservableObject {
 
     private(set) var game: GameLogic
     private(set) var scene: CampScene
-    let balance: Balance
+    private(set) var balance: Balance
+    let camp: CampModel
+    /// Ải đang đánh, từ 0.
+    @Published private(set) var stage = 0
     /// Chụp ảnh App Store / kiểm tra: mở app với -shot <tên>.
     let shot: String?
-    /// Chế độ Khó mở khi bản thường đạt 3 sao; kỷ lục sao của mỗi chế độ lưu riêng trên máy.
-    @Published private(set) var hard = false
-    @Published private(set) var best = [0, 0]
-    /// Sao của lượt vừa thắng, và lượt này có phá kỷ lục / mở chế độ Khó không.
+    /// Kết quả lượt vừa thắng.
     private(set) var stars = 0
-    private(set) var newBest = false
-    private(set) var openedHard = false
-    var hardOpen: Bool { best[0] >= 3 }
+    private(set) var win = Camp.WinReport()
     private var autopilot = false
     private var autoTimer = 0.0
     private var runnerTipLeft = 0.0
@@ -45,18 +43,24 @@ final class GameModel: ObservableObject {
               let data = try? Data(contentsOf: url),
               let b = try? JSONDecoder().decode(Balance.self, from: data) else { fatalError("Thiếu balance.json") }
         balance = b
-        best = ["bestNormal", "bestHard"].map { min(3, max(0, UserDefaults.standard.integer(forKey: $0))) }
+        camp = CampModel(balance: b)
         shot = UserDefaults.standard.string(forKey: "shot")
         game = GameLogic(balance: b, seed: UInt64.random(in: 1...UInt64.max / 2))
         scene = CampScene.make()
         scene.model = self
         sync()
-        if let s = shot { stage(s) }
+        if let s = shot { setShot(s) }
     }
 
-    func newGame(hard on: Bool? = nil) {
-        if let on = on { hard = on && hardOpen }
-        game = GameLogic(balance: balance, seed: UInt64.random(in: 1...UInt64.max / 2), hard: hard, losses: hard || shot != nil ? 0 : UserDefaults.standard.integer(forKey: "lossesInRow"))
+    func play(stage n: Int) {
+        stage = n
+        newGame()
+    }
+
+    /// Vào trận của ải hiện tại với sức mạnh của trại lúc này.
+    func newGame() {
+        balance = camp.camp.battle(stage)
+        game = GameLogic(balance: balance, seed: UInt64.random(in: 1...UInt64.max / 2), losses: shot != nil ? 0 : camp.camp.state.losses[stage])
         scene = CampScene.make()
         scene.model = self
         selectedSlot = nil
@@ -77,6 +81,7 @@ final class GameModel: ObservableObject {
     func goHome() {
         paused = false
         atHome = true
+        camp.wake()
         updateMusic()
     }
 
@@ -90,20 +95,14 @@ final class GameModel: ObservableObject {
         }
     }
 
-    /// Thua liền ở bản thường thì lượt sau được trợ giúp; thắng thì về bình thường.
-    private func countLoss(_ lost: Bool) {
-        guard !hard, shot == nil else { return }
-        UserDefaults.standard.set(lost ? UserDefaults.standard.integer(forKey: "lossesInRow") + 1 : 0, forKey: "lossesInRow")
-    }
-
     private func recordWin() {
         stars = game.stars
-        let i = hard ? 1 : 0
-        newBest = stars > best[i]
-        openedHard = !hard && best[0] < 3 && stars == 3
-        guard newBest else { return }
-        best[i] = stars
-        if shot == nil { UserDefaults.standard.set(stars, forKey: hard ? "bestHard" : "bestNormal") }
+        win = camp.won(stage, stars: stars)
+    }
+
+    var nextStage: Int? {
+        let n = stage + 1
+        return n < camp.camp.config.stages.count && camp.camp.canPlay(n) ? n : nil
     }
 
     var fighting: Bool { if case .wave = phase { return true } else { return false } }
@@ -169,11 +168,11 @@ final class GameModel: ObservableObject {
         case .phase(let p):
             updateMusic()
             switch p {
-            case .wave(0): fightTip = best[0] == 0; fightTipLeft = 7
+            case .wave(0): fightTip = camp.camp.state.stars[0] == 0; fightTipLeft = 7
             case .wave(1): fightTip = false; runnerTip = true; runnerTipLeft = 5
             case .cleared: Sound.play("wave")
-            case .won: countLoss(false); recordWin(); Sound.play("win")
-            case .lost: countLoss(true); Sound.play("lose", volume: 1); lostDelay = 1.6; Sound.hurtHaptic()
+            case .won: recordWin(); Sound.play("win")
+            case .lost: camp.lost(stage); Sound.play("lose", volume: 1); lostDelay = 1.6; Sound.hurtHaptic()
             default: break
             }
         case .enemyHit, .heroSwing: break
@@ -292,8 +291,11 @@ final class GameModel: ObservableObject {
 
     // MARK: - Dựng sẵn màn hình để chụp
 
-    private func stage(_ name: String) {
-        if name == "home" || name == "home3" { best = name == "home" ? [0, 0] : [3, 1]; return }
+    private func setShot(_ name: String) {
+        if ["home", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away"].contains(name) { return }
+        stage = name == "loot" || name == "prep" ? 0 : 7
+        balance = camp.camp.battle(stage)
+        game = GameLogic(balance: balance, seed: 7)
         atHome = false
         if name == "prep" { return }
         if name == "loot" {

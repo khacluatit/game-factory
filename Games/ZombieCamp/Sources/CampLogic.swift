@@ -417,9 +417,9 @@ let cap = config.crew[l - 1], men = crew(p).prefix(cap)
     var goal: Goal {
         if let p = Place.allCases.first(where: { level($0) == 0 && block($0) == .none }) { return .build(p) }
         if !idle.isEmpty, Place.work.contains(where: { crew($0).count < crewMax($0) }) { return .assign }
+        if state.upgrading == nil, block(.fire) == .none { return .upgrade(.fire) }
         if canPlay(frontier), !finishedAll, state.losses[frontier] < 2 { return .stage(frontier) }
         if state.upgrading == nil {
-            if block(.fire) == .none { return .upgrade(.fire) }
             let order: [Place] = [.shop, .wood, .iron, .kitchen, .tent]
             if let p = order.first(where: { level($0) > 0 && block($0) == .none }) { return .upgrade(p) }
         }

@@ -170,7 +170,7 @@
    ]
   }
  ],
- "hpPerStage": 0.03,
+ "hpPerStage": 0.025,
  "damagePerStage": 0.02,
  "chapterFire": [1, 3, 6, 8],
  "stageReward": { "wood": 40, "iron": 20, "food": 15 },

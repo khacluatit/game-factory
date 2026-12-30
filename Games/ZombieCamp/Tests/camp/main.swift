@@ -67,7 +67,7 @@ func live(_ p: Player, days: Int, seed: UInt64) -> (Log, Camp) {
         for q in Place.allCases where c.level(q) == 0 && c.upgrade(q, now: now) { did = true }
         for m in c.idle { for q in Place.work where m.job == nil && c.assign(m.id, to: q) { did = true; break } }
         if c.state.upgrading == nil {
-            for q in [Place.fire, .shop, .wood, .iron, .kitchen, .tent] where c.level(q) > 0 && c.block(q) == .none {
+            for q in [Place.fire, .shop, .wood, .iron, .tent, .kitchen] where c.level(q) > 0 && c.block(q) == .none {
                 if c.upgrade(q, now: now) { log.upgrades += 1; did = true; break }
             }
         }
@@ -106,6 +106,70 @@ func live(_ p: Player, days: Int, seed: UInt64) -> (Log, Camp) {
     log.endGoods = c.state.goods; log.mood = c.state.mood
     return (log, c)
 }
+
+// MARK: - Kiểm thử luật trại
+var bad = 0
+func check(_ ok: Bool, _ name: String) { print(ok ? "  ok   \(name)" : "TEST SAI: \(name)"); if !ok { print("::error::TEST SAI: \(name)"); bad += 1 } }
+do {
+    let H = 3600.0
+    func fresh() -> Camp { Camp(config: config, balance: balance, state: nil, now: 0) }
+    let c = fresh()
+    c.openDay("a")
+    check(c.goal == .assign && c.assign(0, to: .wood) && !c.assign(1, to: .wood), "cấp 1 chỉ có một chỗ làm")
+    c.advance(to: 4 * H)
+    let four = c.stored(.wood)
+    c.advance(to: 100 * H)
+    check(four > 40 && c.stored(.wood) >= four * 2 - 1 && c.stored(.wood) <= four * 2 + 1, "vắng 96 giờ vẫn chỉ đầy 8 giờ: \(four), \(c.stored(.wood))")
+    let w = c.state.goods.wood, n = c.stored(.wood)
+    check(c.harvest(.wood) == n && c.state.goods.wood == w + n && c.stored(.wood) == 0 && c.isDone(.harvest), "gom đồ vào kho và tính việc hằng ngày")
+    check(!c.upgrade(.wood, now: 100 * H) && c.block(.wood) == .needFire(2), "không vượt cấp Lửa trại")
+    c.edit { $0.goods = Goods(wood: 9999, iron: 9999, food: 9999) }
+    let cost = c.cost(.fire)
+    check(c.upgrade(.fire, now: 100 * H) && c.state.goods.wood == 9999 - cost.wood && c.block(.tent) != .none, "trừ giá, chỉ một chỗ xây một lúc")
+    c.advance(to: 100 * H + 9)
+    check(c.level(.fire) == 1, "chưa đủ giờ thì chưa xong")
+    let r = c.advance(to: 100 * H + 10.5)
+    check(c.level(.fire) == 2 && r.finished == .fire && c.state.upgrading == nil, "đủ 10 giây thì lên cấp 2")
+    check(c.block(.iron) == .none && c.upgrade(.iron, now: 101 * H) && c.level(.iron) == 1 && c.crew(.iron).count == 1, "dựng Bãi sắt miễn phí, có người vào làm")
+    // Nâng cấp dài hơn 8 giờ vắng mặt vẫn xong
+    c.edit { $0.upgrading = Upgrading(place: .fire, start: 101 * H, end: 120 * H); $0.last = 101 * H }
+    check(c.advance(to: 130 * H).finished == .fire && c.level(.fire) == 3, "nâng cấp chạy hết dù vắng quá 8 giờ")
+    // Chỉnh lùi đồng hồ không được lợi, không kẹt
+    let before = c.state.goods, st = c.state.store
+    c.advance(to: 50 * H)
+    check(c.state.goods == before && c.state.store == st && c.state.last == 50 * H, "lùi đồng hồ không cộng gì")
+    // Lưu và đọc lại
+    let d = try JSONEncoder().encode(c.state), back = try JSONDecoder().decode(CampState.self, from: d)
+    check(back.goods == c.state.goods && back.levels == c.state.levels && back.people == c.state.people && back.stars == c.state.stars, "lưu rồi đọc lại giống hệt")
+    // Nâng cấp không bao giờ làm giảm sản lượng khi giữ nguyên số người
+    var ok = true
+    for q in Place.work { for l in 1..<config.maxLevel { for men in 1...config.crew[l - 1] {
+        let k = fresh()
+        k.edit { s in s.levels[q.rawValue] = l; s.people = (0..<men).map { Person(id: $0 * 4 + 3, job: q) }; s.mood = 100 }
+        if k.rate(q, level: l + 1) < k.rate(q) - 0.001 { ok = false }
+    } } }
+    check(ok, "nâng cấp không làm giảm sản lượng")
+    // Ải, sao, người mới, quà
+    let g = fresh()
+    check(g.canPlay(0) && !g.canPlay(1), "ải mở lần lượt")
+    let a = g.won(0, stars: 2), b = g.won(0, stars: 3), e = g.won(0, stars: 1)
+    check(a.first && !b.first && b.newStars && !e.newStars && g.state.stars[0] == 3 && a.goods.wood > e.goods.wood, "lần đầu thưởng nhiều, sao giữ mức cao nhất")
+    check(g.won(1, stars: 1).person && g.state.people.count == 3, "thắng ải 2 có người mới")
+    g.edit { $0.waiting = 2 }
+    g.edit { $0.upgrading = Upgrading(place: .tent, start: 0, end: 5); $0.levels["fire"] = 2 }
+    g.advance(to: 10)
+    check(g.state.people.count == 4 && g.state.waiting == 1, "Lều lên cấp thì người chờ được vào")
+    g.edit { s in for i in 0..<5 { s.stars[i] = 1 } }
+    check(!g.canPlay(5) && g.fireNeeded(5) == 3, "chương 2 cần Lửa trại cấp 3")
+    g.openDay("x")
+    check(g.claimGift() && !g.claimGift(), "mỗi ngày một quà")
+    g.openDay("y")
+    check(g.giftIndex == 1 && g.claimGift(), "nghỉ ngày vẫn nhận tiếp quà kế")
+    check(!g.claim(.win), "chưa làm thì chưa nhận")
+    for s in 0..<20 { let m = g.battle(s); if m.waves.count != 3 || m.shambler.hp < balance.shambler.hp { ok = false } }
+    check(ok, "20 ải đều đủ 3 đợt")
+}
+if bad > 0 { exit(1) }
 
 let marks = [1, 2, 3, 5, 7, 10, 14, 21, 30, 45]
 func report(_ title: String, n: Int = 12, days: Int = 45) {
