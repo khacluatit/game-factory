@@ -177,13 +177,14 @@ struct Guide: View {
 /// Bàn tay gõ nhịp vào chỗ cần chạm.
 struct Hand: View {
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var down = false
     var body: some View {
-        Image("hand").resizable().scaledToFit().frame(width: 62)
-            .scaleEffect(down ? 0.86 : 1.04, anchor: .bottom)
-            .offset(x: down ? -5 : 3, y: down ? -9 : 5)
-            .animation(still ? nil : .easeInOut(duration: 0.42).repeatForever(autoreverses: true), value: down)
-            .onAppear { if !still { down = true } }
+        // Chạy theo đồng hồ chứ không dùng repeatForever: tay còn phải bám theo camera
+        TimelineView(.animation(minimumInterval: 1 / 40, paused: still)) { t in
+            let k = still ? 0 : 0.5 - 0.5 * cos(t.date.timeIntervalSinceReferenceDate * 7.4)
+            Image("hand").resizable().scaledToFit().frame(width: 62)
+                .scaleEffect(1.04 - 0.18 * k, anchor: .bottom)
+                .offset(x: 3 - 8 * k, y: 5 - 14 * k)
+        }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -211,7 +212,7 @@ struct CampLabels: View {
                 Rise(text: "+\(g.amount)").id(g.id).position(shift(stage.project(s.at, up: 3.4), -24))
             }
             if let t = model.target, let s = CampStage.spots[t] {
-                Hand().position(shift(stage.project(s.at, up: t == .fire ? 0.6 : model.ftu == .gather ? 3 : 1.2), 34, 26))
+                Hand().position(shift(stage.project(s.at, up: t == .fire ? 1.5 : model.ftu == .gather ? 3.6 : 1.4), 34, 26))
             }
             ForEach(stage.flies) { f in
                 FlyView(fly: f) {
@@ -278,8 +279,8 @@ struct CampHUD: View {
                 HStack(spacing: 6) {
                     Image("hero").resizable().scaledToFit().frame(width: 28, height: 30)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(T("Nhân vật cấp \(c.heroLevel)", "Hero level \(c.heroLevel)")).font(Theme.title(14))
-                        Bar(value: c.heroProgress.map { Double($0.0) / Double(max(1, $0.1)) } ?? 1, color: Theme.sky).frame(width: 96, height: 8)
+                        Text(T("Cấp \(c.heroLevel)", "Level \(c.heroLevel)")).font(Theme.title(14))
+                        Bar(value: c.heroProgress.map { Double($0.0) / Double(max(1, $0.1)) } ?? 1, color: Theme.sky).frame(width: 74, height: 8)
                     }
                 }
                 .foregroundColor(Theme.ink).padding(.horizontal, 9).frame(height: 40).panel(radius: 14)
@@ -372,7 +373,7 @@ struct HarvestBubble: View {
             .frame(minWidth: 60, minHeight: 46).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .modifier(Bob(amount: 3))
+        .modifier(Sway(amount: 3))
         .accessibilityLabel(T("Gom \(have) \(place.goodsName)", "Collect \(have) \(place.goodsName)"))
     }
 }
@@ -388,7 +389,7 @@ struct PlaceTag: View {
         tag(l, block, up)
             .overlay(alignment: .trailing) {
                 if l > 0, block == .none, model.ftu == .done {
-                    Image("badge2").resizable().scaledToFit().frame(width: 28, height: 28).modifier(Bob(amount: 2)).offset(x: 24)
+                    Image("badge2").resizable().scaledToFit().frame(width: 28, height: 28).modifier(Sway(amount: 2)).offset(x: 24)
                 }
             }
             .allowsHitTesting(false)
@@ -425,6 +426,17 @@ struct PersonNode: View {
         Image("p_\(person.look)").resizable().scaledToFit().frame(height: size)
             .modifier(Bob(amount: 1.6, seed: Double(person.id)))
             .accessibilityHidden(true)
+    }
+}
+
+/// Nhún theo đồng hồ, dùng cho nhãn đang bám theo camera.
+struct Sway: ViewModifier {
+    var amount: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var still
+    func body(content: Content) -> some View {
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: still)) { t in
+            content.offset(y: still ? 0 : amount * CGFloat(sin(t.date.timeIntervalSinceReferenceDate * 3.2)))
+        }
     }
 }
 

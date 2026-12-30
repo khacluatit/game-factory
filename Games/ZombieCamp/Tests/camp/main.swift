@@ -212,8 +212,8 @@ do {
     check(s1.phase == .won && !cards, "ải 1 xong sau 2 đợt, không chọn thẻ")
     let bank = fresh(); _ = bank.won(0, stars: 1)
     check(bank.block(.fire) == .none, "xong ải 1 là đủ đồ nâng Lửa trại cấp 2")
-    for s in 0..<20 { let m = g.battle(s); if m.waves.count != 3 || m.shambler.hp < balance.shambler.hp { ok = false } }
-    check(ok, "20 ải đều đủ 3 đợt")
+    for s in 0..<20 { let m = g.battle(s); if m.waves.count != (s == 0 ? 2 : 3) || m.shambler.hp < balance.shambler.hp { ok = false } }
+    check(ok, "20 ải đều đủ đợt")
 }
 if bad > 0 { exit(1) }
 

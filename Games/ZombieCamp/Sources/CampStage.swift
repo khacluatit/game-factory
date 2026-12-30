@@ -550,8 +550,8 @@ final class CampStage: NSObject, ObservableObject {
         s.day?.isHidden = !visible || night > 0.98
         s.night?.isHidden = !visible || night < 0.02
         let locked = level == 0
-        s.tint = locked ? SIMD3(0.62, 0.66, 0.72) : SIMD3(1, 1, 1)
-        s.root.opacity = locked ? 0.6 : 1
+        s.tint = locked ? SIMD3(0.8, 0.84, 0.92) : SIMD3(1, 1, 1)
+        s.root.opacity = locked ? 0.72 : 1
         if p == .fire { s.grow = 1 + 0.035 * Double(level - 1) }
         lit = -1
     }

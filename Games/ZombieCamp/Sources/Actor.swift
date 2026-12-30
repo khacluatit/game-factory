@@ -31,8 +31,8 @@ enum Art {
     /// Màn đêm: sáng ấm quanh lửa, xa thì xanh thẫm.
     static var night: SKTexture {
         draw("fx_night", CGSize(width: 512, height: 512)) { c in
-            let k = [UIColor(red: 1, green: 0.93, blue: 0.76, alpha: 1), UIColor(red: 0.98, green: 0.72, blue: 0.47, alpha: 1), UIColor(red: 0.42, green: 0.42, blue: 0.62, alpha: 1), UIColor(red: 0.24, green: 0.29, blue: 0.5, alpha: 1)].map { $0.cgColor }
-            if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: k as CFArray, locations: [0, 0.16, 0.42, 0.75]) {
+            let k = [UIColor(red: 1, green: 0.93, blue: 0.76, alpha: 1), UIColor(red: 0.98, green: 0.72, blue: 0.47, alpha: 1), UIColor(red: 0.44, green: 0.4, blue: 0.56, alpha: 1), UIColor(red: 0.2, green: 0.26, blue: 0.48, alpha: 1)].map { $0.cgColor }
+            if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: k as CFArray, locations: [0, 0.08, 0.24, 0.46]) {
                 c.drawRadialGradient(g, startCenter: CGPoint(x: 256, y: 256), startRadius: 0, endCenter: CGPoint(x: 256, y: 256), endRadius: 256, options: [.drawsAfterEndLocation])
             }
         }

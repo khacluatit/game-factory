@@ -60,6 +60,18 @@ if [[ -n "${SHOT_LIST:-}" ]]; then
       i=$((i+1))
     done
   done
+  # SHOT_DEMO="60": mở app với -demo 1 (tự chơi từ đầu), chụp đều 60 ảnh nhỏ để soi mạch chuyển cảnh
+  if [[ -n "${SHOT_DEMO:-}" ]]; then
+    DOUT="$GAME_DIR/screenshots/demo"; mkdir -p "$DOUT"; rm -f "$DOUT"/*
+    lim 90 xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo 1 -AppleLanguages "(vi)" -AppleLocale vi >/dev/null || true
+    T0=$(date +%s)
+    for i in $(seq 1 "$SHOT_DEMO"); do
+      sleep "${SHOT_DEMO_GAP:-2}"
+      lim 40 xcrun simctl io "$UDID" screenshot --type=jpeg "$DOUT/$(printf %03d $i)_$(( $(date +%s) - T0 ))s.jpg" >/dev/null || true
+    done
+    sips -Z 640 "$DOUT"/*.jpg >/dev/null 2>&1 || true
+    ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep "$GAME_NAME" | tail -3 || true
+  fi
   # SHOT_VIDEO="wave": quay 14 giây để soi hoạt ảnh (chỉ để kiểm tra, không nộp App Store)
   if [[ -n "${SHOT_VIDEO:-}" ]]; then
     xcrun simctl launch "$UDID" "$BUNDLE_ID" -shot "$SHOT_VIDEO" -AppleLanguages "(vi)" >/dev/null

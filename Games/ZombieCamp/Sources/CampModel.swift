@@ -82,6 +82,7 @@ final class CampModel: ObservableObject {
         if hammer > 0, camp.state.upgrading != nil, atCamp, panel == nil { hammer -= 1; if let u = camp.state.upgrading { stage3D.dust(CampStage.spots[u.place]!.at); stage3D.bounce(u.place) }; Sound.play("hammer", volume: 0.5) }
         if atCamp, ftu == .done, panel == nil, camp.scoutBack(now) { returnScout() }
         pulse()
+        if Self.demo, Int(now) % 2 == 0 { demoStep() }
     }
 
     private static func day() -> String {
@@ -156,6 +157,25 @@ final class CampModel: ObservableObject {
         case "ftu_upgrade": ftu = .upgrade; camp.edit { $0.goods = Goods(wood: 112, iron: 40, food: 35); $0.stars[0] = 2; $0.people[0].job = .wood }
         case "ftu_iron": ftu = .iron; beatN = 1; camp.edit { $0.levels["fire"] = 2; $0.goods = Goods(wood: 12, iron: 0, food: 5); $0.people[0].job = .wood }
         default: ftu = .scout; camp.edit { $0.levels["fire"] = 2; $0.levels["iron"] = 1; $0.people = (0..<3).map { Person(id: $0, job: [.wood, .iron, nil][$0]) } }
+        }
+    }
+
+    /// Mở app với -demo 1: tự chơi trọn 10 phút đầu, để kiểm tra mạch chuyển cảnh trên máy ảo.
+    static let demo = UserDefaults.standard.bool(forKey: "demo")
+    private func demoStep() {
+        guard Self.demo, !scene else { return }
+        if panel == .notify { answerNotify(false); return }
+        if panel == .place(.fire) { upgrade(.fire); return }
+        guard atCamp else { if map { map = false }; return }
+        if panel != nil { return }
+        switch ftu {
+        case .stage1: playStage(0)
+        case .stage2: playStage(1)
+        case .gift: claimGift()
+        case .map: beatN = 1; map = true
+        case .scout: if !camp.scoutAway { sendScout() }
+        case .done: break
+        default: if let t = target { tap(t) }
         }
     }
 

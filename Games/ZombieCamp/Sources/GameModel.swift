@@ -171,6 +171,7 @@ final class GameModel: ObservableObject {
     func tick(_ raw: Double) {
         let dt = raw * timeScale
         guard !paused, !atHome, shot != "clear" else { return }
+        if CampModel.demo { demoStep(dt) }
         if autopilot, fighting {
             autoTimer -= dt
             if autoTimer <= 0 {
@@ -212,6 +213,24 @@ final class GameModel: ObservableObject {
             if lostDelay <= 0 { showLost = true }
         }
         sync()
+    }
+
+    private var demoWait = 0.0
+    /// Tự chơi khi mở với -demo 1.
+    private func demoStep(_ dt: Double) {
+        autopilot = true
+        demoWait -= dt
+        guard demoWait <= 0 else { return }
+        demoWait = 1.6
+        switch phase {
+        case .prep:
+            if !game.allCollected { game.collectAllNow(); flush() } else if game.standing == 0 { _ = game.build(.tower, at: 2); _ = game.build(.tower, at: 3); flush() } else { startWave() }
+        case .rest: if prologue { if buildings[3] == nil { _ = game.build(.tower, at: 3); flush() } } else { startWave() }
+        case .cards: choose(.tower)
+        case .won: if !prologue { goHome() }
+        case .lost: newGame()
+        default: break
+        }
     }
 
     var timeScale: Double { freeze > 0 ? 0 : slow > 0 ? 0.3 : 1 }
