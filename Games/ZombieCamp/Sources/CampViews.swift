@@ -15,21 +15,6 @@ struct CampView: View {
         GeometryReader { geo in
             let full = CGSize(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
             let kx = full.width / 390, ky = full.height / 844, k = min(kx, ky)
-            ZStack {
-                Backdrop(name: "camp_bg")
-                ZStack {
-                    ForEach(Self.spots, id: \.0) { p, x, y, w in
-                        PlaceNode(place: p, width: w * k)
-                            .position(x: x * kx, y: (y - 50) * ky)
-                            .zIndex(Double(y))
-                    }
-                    ForEach(model.camp.idle.prefix(3), id: \.id) { m in
-                        let i = CGFloat(model.camp.idle.firstIndex(of: m) ?? 0)
-                        PersonNode(person: m, size: 40 * k).position(x: (148 + i * 46) * kx, y: 492 * ky).zIndex(500)
-                    }
-                }
-                .frame(width: full.width, height: full.height)
-                .ignoresSafeArea()
                 VStack(spacing: 8) {
                     CampHUD().padding(.horizontal, 12).padding(.top, geo.safeAreaInsets.top > 30 ? 2 : 8)
                     if let t = model.toast {
@@ -40,7 +25,24 @@ struct CampView: View {
                     Spacer()
                     bottom.padding(.horizontal, 14).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 4 : 14)
                 }
-            }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .background(alignment: .top) {
+                    // Cảnh trại tính theo cả màn hình, kể cả vùng tai thỏ, và không ảnh hưởng bố cục nút
+                    ZStack {
+                        Backdrop(name: "camp_bg")
+                        ForEach(Self.spots, id: \.0) { p, x, y, w in
+                            PlaceNode(place: p, width: w * k)
+                                .position(x: x * kx, y: (y - 50) * ky)
+                                .zIndex(Double(y))
+                        }
+                        ForEach(Array(model.camp.idle.prefix(3).enumerated()), id: \.element.id) { i, m in
+                            PersonNode(person: m, size: 46 * k)
+                                .position(x: [66, 108, 306][i] * kx, y: [420, 430, 424][i] * ky).zIndex(425)
+                        }
+                    }
+                    .frame(width: full.width, height: full.height)
+                    .offset(y: -geo.safeAreaInsets.top)
+                }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: model.toast)
     }
@@ -170,7 +172,7 @@ struct PlaceNode: View {
             .buttonStyle(.plain)
             ForEach(Array(c.crew(place).prefix(3).enumerated()), id: \.element.id) { i, m in
                 PersonNode(person: m, size: width * 0.31)
-                    .offset(x: width * (-0.4 + 0.27 * CGFloat(i)), y: width * 0.24)
+                    .offset(x: width * (-0.45 + 0.25 * CGFloat(i)), y: width * 0.13)
                     .allowsHitTesting(false)
             }
             if have >= 1, up == nil || have >= 5 {
@@ -303,7 +305,7 @@ struct GoodsRow: View {
     let goods: Goods
     var lack = Goods()
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 10) {
             item("log", goods.wood, lack.wood, woodName)
             item("gear", goods.iron, lack.iron, scrapName)
             item("i_food", goods.food, lack.food, foodName)
@@ -312,8 +314,8 @@ struct GoodsRow: View {
     @ViewBuilder private func item(_ icon: String, _ n: Int, _ missing: Int, _ name: String) -> some View {
         if n > 0 {
             HStack(spacing: 5) {
-                Image(icon).resizable().scaledToFit().frame(width: 32, height: 26)
-                Text("\(n)").font(Theme.title(20)).foregroundColor(missing > 0 ? Theme.danger : Theme.ink).monospacedDigit()
+                Image(icon).resizable().scaledToFit().frame(width: 28, height: 24)
+                Text("\(n)").font(Theme.title(20)).foregroundColor(missing > 0 ? Theme.danger : Theme.ink).lineLimit(1).fixedSize()
             }
             .accessibilityElement(children: .ignore).accessibilityLabel("\(n) \(name)")
         }
@@ -629,7 +631,7 @@ struct StageMap: View {
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 0) {
                             // Đi từ dưới lên: chương cuối nằm trên cùng
-                            ForEach((0..<4).reversed(), id: \.self) { c in chapter(c, w, h).id(c) }
+                            ForEach((0..<4).reversed(), id: \.self) { c in chapter(c, w, h).id(c).zIndex(Double(c)) }
                         }
                         .padding(.top, 70).padding(.bottom, 20)
                     }
