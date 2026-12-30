@@ -348,7 +348,7 @@ platform :ios do
     # Chẩn đoán: build có thử nội bộ được chưa, lời mời đang ở trạng thái nào
     if build
       d = rc.get("v1/builds/#{build['id']}/buildBetaDetail").body["data"]["attributes"] rescue {}
-      $stdout.puts "::notice::Build #{build['attributes']['version']} #{build['attributes']['processingState']} hết hạn=#{build['attributes']['expired']} minOS=#{build['attributes']['minOsVersion']} mã hoá=#{build['attributes']['usesNonExemptEncryption'].inspect} nội bộ=#{d['internalBuildState']}"
+      $stdout.puts "::notice::Build #{build['attributes']['version']} tải lên #{build['attributes']['uploadedDate']} #{build['attributes']['processingState']} hết hạn=#{build['attributes']['expired']} minOS=#{build['attributes']['minOsVersion']} mã hoá=#{build['attributes']['usesNonExemptEncryption'].inspect} nội bộ=#{d['internalBuildState']}"
     end
     groups.each do |x|
       bs = (rc.get("v1/betaGroups/#{x['id']}/builds", { limit: 10 }).body["data"] || []).map { |b| b["attributes"]["version"] } rescue ["lỗi"]
