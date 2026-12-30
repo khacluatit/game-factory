@@ -4,50 +4,101 @@ import SwiftUI
 
 struct CampView: View {
     @EnvironmentObject var model: CampModel
-
-    /// Vị trí chân từng công trình trong hệ 390 × 844 và bề ngang.
-    static let spots: [(Place, CGFloat, CGFloat, CGFloat)] = [
-        (.wood, 98, 318, 138), (.iron, 292, 318, 138), (.fire, 195, 452, 158),
-        (.kitchen, 88, 580, 130), (.shop, 302, 580, 130), (.tent, 195, 668, 136),
-    ]
+    @State private var dragged = CGSize.zero
+    @State private var pinch = 1.0
 
     var body: some View {
         GeometryReader { geo in
             let full = CGSize(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
-            let kx = full.width / 390, ky = full.height / 844, k = min(kx, ky)
-                VStack(spacing: 8) {
-                    CampHUD().padding(.horizontal, 12).padding(.top, geo.safeAreaInsets.top > 30 ? 2 : 8)
-                    if let t = model.toast {
-                        Text(t.text).font(Theme.title(20)).foregroundColor(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
-                            .padding(.horizontal, 16).frame(height: 40).panel(Theme.yellow, radius: 15)
-                            .transition(.scale(scale: 0.7).combined(with: .opacity))
-                    }
-                    Spacer()
-                    bottom.padding(.horizontal, 14).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 4 : 14)
+            VStack(spacing: 8) {
+                if !model.scene, model.showsGoods {
+                    CampHUD().padding(.horizontal, 12).padding(.top, geo.safeAreaInsets.top > 30 ? 2 : 8).transition(.move(edge: .top).combined(with: .opacity))
+                } else if !model.showsGoods {
+                    SkipButton { model.skipFtu() }.padding(.horizontal, 14).padding(.top, 8)
                 }
-                .frame(width: geo.size.width, height: geo.size.height)
-                .background(alignment: .top) {
-                    // Cảnh trại tính theo cả màn hình, kể cả vùng tai thỏ, và không ảnh hưởng bố cục nút
-                    ZStack {
-                        Backdrop(name: "camp_bg")
-                        ForEach(Self.spots, id: \.0) { p, x, y, w in
-                            PlaceNode(place: p, width: w * k)
-                                .position(x: x * kx, y: (y - 50) * ky)
-                                .zIndex(Double(y))
-                        }
-                        ForEach(Array(model.camp.idle.prefix(3).enumerated()), id: \.element.id) { i, m in
-                            PersonNode(person: m, size: 46 * k)
-                                .position(x: [66, 108, 306][i] * kx, y: [420, 430, 424][i] * ky).zIndex(425)
-                        }
-                    }
-                    .frame(width: full.width, height: full.height)
-                    .offset(y: -geo.safeAreaInsets.top)
+                if model.logo { Logo().transition(.scale(scale: 0.8).combined(with: .opacity)) }
+                if let t = model.toast {
+                    Text(t.text).font(Theme.title(20)).foregroundColor(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
+                        .padding(.horizontal, 16).frame(height: 40).panel(Theme.yellow, radius: 15)
+                        .transition(.scale(scale: 0.7).combined(with: .opacity))
                 }
+                Spacer()
+                bottom.padding(.horizontal, 14).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 4 : 14)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .background(alignment: .top) {
+                // Cảnh 3D phủ cả màn hình, kể cả vùng tai thỏ
+                ZStack(alignment: .topLeading) {
+                    StageView(stage: model.stage3D)
+                    Color.clear.contentShape(Rectangle())
+                        .gesture(move.simultaneously(with: magnify))
+                        .simultaneousGesture(SpatialTapGesture().onEnded { model.tap($0.location) })
+                        .accessibilityHidden(true)
+                    CampLabels(stage: model.stage3D)
+                }
+                .frame(width: full.width, height: full.height)
+                .offset(y: -geo.safeAreaInsets.top)
+            }
+            .onAppear {
+                model.stage3D.resize(full)
+                model.poseShot()
+                model.visible = true
+                if model.shot != nil { model.stage3D.skip(0.5) }
+            }
+            .onChange(of: full) { model.stage3D.resize($0) }
         }
+        .onDisappear { model.visible = false }
         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: model.toast)
+        .animation(.easeInOut(duration: 0.35), value: model.scene)
+        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: model.ftu)
     }
 
-    private var bottom: some View {
+    private var free: Bool { !model.scene && model.ftu >= .gather }
+    private var move: some Gesture {
+        DragGesture(minimumDistance: 9)
+            .onChanged { v in
+                guard free else { return }
+                model.stage3D.pan(CGSize(width: v.translation.width - dragged.width, height: v.translation.height - dragged.height))
+                dragged = v.translation
+            }
+            .onEnded { _ in dragged = .zero }
+    }
+    private var magnify: some Gesture {
+        MagnificationGesture()
+            .onChanged { v in
+                guard free else { return }
+                model.stage3D.zoom(to: model.stage3D.zoomGoal * pinch / Double(v))
+                pinch = Double(v)
+            }
+            .onEnded { _ in pinch = 1 }
+    }
+
+    @ViewBuilder private var bottom: some View {
+        if model.ftu == .done { normal } else if !model.scene {
+            VStack(spacing: 12) {
+                if let t = model.prompt { Guide(text: t, face: model.ftu >= .gather).transition(.scale(scale: 0.8).combined(with: .opacity)) }
+                switch model.ftu {
+                case .stage1, .stage2:
+                    let n = model.ftu == .stage1 ? 0 : 1
+                    BigButton(title: T("Đi ải \(n + 1)", "Stage \(n + 1)"), height: 68, size: 30) { model.playStage(n) }
+                        .frame(maxWidth: 270).overlay(alignment: .bottomTrailing) { Hand().offset(x: 6, y: 34) }
+                case .gift:
+                    side("i_gift", T("Nhận quà", "Gift"), dot: true) { model.panel = .daily }
+                        .overlay(alignment: .bottomTrailing) { Hand().offset(x: 44, y: 34) }
+                case .map:
+                    BigButton(title: T("Mở bản đồ", "Open the map"), height: 68, size: 28) { model.beatN = 1; model.map = true }
+                        .frame(maxWidth: 270).overlay(alignment: .bottomTrailing) { Hand().offset(x: 6, y: 34) }
+                case .scout:
+                    BigButton(title: T("Tiễn Bác Tư", "See him off"), height: 68, size: 28) { model.panel = .scout }
+                        .frame(maxWidth: 270).overlay(alignment: .bottomTrailing) { Hand().offset(x: 6, y: 34) }
+                default: EmptyView()
+                }
+            }
+            .padding(.bottom, 26)
+        }
+    }
+
+    private var normal: some View {
         VStack(spacing: 12) {
             Button { model.followGoal() } label: {
                 HStack(spacing: 8) {
@@ -62,8 +113,8 @@ struct CampView: View {
             .buttonStyle(.plain)
             HStack(spacing: 12) {
                 side("i_gift", T("Hằng ngày", "Daily"), dot: model.dailyDot) { model.panel = .daily }
-                BigButton(title: T("Đi ải \(model.camp.frontier + 1)", "Stage \(model.camp.frontier + 1)"), height: 64, size: 27) { model.map = true }
-                side("p_0", T("Người", "People"), dot: model.peopleDot) { model.panel = .people }
+                BigButton(title: T("Đi ải \(model.camp.frontier + 1)", "Stage \(model.camp.frontier + 1)"), height: 64, size: 27) { Sound.play("map"); model.map = true }
+                side("p_1", T("Người", "People"), dot: model.peopleDot) { model.panel = .people }
             }
         }
     }
@@ -82,6 +133,122 @@ struct CampView: View {
     }
 }
 
+struct SkipButton: View {
+    let action: () -> Void
+    var body: some View {
+        HStack {
+            Spacer()
+            Button { Sound.play("tap"); action() } label: {
+                Text(T("Bỏ qua", "Skip")).font(Theme.hand(21)).foregroundColor(Theme.white).underline().frame(minWidth: 64, minHeight: 44)
+                    .shadow(color: .black.opacity(0.7), radius: 2)
+            }
+        }
+    }
+}
+
+struct Logo: View {
+    var body: some View {
+        VStack(spacing: -54) {
+            LogoLine(text: "Zombie", color: Theme.white)
+            LogoLine(text: "Camp", color: Theme.yellow)
+            LogoLine(text: "Builder", color: Theme.white)
+        }
+        .scaleEffect(shortScreen ? 0.72 : 0.9, anchor: .top)
+        .rotationEffect(.degrees(-3))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Zombie Camp Builder")
+    }
+}
+
+/// Lời nhắc ngắn, có Bác Tư chỉ tay.
+struct Guide: View {
+    let text: String
+    var face = true
+    var body: some View {
+        HStack(spacing: 4) {
+            if face { Image("tu_point").resizable().scaledToFit().frame(height: 66).offset(y: -8).padding(.vertical, -10) }
+            Text(text).font(Theme.title(21)).foregroundColor(Theme.ink).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.7)
+        }
+        .padding(.leading, face ? 8 : 18).padding(.trailing, 18).frame(minHeight: 50).panel(Theme.white, radius: 18)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Bàn tay gõ nhịp vào chỗ cần chạm.
+struct Hand: View {
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var down = false
+    var body: some View {
+        Image("hand").resizable().scaledToFit().frame(width: 62)
+            .scaleEffect(down ? 0.86 : 1.04, anchor: .bottom)
+            .offset(x: down ? -5 : 3, y: down ? -9 : 5)
+            .animation(still ? nil : .easeInOut(duration: 0.42).repeatForever(autoreverses: true), value: down)
+            .onAppear { if !still { down = true } }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Nhãn, bóng đồ, tay chỉ và đồ bay: bám theo camera của cảnh 3D.
+struct CampLabels: View {
+    @EnvironmentObject var model: CampModel
+    @ObservedObject var stage: CampStage
+
+    var body: some View {
+        let on = !model.scene && model.ftu >= .gather
+        ZStack(alignment: .topLeading) {
+            if on {
+                ForEach(Place.allCases.filter { model.shows($0) }, id: \.self) { p in
+                    let s = CampStage.spots[p]!, k = min(1.15, max(0.82, stage.scale(at: s.at) / 27))
+                    PlaceTag(place: p).scaleEffect(k).position(shift(stage.project(s.at), 15))
+                    if stock(p) >= 1 {
+                        HarvestBubble(place: p, have: stock(p)).scaleEffect(k)
+                            .position(shift(stage.project(s.at, up: (stage.places[p]?.height ?? 3) * 0.98), -14))
+                    }
+                }
+            }
+            if let g = model.gained, let s = CampStage.spots[g.place] {
+                Rise(text: "+\(g.amount)").id(g.id).position(shift(stage.project(s.at, up: 3.4), -24))
+            }
+            if let t = model.target, let s = CampStage.spots[t] {
+                Hand().position(shift(stage.project(s.at, up: t == .fire ? 0.6 : model.ftu == .gather ? 3 : 1.2), 34, 26))
+            }
+            ForEach(stage.flies) { f in
+                FlyView(fly: f) {
+                    stage.flies.removeAll { $0.id == f.id }
+                    model.landed(f.image)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private func stock(_ p: Place) -> Int {
+        let c = model.camp, have = c.stored(p)
+        return c.state.upgrading?.place == p && have < 5 ? 0 : have
+    }
+    private func shift(_ p: CGPoint, _ y: CGFloat, _ x: CGFloat = 0) -> CGPoint { CGPoint(x: p.x + x, y: p.y + y) }
+}
+
+/// Số vừa gom bay lên rồi mờ đi.
+struct Rise: View {
+    let text: String
+    @State private var up = false
+    var body: some View {
+        ZStack {
+            ForEach(0..<8, id: \.self) { i in
+                let a = Double(i) / 8 * 2 * Double.pi
+                Text(text).foregroundColor(Theme.ink).offset(x: cos(a) * 2.6, y: sin(a) * 2.6)
+            }
+            Text(text).foregroundColor(Theme.yellow)
+        }
+        .font(Theme.title(32))
+        .offset(y: up ? -46 : 0).opacity(up ? 0 : 1).scaleEffect(up ? 1 : 1.2)
+        .onAppear { withAnimation(.easeOut(duration: 1)) { up = true } }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
 struct Dot: View {
     var body: some View {
         Circle().fill(Theme.danger).frame(width: 18, height: 18).overlay(Circle().stroke(Theme.ink, lineWidth: 2.5))
@@ -95,9 +262,11 @@ struct CampHUD: View {
         let c = model.camp
         VStack(spacing: 8) {
             HStack(spacing: 6) {
-                Stock(icon: "log", value: c.state.goods.wood, name: woodName)
-                Stock(icon: "gear", value: c.state.goods.iron, name: scrapName)
-                Stock(icon: "i_food", value: c.state.goods.food, name: foodName)
+                CampStock(icon: "log", value: c.state.goods.wood, name: woodName)
+                if model.showsAllGoods {
+                    CampStock(icon: "gear", value: c.state.goods.iron, name: scrapName)
+                    CampStock(icon: "i_food", value: c.state.goods.food, name: foodName)
+                }
                 Spacer(minLength: 0)
                 Button { Sound.play("tap"); model.panel = .settings } label: {
                     Image(systemName: "gearshape.fill").font(.system(size: 20, weight: .bold)).foregroundColor(Theme.ink)
@@ -105,7 +274,7 @@ struct CampHUD: View {
                 }
                 .accessibilityLabel(T("Cài đặt", "Settings"))
             }
-            HStack(spacing: 8) {
+            if model.ftu == .done { HStack(spacing: 8) {
                 HStack(spacing: 6) {
                     Image("hero").resizable().scaledToFit().frame(width: 28, height: 30)
                     VStack(alignment: .leading, spacing: 2) {
@@ -125,8 +294,50 @@ struct CampHUD: View {
                     .accessibilityLabel(T("Tinh thần \(Int(c.state.mood)) trên 100", "Mood \(Int(c.state.mood)) of 100"))
                 }
                 Spacer(minLength: 0)
-            }
+                ScoutChip()
+            } }
         }
+    }
+}
+
+/// Bác Tư: rủ đi trinh sát, hoặc còn bao lâu thì về.
+struct ScoutChip: View {
+    @EnvironmentObject var model: CampModel
+    var body: some View {
+        let c = model.camp
+        if c.canScout || c.scoutAway {
+            Button { Sound.play("tap"); if c.canScout { model.panel = .scout } } label: {
+                HStack(spacing: 5) {
+                    Image(c.canScout ? "fx_map" : "i_time").resizable().scaledToFit().frame(width: 26, height: 26)
+                    Text(c.canScout ? T("Trinh sát", "Scout") : clock((c.state.scoutEnd ?? 0) - model.now)).font(Theme.title(14)).monospacedDigit().lineLimit(1).fixedSize()
+                }
+                .foregroundColor(Theme.ink).padding(.horizontal, 9).frame(height: 40).panel(c.canScout ? Theme.yellow : Theme.white, radius: 14)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .modifier(Bob(amount: c.canScout ? 2 : 0))
+            .accessibilityLabel(c.canScout ? T("Tiễn Bác Tư đi trinh sát", "Send Uncle Tu scouting") : T("Bác Tư đang đi trinh sát", "Uncle Tu is out scouting"))
+        }
+    }
+}
+
+/// Ô tài nguyên ở trại: báo vị trí cho đồ bay tới, nảy khi đồ về, số chạy.
+struct CampStock: View {
+    @EnvironmentObject var model: CampModel
+    let icon: String
+    let value: Int
+    let name: String
+    var body: some View {
+        Stock(icon: icon, value: value, name: name)
+            .contentTransition(.numericText())
+            .animation(.easeOut(duration: 0.45).delay(0.35), value: value)
+            .scaleEffect(model.bump == icon ? 1.14 : 1)
+            .animation(.spring(response: 0.18, dampingFraction: 0.5), value: model.bump)
+            .background(GeometryReader { g in
+                Color.clear
+                    .onAppear { model.stage3D.stocks[icon] = CGPoint(x: g.frame(in: .global).minX + 22, y: g.frame(in: .global).midY) }
+                    .onChange(of: g.frame(in: .global)) { model.stage3D.stocks[icon] = CGPoint(x: $0.minX + 22, y: $0.midY) }
+            })
     }
 }
 
@@ -145,64 +356,45 @@ struct Bar: View {
     }
 }
 
-/// Một công trình trên nền trại.
-struct PlaceNode: View {
+/// Bóng "có đồ để gom" trên nóc nhà.
+struct HarvestBubble: View {
     @EnvironmentObject var model: CampModel
     let place: Place
-    let width: CGFloat
-    @State private var pop = false
+    let have: Int
+    var body: some View {
+        Button { if model.ftu == .gather { model.beatN = 1 }; model.harvest(place) } label: {
+            HStack(spacing: 4) {
+                Image(place.icon).resizable().scaledToFit().frame(width: 28, height: 22)
+                Text("\(have)").font(Theme.title(18)).foregroundColor(Theme.ink).monospacedDigit()
+            }
+            .padding(.horizontal, 9).frame(height: 34)
+            .panel(Double(have) >= model.camp.storeCap(place) * 0.98 ? Theme.yellow : Theme.white, radius: 14)
+            .frame(minWidth: 60, minHeight: 46).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(Bob(amount: 3))
+        .accessibilityLabel(T("Gom \(have) \(place.goodsName)", "Collect \(have) \(place.goodsName)"))
+    }
+}
+
+/// Tên, cấp hoặc tiến độ dưới chân công trình.
+struct PlaceTag: View {
+    @EnvironmentObject var model: CampModel
+    let place: Place
 
     var body: some View {
         let c = model.camp, l = c.level(place), block = c.block(place)
         let up = c.state.upgrading?.place == place ? c.state.upgrading : nil
-        let have = c.stored(place)
-        ZStack {
-            Button {
-                Sound.play("tap")
-                model.panel = .place(place)
-            } label: {
-                VStack(spacing: -3) {
-                    Image(place.image).resizable().scaledToFit().frame(width: width)
-                        .saturation(l == 0 ? 0.15 : 1).opacity(l == 0 ? 0.6 : 1)
-                        .scaleEffect(pop ? 1.07 : 1, anchor: .bottom)
-                    tag(l, block, up)
+        tag(l, block, up)
+            .overlay(alignment: .trailing) {
+                if l > 0, block == .none, model.ftu == .done {
+                    Image("badge2").resizable().scaledToFit().frame(width: 28, height: 28).modifier(Bob(amount: 2)).offset(x: 24)
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            ForEach(Array(c.crew(place).prefix(3).enumerated()), id: \.element.id) { i, m in
-                PersonNode(person: m, size: width * 0.31)
-                    .offset(x: width * (-0.45 + 0.25 * CGFloat(i)), y: width * 0.13)
-                    .allowsHitTesting(false)
-            }
-            if have >= 1, up == nil || have >= 5 {
-                Button {
-                    model.harvest(place)
-                    withAnimation(.easeOut(duration: 0.1)) { pop = true }
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.4).delay(0.1)) { pop = false }
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(place.icon).resizable().scaledToFit().frame(width: 28, height: 22)
-                        Text("\(have)").font(Theme.title(18)).foregroundColor(Theme.ink).monospacedDigit()
-                    }
-                    .padding(.horizontal, 9).frame(height: 34)
-                    .panel(Double(have) >= c.storeCap(place) * 0.98 ? Theme.yellow : Theme.white, radius: 14)
-                    .frame(minWidth: 60, minHeight: 46).contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .modifier(Bob(amount: 3))
-                .offset(y: -width * 0.5)
-                .accessibilityLabel(T("Gom \(have) \(place.goodsName)", "Collect \(have) \(place.goodsName)"))
-            }
-            if l > 0, block == .none {
-                Image("badge2").resizable().scaledToFit().frame(width: 30, height: 30)
-                    .modifier(Bob(amount: 2))
-                    .offset(x: width * 0.42, y: width * 0.1)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-        }
-        .accessibilityElement(children: .contain)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { model.tap(place) }
     }
 
     @ViewBuilder private func tag(_ l: Int, _ block: Camp.Block, _ up: Upgrading?) -> some View {
@@ -294,6 +486,10 @@ struct CampPanels: View {
             case .stage(let s): StageSheet(stage: s).transition(.move(edge: .bottom))
             case .away: AwaySheet().transition(.move(edge: .bottom))
             case .settings: SettingsSheet().transition(.move(edge: .bottom))
+            case .scout: ScoutSheet().transition(.move(edge: .bottom))
+            case .scoutBack: ScoutBackSheet().transition(.move(edge: .bottom))
+            case .notify: NotifySheet().transition(.move(edge: .bottom))
+            case .chest: ChestSheet().transition(.move(edge: .bottom))
             case nil: EmptyView()
             }
         }
@@ -595,16 +791,87 @@ struct AwaySheet: View {
     }
 }
 
+struct ScoutSheet: View {
+    @EnvironmentObject var model: CampModel
+    var body: some View {
+        Sheet(title: T("Bác Tư đi trinh sát", "Uncle Tu goes scouting"), close: { model.panel = nil }) {
+            HStack(spacing: 14) {
+                Image("tu_point").resizable().scaledToFit().frame(height: shortScreen ? 96 : 122)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(T("Bác đi 8 giờ, mang về đồ và manh mối.", "He's gone for 8 hours and brings back supplies and a clue.")).font(Theme.hand(21)).fixedSize(horizontal: false, vertical: true)
+                    Text(T("Về trễ cũng không mất gì.", "Come back late and you lose nothing.")).font(Theme.hand(18)).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            BigButton(title: T("Tiễn bác lên đường", "See him off"), height: 60, size: 25) { model.sendScout() }
+        }
+    }
+}
+
+struct ScoutBackSheet: View {
+    @EnvironmentObject var model: CampModel
+    var body: some View {
+        let r = model.report
+        Sheet(title: T("Bác Tư đã về!", "Uncle Tu is back!"), close: { model.panel = nil }) {
+            HStack(spacing: 8) {
+                Image("tu_wave").resizable().scaledToFit().frame(height: shortScreen ? 100 : 128)
+                if r.clue { Image("fx_map").resizable().scaledToFit().frame(height: shortScreen ? 80 : 100).rotationEffect(.degrees(6)).modifier(Bob(amount: 3)) }
+            }
+            GoodsRow(goods: r.goods).padding(.horizontal, 18).frame(height: 54).panel(radius: 17)
+            if r.clue, let m = model.camp.state.mystery {
+                Text(T("Mảnh bản đồ này có dấu chân lạ, dẫn về phía ải \(m + 1).", "This map piece shows strange footprints near stage \(m + 1)."))
+                    .font(Theme.hand(21)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                BigButton(title: T("Xem bản đồ", "See the map"), height: 60, size: 25) { model.panel = nil; Sound.play("map"); model.map = true }
+            } else {
+                BigButton(title: T("Cảm ơn bác!", "Thanks!"), height: 60, size: 25) { model.panel = nil }
+            }
+        }
+    }
+}
+
+struct NotifySheet: View {
+    @EnvironmentObject var model: CampModel
+    var body: some View {
+        Sheet(title: T("Báo khi Bác Tư về?", "Tell you when he's back?"), close: { model.answerNotify(false) }) {
+            Text(T("Chỉ báo đúng việc này, không nhắc chơi, không quảng cáo.", "Only this one thing. No reminders to play, no ads."))
+                .font(Theme.hand(21)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            BigButton(title: T("Báo cho tôi", "Tell me"), height: 58, size: 25) { model.answerNotify(true) }
+            Button { Sound.play("tap"); model.answerNotify(false) } label: { Text(T("Không cần", "No thanks")).font(Theme.title(20)).underline().frame(minWidth: 120, minHeight: 44) }
+        }
+    }
+}
+
+struct ChestSheet: View {
+    @EnvironmentObject var model: CampModel
+    var body: some View {
+        let c = model.camp
+        Sheet(title: T("Dấu chân lạ", "Strange footprints"), close: { model.panel = nil }) {
+            Image(c.chestReady ? "fx_chest" : "fx_steps").resizable().scaledToFit().frame(height: shortScreen ? 90 : 116).modifier(Bob(amount: 3))
+            if c.chestReady {
+                Text(T("Dấu chân dẫn tới một rương giấu kín!", "They lead to a hidden chest!")).font(Theme.hand(22)).multilineTextAlignment(.center)
+                GoodsRow(goods: c.chestGoods).padding(.horizontal, 18).frame(height: 54).panel(radius: 17)
+                BigButton(title: T("Mở rương", "Open it"), height: 60, size: 26) { model.openChest() }
+            } else {
+                Text(T("Vượt ải \((c.state.mystery ?? 0) + 1) để lần theo dấu chân.", "Beat stage \((c.state.mystery ?? 0) + 1) to follow them.")).font(Theme.hand(22)).multilineTextAlignment(.center).padding(.bottom, 8)
+            }
+        }
+    }
+}
+
 struct SettingsSheet: View {
     @EnvironmentObject var model: CampModel
     @EnvironmentObject var game: GameModel
     @State private var musicOff = Sound.musicOff
+    @State private var sfxOff = Sound.sfxOff
     var body: some View {
         Sheet(title: T("Cài đặt", "Settings"), close: { model.panel = nil }) {
             BigButton(title: musicOff ? T("Nhạc: Tắt", "Music: Off") : T("Nhạc: Bật", "Music: On"), fill: Theme.white, height: 54, size: 21) {
                 musicOff.toggle()
                 Sound.musicOff = musicOff
-                game.updateMusic()
+            }
+            BigButton(title: sfxOff ? T("Tiếng động: Tắt", "Sounds: Off") : T("Tiếng động: Bật", "Sounds: On"), fill: Theme.white, height: 54, size: 21) {
+                sfxOff.toggle()
+                Sound.sfxOff = sfxOff
             }
             Text(T("Trại được lưu trên máy này. Xóa app là mất trại.", "Your camp is saved on this phone. Deleting the app deletes it."))
                 .font(Theme.hand(19)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
@@ -674,6 +941,16 @@ struct StageMap: View {
             .position(x: w / 2, y: h * 0.07)
             ForEach(0..<5, id: \.self) { i in
                 node(c * 5 + i).position(x: Self.nodes[i].x * w, y: Self.nodes[i].y * h)
+            }
+            if let m = camp.state.mystery, m / 5 == c {
+                let n = Self.nodes[m % 5]
+                Button { Sound.play(camp.chestReady ? "reward" : "tap"); model.panel = .chest } label: {
+                    Image(camp.chestReady ? "fx_chest" : "fx_steps").resizable().scaledToFit().frame(width: 58, height: 52).frame(width: 70, height: 64).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .modifier(Bob(amount: 4))
+                .position(x: (n.x > 0.5 ? n.x - 0.24 : n.x + 0.24) * w, y: n.y * h - 6)
+                .accessibilityLabel(T("Dấu chân lạ", "Strange footprints"))
             }
         }
         .frame(width: w, height: h)

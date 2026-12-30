@@ -3,7 +3,7 @@ import SwiftUI
 /// Trại lâu dài: giữ dữ liệu, đồng hồ, lưu trên máy và những gì giao diện trại cần.
 @MainActor
 final class CampModel: ObservableObject {
-    enum Panel: Equatable { case place(Place), people, daily, stage(Int), away, settings }
+    enum Panel: Equatable { case place(Place), people, daily, stage(Int), away, settings, scout, scoutBack, notify, chest }
     struct Toast: Equatable { var text: String; var id = UUID() }
 
     let camp: Camp
@@ -14,8 +14,18 @@ final class CampModel: ObservableObject {
     @Published private(set) var toast: Toast?
     @Published private(set) var away = AwayReport()
     @Published private(set) var now = Date().timeIntervalSince1970
-    /// Người mới thấy màn giới thiệu một lần.
-    @Published var title: Bool
+    /// Bước của 10 phút đầu; người chơi cũ là `.done`.
+    @Published private(set) var ftu: Ftu
+    /// Nhịp nhỏ bên trong một bước (số khúc củi đã ném, tên game đã hiện...).
+    @Published var beatN = 0
+    /// Đang chạy đoạn phim ngắn: ẩn nút, không nhận chạm.
+    @Published private(set) var scene = false
+    @Published private(set) var logo = false
+    @Published private(set) var report = Camp.ScoutReport()
+    let stage3D = CampStage()
+    /// GameModel gắn vào để kịch bản mở được trận.
+    var startPrologue: () -> Void = {}
+    var playStage: (Int) -> Void = { _ in }
     private var timer: Timer?
     private static let key = "camp.v1"
 
@@ -28,9 +38,13 @@ final class CampModel: ObservableObject {
         let saved = raw.flatMap { try? JSONDecoder().decode(CampState.self, from: $0) }
         // Bản lưu không đọc được thì giữ lại một bản sao, không ghi đè mất
         if let r = raw, saved == nil { UserDefaults.standard.set(r, forKey: Self.key + ".broken") }
-        title = saved == nil
+        let step = UserDefaults.standard.object(forKey: Self.ftuKey) as? Int
+        // Chưa có bản lưu là người mới. Bản lưu cũ từ 0.5 thì không phải xem lại mở đầu
+        ftu = shot != nil ? .done : saved == nil ? .fire : step.flatMap { Ftu(rawValue: $0) } ?? .done
         camp = Camp(config: config, balance: balance, state: saved, now: Date().timeIntervalSince1970)
+        if ftu == .fight { ftu = .fire }
         if let s = shot { stage(s) } else { wake() }
+        refreshStage(first: true)
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.beat() }
         }
@@ -44,12 +58,14 @@ final class CampModel: ObservableObject {
         now = Date().timeIntervalSince1970
         let r = camp.advance(to: now)
         camp.openDay(Self.day())
-        if r.hours > 0.25, !title, !r.made.isEmpty || r.finished != nil {
+        if camp.scoutBack(now), ftu == .done { returnScout() }
+        else if r.hours > 0.25, ftu == .done, !r.made.isEmpty || r.finished != nil {
             away = r
             panel = .away
         }
         save()
         objectWillChange.send()
+        if atCamp { enter() }
     }
 
     func sleep() { guard shot == nil else { return }; camp.advance(to: Date().timeIntervalSince1970); save() }
@@ -60,10 +76,12 @@ final class CampModel: ObservableObject {
         let r = camp.advance(to: now)
         if camp.state.day != Self.day() { camp.openDay(Self.day()) }
         if let p = r.finished {
-            Sound.play("upgrade")
-            say(T("\(p.name) lên cấp \(r.level)!", "\(p.name) is now level \(r.level)!"))
+            finished(p, r.level)
             save()
         }
+        if hammer > 0, camp.state.upgrading != nil, atCamp, panel == nil { hammer -= 1; if let u = camp.state.upgrading { stage3D.dust(CampStage.spots[u.place]!.at); stage3D.bounce(u.place) }; Sound.play("hammer", volume: 0.5) }
+        if atCamp, ftu == .done, panel == nil, camp.scoutBack(now) { returnScout() }
+        pulse()
     }
 
     private static func day() -> String {
@@ -79,7 +97,7 @@ final class CampModel: ObservableObject {
         UserDefaults.standard.set(d, forKey: Self.key)
     }
 
-    private func changed() { save(); objectWillChange.send() }
+    private func changed() { save(); refreshStage(); objectWillChange.send(); check() }
 
     func say(_ text: String) {
         let t = Toast(text: text)
@@ -87,25 +105,119 @@ final class CampModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) { [weak self] in if self?.toast == t { self?.toast = nil } }
     }
 
+    // MARK: - Cho kịch bản (Story.swift)
+
+    /// Màn trại đang hiện.
+    @Published var visible = false { didSet { if visible != oldValue { if visible { enter() } else { stage3D.stop() } } } }
+    @Published var gained: Gain?
+    /// Số nhịp búa còn gõ sau khi bắt đầu nâng cấp.
+    var hammer = 0
+    /// Nơi vừa dựng: chờ bụi bay mới hiện.
+    private var born: Place?
+    /// Người mới từ ải, chờ chạy vào khi về trại.
+    private(set) var fresh: [Int] = []
+    func clearFresh() { fresh = [] }
+
+    /// Ô tài nguyên đang nảy vì đồ vừa về tới.
+    @Published private(set) var bump: String?
+    func landed(_ icon: String) {
+        bump = icon
+        after(0.09) { [weak self] in self?.bump = nil }
+    }
+
+    func setFtu(_ f: Ftu) { ftu = f; if shot == nil { UserDefaults.standard.set(f.rawValue, forKey: Self.ftuKey) } }
+    func setScene(_ on: Bool) { scene = on }
+    func setLogo(_ on: Bool) { withAnimation(.easeOut(duration: 0.6)) { logo = on } }
+    func setReport(_ r: Camp.ScoutReport) { report = r }
+    func persist() { save() }
+
+    /// Ghép trạng thái trại vào cảnh 3D.
+    func refreshStage(first: Bool = false) {
+        for p in Place.allCases where p != born { stage3D.show(p, visible: shows(p), level: camp.level(p)) }
+        let list = ftu < .dawn ? [] : camp.state.people.filter { !($0.id == 0 && camp.scoutAway && !stage3D.isLeaving(0)) }
+        let known = Set(stage3D.people.keys)
+        stage3D.sync(list, arrive: false)
+        if !first, !visible { fresh += list.map { $0.id }.filter { !known.contains($0) && $0 != 0 } }
+    }
+
+    /// Mỗi giây: đổi ngày đêm theo giờ máy.
+    private func pulse() {
+        guard atCamp, ftu == .done, (stage3D.night > 0.5) != isNight, stage3D.night == 0 || stage3D.night == 1 else { return }
+        mood()
+    }
+
+    private func ftuShot(_ name: String) {
+        camp.openDay("shot")
+        switch name {
+        case "ftu_fire": ftu = .fire; beatN = 1
+        case "ftu_burst": ftu = .fire; beatN = 3; scene = true
+        case "ftu_dawn": ftu = .dawn; scene = true; logo = true
+        case "ftu_gather": ftu = .gather; camp.edit { $0.store["wood"] = 12 }
+        case "ftu_upgrade": ftu = .upgrade; camp.edit { $0.goods = Goods(wood: 112, iron: 40, food: 35); $0.stars[0] = 2; $0.people[0].job = .wood }
+        case "ftu_iron": ftu = .iron; beatN = 1; camp.edit { $0.levels["fire"] = 2; $0.goods = Goods(wood: 12, iron: 0, food: 5); $0.people[0].job = .wood }
+        default: ftu = .scout; camp.edit { $0.levels["fire"] = 2; $0.levels["iron"] = 1; $0.people = (0..<3).map { Person(id: $0, job: [.wood, .iron, nil][$0]) } }
+        }
+    }
+
+    /// Đặt cảnh 3D cho ảnh kiểm tra, sau khi khung nhìn đã có cỡ thật.
+    func poseShot() {
+        guard let s = shot else { return }
+        refreshStage(first: true)
+        switch s {
+        case "ftu_fire": stage3D.setFlame(2); stage3D.setNight(1, over: 0); stage3D.shoot(x: 0, z: -1.2, k: 0.38, over: 0)
+        case "ftu_burst": stage3D.showZombies(true); stage3D.setFlame(6, flare: 1); stage3D.setNight(1, over: 0); stage3D.shoot(x: 0, z: -4.6, k: 0.74, over: 0)
+        case "ftu_dawn": stage3D.setNight(0.45, over: 0); stage3D.shoot(over: 0)
+        case "ftu_gather": stage3D.focus(.wood, k: 0.66, over: 0); stage3D.put(0, SIMD2(0.4, -2.4)); stage3D.pose(0, "tu_point", 99)
+        case "ftu_upgrade": stage3D.focus(.fire, k: 0.7, over: 0)
+        case "ftu_iron": stage3D.focus(.iron, k: 0.62, over: 0); stage3D.shine(CampStage.spots[.iron]!.at)
+        case "ftu_scout": stage3D.shoot(x: 0.6, z: 2.6, k: 0.7, over: 0); stage3D.put(0, SIMD2(1.9, 1.2)); stage3D.pose(0, "tu_wave", 99)
+        case "camp_night": stage3D.setNight(1, over: 0)
+        case "place", "fire": break
+        default: break
+        }
+    }
+
     // MARK: - Thao tác
 
     func harvest(_ p: Place) {
         let n = camp.harvest(p)
         guard n > 0 else { return }
-        Sound.play("collect")
+        let s = CampStage.spots[p]!, count = min(7, 2 + n / 6)
+        stage3D.bounce(p)
+        stage3D.fly(p.icon, from: s.at, count: count)
+        for i in 0..<min(4, count) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.09 * Double(i)) { Sound.play(p == .iron ? "iron" : p == .kitchen ? "food" : "wood", volume: 0.6, shift: Float(i) * 0.07) }
+        }
         Sound.tapHaptic()
-        say("+\(n) \(p.goodsName)")
+        gained = Gain(place: p, amount: n)
         changed()
     }
 
     func upgrade(_ p: Place) {
         let fresh = camp.level(p) == 0
         guard camp.upgrade(p, now: Date().timeIntervalSince1970) else { return }
-        Sound.play("build")
-        Sound.tapHaptic()
-        if fresh { say(T("Đã dựng \(p.name)!", "\(p.name) is up!")) }
         panel = nil
+        Sound.midHaptic()
+        if fresh {
+            stage3D.focus(p, k: 0.6)
+            Sound.play("hammer")
+            after(0.75) { [self] in
+                refreshStage()
+                stage3D.pop(p)
+                Sound.play("built", volume: 1)
+                Sound.midHaptic()
+                say(T("Đã dựng \(p.name)!", "\(p.name) is up!"))
+            }
+            after(2.3) { [self] in stage3D.shoot(over: 1.2) }
+        } else {
+            hammer = 6
+            Sound.play("hammer")
+            stage3D.bounce(p)
+            stage3D.dust(CampStage.spots[p]!.at)
+        }
+        born = fresh ? p : nil
         changed()
+        born = nil
     }
 
     func assign(_ id: Int, _ p: Place?) {
@@ -114,9 +226,9 @@ final class CampModel: ObservableObject {
         changed()
     }
 
-    func claim(_ t: DailyTask) { if camp.claim(t) { Sound.play("star"); changed() } }
-    func claimBonus() { if camp.claimBonus() { Sound.play("win"); changed() } }
-    func claimGift() { if camp.claimGift() { Sound.play("win"); changed() } }
+    func claim(_ t: DailyTask) { if camp.claim(t) { Sound.play("reward"); Sound.tapHaptic(); changed() } }
+    func claimBonus() { if camp.claimBonus() { Sound.play("unlock"); Sound.winHaptic(); changed() } }
+    func claimGift() { if camp.claimGift() { Sound.play("unlock"); Sound.winHaptic(); changed() } }
 
     func won(_ stage: Int, stars: Int) -> Camp.WinReport { defer { changed() }; return camp.won(stage, stars: stars) }
     func lost(_ stage: Int) { camp.lost(stage); changed() }
@@ -147,7 +259,7 @@ final class CampModel: ObservableObject {
         case .fireFor: panel = .place(.fire)
         case .stage(let s): map = true; panel = .stage(s)
         case .assign: panel = .people
-        case .gather(let p): harvest(p)
+        case .gather(let p): stage3D.focus(p, k: 0.75, over: 0.6); harvest(p)
         case .done: map = true
         }
     }
@@ -155,8 +267,8 @@ final class CampModel: ObservableObject {
     // MARK: - Dựng sẵn để chụp
 
     private func stage(_ name: String) {
-        title = name == "home"
-        guard name != "home", name != "camp0" else { camp.openDay("shot"); return }
+        if name == "home" || name == "camp0" { camp.openDay("shot"); return }
+        if name.hasPrefix("ftu") { ftuShot(name); return }
         camp.edit { s in
             s.goods = Goods(wood: 640, iron: 215, food: 180)
             s.levels = ["fire": 4, "wood": 4, "iron": 3, "kitchen": 3, "tent": 3, "shop": 2]
@@ -177,12 +289,21 @@ final class CampModel: ObservableObject {
         case "daily": panel = .daily
         case "map": map = true
         case "stage": map = true; panel = .stage(7)
+        case "scout": panel = .scout
+        case "back": report = Camp.ScoutReport(goods: Goods(wood: 40, iron: 20, food: 20), clue: true, first: true); panel = .scoutBack
+        case "mystery": camp.edit { $0.mystery = 7 }; map = true
         case "away":
             away = AwayReport(hours: 7.4, made: Goods(wood: 185, iron: 74, food: 62), finished: .tent, level: 3)
             panel = .away
         default: break
         }
     }
+}
+
+/// 10 phút đầu, đúng thứ tự kịch bản GD chốt ngày 30/12/2026.
+enum Ftu: Int, Comparable {
+    case fire, fight, dawn, gather, assign, stage1, upgrade, iron, stage2, newcomer, gift, map, scout, done
+    static func < (a: Ftu, b: Ftu) -> Bool { a.rawValue < b.rawValue }
 }
 
 extension Place {
@@ -215,8 +336,8 @@ extension Goods {
 
 extension Person {
     var name: String {
-        let vi = ["Bách", "Mai", "Tư Béo", "Tí", "Sơn", "Lan", "Hai Nồi", "Bin", "Lâm", "Thảo", "Năm Súp", "Tèo"]
-        let en = ["Bach", "Mai", "Big Tu", "Ti", "Son", "Lan", "Uncle Hai", "Bin", "Lam", "Thao", "Uncle Nam", "Teo"]
+        let vi = ["Bác Tư", "Mai", "Chú Bảy", "Tí", "Sơn", "Lan", "Hai Nồi", "Bin", "Lâm", "Thảo", "Năm Súp", "Tèo"]
+        let en = ["Uncle Tu", "Mai", "Uncle Bay", "Ti", "Son", "Lan", "Uncle Hai", "Bin", "Lam", "Thao", "Uncle Nam", "Teo"]
         return T(vi[id % vi.count], en[id % en.count])
     }
 }

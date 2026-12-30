@@ -14,7 +14,7 @@ struct ZombieCampApp: App {
                 .statusBarHidden()
                 .persistentSystemOverlays(.hidden)
                 .onChange(of: scenePhase) { p in
-                    if p != .active { model.pauseIfFighting(); model.camp.sleep() } else { model.updateMusic(); if model.atHome { model.camp.wake() } }
+                    if p != .active { model.pauseIfFighting(); model.camp.sleep(); if p == .background { Sound.sleep() } } else { Sound.wake(); model.updateMusic(); if model.atHome { model.camp.wake() } }
                 }
         }
     }
@@ -28,8 +28,8 @@ struct RootView: View {
         ZStack {
             Theme.paper.ignoresSafeArea()
             if model.atHome {
-                if camp.title {
-                    HomeView().transition(.opacity)
+                if camp.shot == "home" {
+                    HomeView()
                 } else {
                     ZStack {
                         if camp.map { StageMap().transition(.opacity) } else { CampView().transition(.opacity) }
@@ -40,9 +40,9 @@ struct RootView: View {
             } else {
                 PlayView().transition(.opacity)
             }
+            Color.black.opacity(model.curtain).ignoresSafeArea().allowsHitTesting(model.curtain > 0.5).accessibilityHidden(true)
         }
         .animation(.easeInOut(duration: 0.2), value: model.atHome)
         .animation(.easeInOut(duration: 0.2), value: camp.map)
-        .animation(.easeInOut(duration: 0.3), value: camp.title)
     }
 }

@@ -166,6 +166,52 @@ do {
     g.openDay("y")
     check(g.giftIndex == 1 && g.claimGift(), "nghỉ ngày vẫn nhận tiếp quà kế")
     check(!g.claim(.win), "chưa làm thì chưa nhận")
+    // Bác Tư đi trinh sát
+    check(g.sendScout(now: 100) && !g.canScout && g.claimScout(now: 200) == nil, "đi rồi thì chưa về ngay")
+    let back8 = 100 + Camp.scoutHours * 3600, front = g.frontier
+    let sr = g.claimScout(now: back8 + 9e6)
+    check(sr?.goods == Goods(wood: 40, iron: 20, food: 20) && sr?.clue == true && g.state.mystery == front, "về trễ vẫn nhận đủ, có mảnh bản đồ")
+    check(!g.canScout && !g.openChest(), "mỗi ngày một chuyến; chưa qua ải thì chưa mở rương")
+    g.edit { $0.stars[front] = 1 }
+    check(g.openChest() && !g.openChest(), "qua ải thì mở rương một lần")
+    g.openDay("z")
+    check(g.canScout, "ngày mới đi tiếp")
+    // Bản lưu 0.5 chưa có dữ liệu trinh sát vẫn đọc được
+    var old = try JSONSerialization.jsonObject(with: JSONEncoder().encode(g.state)) as! [String: Any]
+    for k in ["scoutDay", "scoutEnd", "scouts", "mystery"] { old[k] = nil }
+    let o = try JSONDecoder().decode(CampState.self, from: JSONSerialization.data(withJSONObject: old))
+    check(o.scoutEnd == nil && o.levels == g.state.levels, "đọc được bản lưu 0.5")
+    // Đêm đầu tiên: không gom, không đánh cũng không thua
+    let pro = GameLogic(balance: g.prologue(), seed: 3)
+    pro.startWave()
+    for _ in 0..<4000 { pro.step(0.05) }
+    check(pro.phase == .wave(0) && pro.fireHP >= 1, "đêm đầu tiên không thua được")
+    let pro2 = GameLogic(balance: g.prologue(), seed: 4)
+    pro2.startWave()
+    var t2 = 0.0, firstKill = 0.0
+    while pro2.phase != .won, t2 < 200 {
+        if case .rest = pro2.phase { check(!pro2.build(.tower, at: 0) && pro2.build(.tower, at: 2), "đêm đầu chỉ dựng ở ô sau"); pro2.startWave() }
+        if let e = pro2.mostDangerous { pro2.moveHero(to: Vec(x: e.pos.x + 48, y: e.pos.y)) }
+        pro2.step(0.05); t2 += 0.05
+        for ev in pro2.drainEvents() { if case .enemyDown = ev, firstKill == 0 { firstKill = t2 } }
+    }
+    print("    dem dau tien: ha con dau sau \(Int(firstKill)) giay, xong sau \(Int(t2)) giay")
+    check(pro2.phase == .won && firstKill < 13, "đêm đầu tiên: hạ con đầu dưới 13 giây")
+    // Ải 1 có 2 đợt, không có thẻ
+    let s1 = GameLogic(balance: fresh().battle(0), seed: 5)
+    s1.collectAllNow(); _ = s1.build(.tower, at: 2); _ = s1.build(.tower, at: 3); s1.startWave()
+    var cards = false, guardN = 0
+    while s1.phase != .won, guardN < 20000 {
+        guardN += 1
+        if s1.phase == .cards { cards = true; break }
+        if case .lost = s1.phase { break }
+        if case .rest = s1.phase { s1.startWave() }
+        if let e = s1.mostDangerous { s1.moveHero(to: Vec(x: e.pos.x + 48, y: e.pos.y)) }
+        s1.step(0.05)
+    }
+    check(s1.phase == .won && !cards, "ải 1 xong sau 2 đợt, không chọn thẻ")
+    let bank = fresh(); _ = bank.won(0, stars: 1)
+    check(bank.block(.fire) == .none, "xong ải 1 là đủ đồ nâng Lửa trại cấp 2")
     for s in 0..<20 { let m = g.battle(s); if m.waves.count != 3 || m.shambler.hp < balance.shambler.hp { ok = false } }
     check(ok, "20 ải đều đủ 3 đợt")
 }

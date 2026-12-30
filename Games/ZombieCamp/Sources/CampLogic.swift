@@ -97,6 +97,11 @@ struct CampState: Codable {
     var gifts = 0
     var giftDay = ""
     var foodDebt = 0.0
+    /// Bác Tư đi trinh sát: ngày đã đi, lúc về, số chuyến đã xong, ải đang giấu rương.
+    var scoutDay: String?
+    var scoutEnd: Double?
+    var scouts: Int?
+    var mystery: Int?
 }
 
 /// Những gì xảy ra trong lúc vắng mặt.
@@ -185,6 +190,7 @@ let cap = config.crew[l - 1], men = crew(p).prefix(cap)
             // Đồng hồ bị chỉnh lùi: không cộng gì, bắt đầu tính lại từ bây giờ
             if gone < -60 {
                 if var u = state.upgrading { u.start += gone; u.end += gone; state.upgrading = u }
+                if let e = state.scoutEnd { state.scoutEnd = e + gone }
                 state.last = now
             }
             return report
@@ -408,6 +414,62 @@ let cap = config.crew[l - 1], men = crew(p).prefix(cap)
         state.gifts += 1
         state.giftDay = state.day
         return true
+    }
+
+    // MARK: - Bác Tư đi trinh sát (mỗi ngày một chuyến, không thất bại, về trễ vẫn nhận đủ)
+
+    static let scoutHours = 8.0
+    var scoutAway: Bool { state.scoutEnd != nil }
+    var canScout: Bool { state.scoutEnd == nil && !state.day.isEmpty && state.scoutDay != state.day }
+    func scoutBack(_ now: Double) -> Bool { state.scoutEnd.map { now >= $0 } ?? false }
+
+    @discardableResult
+    func sendScout(now: Double) -> Bool {
+        guard canScout else { return false }
+        state.scoutDay = state.day
+        state.scoutEnd = now + Self.scoutHours * 3600
+        return true
+    }
+
+    struct ScoutReport: Equatable { var goods = Goods(); var clue = false; var first = false }
+    /// Mảnh bản đồ chỉ tới rương giấu ở ải chưa qua gần nhất.
+    func claimScout(now: Double) -> ScoutReport? {
+        guard scoutBack(now) else { return nil }
+        state.scoutEnd = nil
+        let n = state.scouts ?? 0
+        state.scouts = n + 1
+        var r = ScoutReport(goods: Goods(wood: 40, iron: 20, food: 20).times(n == 0 ? 1 : 1 + 0.5 * Double(level(.fire) - 1)), first: n == 0)
+        if state.mystery == nil, !finishedAll { state.mystery = frontier; r.clue = true }
+        state.goods = state.goods + r.goods
+        return r
+    }
+
+    var chestGoods: Goods { Goods(wood: 60, iron: 30, food: 30).times(dailyScale) }
+    var chestReady: Bool { state.mystery.map { state.stars[$0] > 0 } ?? false }
+    @discardableResult
+    func openChest() -> Bool {
+        guard chestReady else { return false }
+        state.goods = state.goods + chestGoods
+        state.mystery = nil
+        return true
+    }
+
+    // MARK: - Đêm đầu tiên
+
+    /// Trận mở đầu: không tính vào 20 ải, không thua được, dựng đúng một Tháp.
+    func prologue() -> Balance {
+        var b = base
+        b.pickups = []
+        b.startWood = b.tower.wood
+        b.startScrap = b.tower.scrap
+        b.rewards = []
+        b.waves = [Balance.Wave(shambler: 3, runner: 0, gap: 1.5, spawnY: 430), Balance.Wave(shambler: 3, runner: 1, gap: 1.5, spawnY: 215)]
+        b.shambler.hp = 42
+        b.runner.hp = 38
+        b.clearPause = 1.1
+        b.safe = true
+        b.onlySlots = [2, 3]
+        return b
     }
 
     // MARK: - Mục tiêu gần nhất

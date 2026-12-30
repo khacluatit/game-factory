@@ -21,7 +21,7 @@ struct HomeView: View {
                 Spacer()
                 VStack(spacing: 14) {
                     Tip(text: T("Dựng trại, đón người sống sót, giữ lửa qua 20 ải.", "Build a camp, take in survivors, keep the fire alive for 20 stages."))
-                    BigButton(title: T("Dựng trại", "Start your camp"), height: 76, size: 32) { model.title = false }
+                    BigButton(title: T("Dựng trại", "Start your camp"), height: 76, size: 32) { }
                 }
                 .frame(maxWidth: 320)
                 .padding(.bottom, 34)
@@ -94,11 +94,12 @@ struct PlayView: View {
                 SpriteView(scene: model.scene, options: [.ignoresSiblingOrder])
                     .id(ObjectIdentifier(model.scene))
                     .ignoresSafeArea()
+                if model.prologue { PrologueLayer(full: full, top: geo.safeAreaInsets.top) }
                 repairButtons(full: full, top: geo.safeAreaInsets.top)
                 VStack(spacing: 0) {
-                    HUD().padding(.horizontal, 14).padding(.top, geo.safeAreaInsets.top > 30 ? 2 : 10)
+                    if !model.prologue { HUD().padding(.horizontal, 14).padding(.top, geo.safeAreaInsets.top > 30 ? 2 : 10) }
                     Spacer()
-                    bottom.padding(.horizontal, 24).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 8 : 18)
+                    Group { if !model.prologue { bottom } }.padding(.horizontal, 24).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 8 : 18)
                 }
                 overlay
             }
@@ -109,6 +110,7 @@ struct PlayView: View {
         .animation(.easeInOut(duration: 0.35), value: model.showLost)
     }
 
+    private var guiding: Ftu? { model.camp.ftu == .stage1 || model.camp.ftu == .stage2 ? model.camp.ftu : nil }
     private var hasBuilding: Bool { model.buildings.contains { $0 != nil } }
     @ViewBuilder private var bottom: some View {
         switch model.phase {
@@ -116,11 +118,11 @@ struct PlayView: View {
             if model.selectedSlot == nil {
                 VStack(spacing: 14) {
                     if hasBuilding && !model.allCollected {
-                        Tip(text: T("Còn đồ chưa gom! Đi theo mũi tên.", "There is loot left! Follow the arrow."))
+                        Tip(text: guiding != nil ? T("Đừng bỏ quên chiến lợi phẩm!", "Don't leave the loot behind!") : T("Còn đồ chưa gom! Đi theo mũi tên.", "There is loot left! Follow the arrow."))
                     } else if hasBuilding {
                         Tip(text: T("Zombie sẽ đến từ hai lối này", "Zombies come down both paths"))
                     } else if model.allCollected {
-                        Tip(text: T("Chạm ô trống để xây", "Tap an empty spot to build"))
+                        Tip(text: guiding == .stage2 ? T("Dựng hàng rào chặn zombie!", "Use fences to stop zombies!") : T("Chạm ô trống để xây", "Tap an empty spot to build"))
                     } else {
                         Tip(text: T("Chạm để đi. Đến gần là tự gom.", "Tap to walk. Get close to collect."))
                     }
@@ -193,10 +195,35 @@ struct PlayView: View {
             VStack { Spacer(); sheet }.ignoresSafeArea(edges: .bottom).transition(.move(edge: .bottom))
         }
         if model.phase == .cards { CardsView().transition(.opacity) }
-        if model.phase == .won { ResultView(won: true).transition(.opacity) }
+        if model.phase == .won, !model.prologue { ResultView(won: true).transition(.opacity) }
         if case .cleared(let i) = model.phase { ClearBanner(wave: i).transition(.scale(scale: 0.6).combined(with: .opacity)) }
         if model.showLost { ResultView(won: false).transition(.opacity) }
         if model.paused { PauseView().transition(.opacity) }
+    }
+}
+
+/// Đêm đầu tiên: chỉ có lời nhắc, tay chỉ và nút bỏ qua.
+struct PrologueLayer: View {
+    @EnvironmentObject var model: GameModel
+    let full: CGSize
+    let top: CGFloat
+    var body: some View {
+        let resting: Bool = { if case .rest = model.phase { return true } else { return false } }()
+        let built = model.buildings.contains { $0 != nil }
+        VStack {
+            SkipButton { model.skipPrologue() }.padding(.horizontal, 14).padding(.top, 8)
+            Spacer()
+            if model.phase == .wave(0), !model.moved {
+                Guide(text: T("Chạm đất để di chuyển!", "Tap the ground to move!"), face: false).padding(.bottom, 40)
+            } else if resting, !built {
+                Guide(text: T("Dựng Tháp bảo vệ trại!", "Build a tower to guard the camp!"), face: false).padding(.bottom, 40)
+            }
+        }
+        .animation(.easeOut(duration: 0.25), value: model.phase)
+        if model.phase == .wave(0), !model.moved { hand(Vec(x: 175, y: 520)) } else if resting, !built { hand(GameLogic.slots[3]) }
+    }
+    private func hand(_ v: Vec) -> some View {
+        Hand().position(x: v.x * full.width / 390 + 20, y: v.y * full.height / 844 - top + 34)
     }
 }
 
@@ -207,7 +234,7 @@ struct ClearBanner: View {
     @State private var shown = false
     var body: some View {
         VStack(spacing: 8) {
-            Text(wave == 2 ? T("Giữ được trại rồi!", "The camp holds!") : T("Xong đợt \(wave + 1)!", "Wave \(wave + 1) clear!"))
+            Text(wave == model.balance.waves.count - 1 ? T("Giữ được trại rồi!", "The camp holds!") : T("Xong đợt \(wave + 1)!", "Wave \(wave + 1) clear!"))
                 .font(Theme.title(38)).lineLimit(1).minimumScaleFactor(0.6)
             if wave < 2, let r = model.lastReward {
                 HStack(spacing: 18) {
@@ -256,7 +283,7 @@ struct HUD: View {
             if model.selectedSlot != nil { return T("Chọn ô xây", "Pick a spot") }
             let n = model.buildings.compactMap { $0 }.count
             return n == 0 ? T("Chuẩn bị", "Get ready") : T("Đã xây \(n)", "Built \(n)")
-        case .wave(let i): return T("Đợt \(i + 1)/3 · còn \(model.left)", "Wave \(i + 1)/3 · \(model.left) left")
+        case .wave(let i): return T("Đợt \(i + 1)/\(model.balance.waves.count) · còn \(model.left)", "Wave \(i + 1)/\(model.balance.waves.count) · \(model.left) left")
         case .cleared(let i): return T("Xong đợt \(i + 1)", "Wave \(i + 1) clear")
         case .rest(let i):
             if let s = model.selectedSlot { return model.buildings[s]?.alive == true ? T("Công trình", "Building") : T("Chọn ô xây", "Pick a spot") }
@@ -300,7 +327,7 @@ struct HUD: View {
             if case .wave(let i) = model.phase {
                 // Đang đánh: chỉ để số đợt ở giữa hai lối cho thoáng chỗ zombie xuất hiện
                 VStack(spacing: -5) {
-                    Text(T("Đợt \(i + 1)/3", "Wave \(i + 1)/3")).font(Theme.title(17))
+                    Text(T("Đợt \(i + 1)/\(model.balance.waves.count)", "Wave \(i + 1)/\(model.balance.waves.count)")).font(Theme.title(17))
                     Text(T("còn \(model.left)", "\(model.left) left")).font(Theme.title(17))
                 }
                 .foregroundColor(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
@@ -494,7 +521,7 @@ struct CardsView: View {
             VStack(spacing: 18) {
                 Spacer(minLength: 0)
                 VStack(spacing: 2) {
-                    Text(T("Chọn 1 thẻ cho đợt cuối", "Pick 1 card for the last wave")).font(Theme.title(33)).lineLimit(1).minimumScaleFactor(0.6)
+                    Text(model.camp.ftu == .stage2 ? T("Chọn một thẻ hỗ trợ!", "Pick a support card!") : T("Chọn 1 thẻ cho đợt cuối", "Pick 1 card for the last wave")).font(Theme.title(33)).lineLimit(1).minimumScaleFactor(0.6)
                     Text(T("Miễn phí. Chọn rồi không đổi được.", "Free. You can't change it later.")).font(Theme.hand(20))
                 }
                 card(.tower, "tower", Theme.sky, T("Tháp bắn nhanh", "Rapid fire"), T("Tháp bắn nhanh hơn 40%", "Towers shoot 40% faster"))
@@ -585,19 +612,19 @@ struct ResultView: View {
                 .padding(.horizontal, 20).padding(.vertical, 13)
                 .panel(radius: 22, line: 4)
                 .padding(.bottom, 24)
-                if won, let n = model.nextStage {
+                if won, model.camp.ftu == .done, let n = model.nextStage {
                     BigButton(title: T("Ải tiếp theo", "Next stage")) { model.play(stage: n) }.frame(maxWidth: 320)
                 } else if won {
                     BigButton(title: T("Về trại", "Back to camp")) { model.goHome() }.frame(maxWidth: 320)
                 } else {
                     BigButton(title: T("Thử lại", "Try again")) { model.newGame() }.frame(maxWidth: 320)
                 }
-                Button { Sound.play("tap"); if won, model.nextStage == nil { model.newGame() } else { model.goHome() } } label: {
+                if !won || model.camp.ftu == .done { Button { Sound.play("tap"); if won, model.nextStage == nil { model.newGame() } else { model.goHome() } } label: {
                     Text(won && model.nextStage == nil ? T("Đánh lại", "Play again") : won ? T("Về trại", "Back to camp") : T("Về trại nâng cấp", "Back to camp to upgrade")).font(Theme.title(20)).underline().frame(minWidth: 120, minHeight: 44)
                 }
                 .foregroundColor(won ? Theme.ink : Theme.white)
                 .shadow(color: won ? Theme.white : Theme.ink.opacity(0.75), radius: 2)
-                .padding(.top, 8).padding(.bottom, 10)
+                .padding(.top, 8).padding(.bottom, 10) } else { Spacer().frame(height: 40) }
             }
             .foregroundColor(Theme.ink)
             .padding(.horizontal, 32)
@@ -623,7 +650,7 @@ struct WinStars: View {
                 ZStack {
                     Image("star_off").resizable().scaledToFit()
                     Image("star_on").resizable().scaledToFit()
-                        .scaleEffect(i < shown ? 1 : 0.2)
+                        .scaleEffect(i < shown ? 1 : 2.4)
                         .opacity(i < shown ? 1 : 0)
                 }
                 .frame(width: i == 1 ? 92 : 74, height: i == 1 ? 92 : 74)
@@ -635,8 +662,8 @@ struct WinStars: View {
         .onAppear {
             for i in 0..<max(0, count) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + Double(i) * 0.35) {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.5)) { shown = i + 1 }
-                    Sound.play("star")
+                    withAnimation(.easeIn(duration: 0.14)) { shown = i + 1 }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { Sound.play("star", volume: 1, shift: Float(i) * 0.09); Sound.midHaptic() }
                 }
             }
         }
@@ -646,6 +673,7 @@ struct WinStars: View {
 struct PauseView: View {
     @EnvironmentObject var model: GameModel
     @State private var musicOff = Sound.musicOff
+    @State private var sfxOff = Sound.sfxOff
     var body: some View {
         ZStack {
             Theme.ink.opacity(0.55).ignoresSafeArea()
@@ -657,6 +685,10 @@ struct PauseView: View {
                     musicOff.toggle()
                     Sound.musicOff = musicOff
                     model.updateMusic()
+                }
+                BigButton(title: sfxOff ? T("Tiếng động: Tắt", "Sounds: Off") : T("Tiếng động: Bật", "Sounds: On"), fill: Theme.white, height: 54, size: 20) {
+                    sfxOff.toggle()
+                    Sound.sfxOff = sfxOff
                 }
                 BigButton(title: T("Về trại", "Back to camp"), fill: Theme.white, height: 54, size: 20) { model.goHome() }
             }

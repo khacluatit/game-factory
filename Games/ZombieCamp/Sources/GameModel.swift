@@ -37,6 +37,14 @@ final class GameModel: ObservableObject {
     private var fireTipLeft = 0.0
     private var fightTipLeft = 0.0
     private var lostDelay = 0.0
+    /// Màn đen khi chuyển cảnh.
+    @Published private(set) var curtain = 0.0
+    /// Trận mở đầu "Đêm đầu tiên".
+    @Published private(set) var prologue = false
+    @Published private(set) var moved = false
+    private var idle = 0.0
+    /// Khựng lại khi trúng đòn, chậm lại khi hạ con cuối.
+    private var freeze = 0.0, slow = 0.0
 
     init() {
         guard let url = Bundle.main.url(forResource: "balance", withExtension: "json"),
@@ -49,7 +57,42 @@ final class GameModel: ObservableObject {
         scene = CampScene.make()
         scene.model = self
         sync()
-        if let s = shot { setShot(s) }
+        if let s = shot { Sound.silence(); setShot(s) }
+        camp.startPrologue = { [weak self] in self?.startPrologue() }
+        camp.playStage = { [weak self] n in self?.play(stage: n) }
+    }
+
+    /// Tối dần, đổi cảnh, sáng dần.
+    private func cut(_ change: @escaping () -> Void) {
+        guard shot == nil else { change(); return }
+        withAnimation(.easeIn(duration: 0.35)) { curtain = 1 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            change()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { withAnimation(.easeOut(duration: 0.55)) { self?.curtain = 0 } }
+        }
+    }
+
+    private func startPrologue() {
+        cut { [self] in
+            begin(camp.camp.prologue(), losses: 0, prologue: true)
+            game.startWave()
+            flush()
+        }
+    }
+
+    /// Xong đêm đầu: về trại xem bình minh.
+    private func endPrologue() {
+        cut { [self] in
+            prologue = false
+            camp.setFtu(.dawn)
+            atHome = true
+        }
+    }
+
+    func skipPrologue() {
+        prologue = false
+        camp.skipFtu()
+        atHome = true
     }
 
     func play(stage n: Int) {
@@ -59,8 +102,18 @@ final class GameModel: ObservableObject {
 
     /// Vào trận của ải hiện tại với sức mạnh của trại lúc này.
     func newGame() {
-        balance = camp.camp.battle(stage)
-        game = GameLogic(balance: balance, seed: UInt64.random(in: 1...UInt64.max / 2), losses: shot != nil ? 0 : camp.camp.state.losses[stage])
+        if atHome { cut { [self] in begin(camp.camp.battle(stage), losses: camp.camp.state.losses[stage], prologue: false) } }
+        else { begin(camp.camp.battle(stage), losses: camp.camp.state.losses[stage], prologue: false) }
+    }
+
+    private func begin(_ b: Balance, losses: Int, prologue p: Bool) {
+        balance = b
+        prologue = p
+        moved = false
+        idle = 0
+        freeze = 0
+        slow = 0
+        game = GameLogic(balance: b, seed: UInt64.random(in: 1...UInt64.max / 2), losses: shot != nil ? 0 : losses)
         scene = CampScene.make()
         scene.model = self
         selectedSlot = nil
@@ -79,19 +132,24 @@ final class GameModel: ObservableObject {
     }
 
     func goHome() {
-        paused = false
-        atHome = true
-        camp.wake()
-        updateMusic()
+        cut { [self] in
+            paused = false
+            atHome = true
+            camp.wake()
+        }
     }
 
     func updateMusic() {
         guard shot == nil else { return }
-        if atHome { Sound.setMusic(0.22); return }
+        // Ở trại thì CampModel lo nhạc
+        if atHome { if camp.atCamp, camp.ftu > .dawn { camp.mood() }; return }
+        Sound.ambient(fire: 0.3, night: prologue ? 0.4 : 0, day: prologue ? 0 : 0.25)
         switch game.phase {
-        case .wave: Sound.setMusic(0.42)
-        case .won, .lost: Sound.setMusic(0)
-        default: Sound.setMusic(0.28)
+        case .wave(let i): Sound.music(prologue && i == 0 ? .night : .battle, volume: prologue && i == 0 ? 0.45 : 0.42, over: 0.8)
+        case .won: if !prologue { Sound.music(.win, volume: 0.5, over: 0.3) }
+        case .lost: Sound.music(nil, over: 0.5)
+        case .cleared, .rest, .cards: if prologue { Sound.music(.night, volume: 0.4) } else { Sound.music(.battle, volume: 0.2) }
+        case .prep: Sound.music(.camp, volume: 0.22)
         }
     }
 
@@ -110,7 +168,8 @@ final class GameModel: ObservableObject {
 
     // MARK: - Vòng lặp (gọi từ CampScene.update)
 
-    func tick(_ dt: Double) {
+    func tick(_ raw: Double) {
+        let dt = raw * timeScale
         guard !paused, !atHome, shot != "clear" else { return }
         if autopilot, fighting {
             autoTimer -= dt
@@ -119,6 +178,13 @@ final class GameModel: ObservableObject {
                 if let e = game.mostDangerous { game.moveHero(to: beside(e.pos)) }
             }
         }
+        // Đêm đầu: đứng yên lâu thì nhân vật tự tới đánh, không ai bị kẹt
+        if prologue, fighting {
+            idle += dt
+            if idle > 4, game.heroTarget == nil, let e = game.mostDangerous { game.moveHero(to: beside(e.pos)) }
+        }
+        freeze = max(0, freeze - raw)
+        slow = max(0, slow - raw)
         // Bước cố định để kết quả giống phần kiểm thử, không phụ thuộc tốc độ khung hình.
         var remain = min(dt, 0.1)
         while remain > 0.0001 {
@@ -148,16 +214,26 @@ final class GameModel: ObservableObject {
         sync()
     }
 
+    var timeScale: Double { freeze > 0 ? 0 : slow > 0 ? 0.3 : 1 }
+
     private func react(to e: GameEvent) {
         switch e {
-        case .collected: Sound.play("collect"); Sound.tapHaptic()
-        case .built, .repaired: Sound.play("build"); Sound.tapHaptic()
+        case .collected(_, let w, let s):
+            if w > 0 { Sound.play("wood") }
+            if s > 0 { Sound.play("iron", volume: 0.7) }
+            Sound.tapHaptic()
+        case .built:
+            Sound.play("hammer", volume: 0.7)
+            Sound.play("built", volume: 1)
+            Sound.midHaptic()
+            if prologue { DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in if self?.prologue == true { self?.startWave() } } }
+        case .repaired: Sound.play("hammer"); Sound.tapHaptic()
         case .towerShot: Sound.play("shot", volume: 0.45)
-        case .heroHit: Sound.play("hit", volume: 0.7); Sound.tapHaptic()
-        case .reward(let w, let s): lastReward = Balance.Reward(wood: w, scrap: s); Sound.play("collect")
-        case .enemyDown: Sound.play("defeat", volume: 0.6)
+        case .heroHit: Sound.play("hit", volume: 0.8); Sound.midHaptic(); if !UIAccessibility.isReduceMotionEnabled { freeze = 0.05 }
+        case .reward(let w, let s): lastReward = Balance.Reward(wood: w, scrap: s); Sound.play("reward")
+        case .enemyDown: Sound.play("defeat", volume: 0.65); if game.enemiesLeft == 0, !UIAccessibility.isReduceMotionEnabled { slow = 0.45; scene.punch() }
         case .spawned: Sound.play("groan", volume: 0.35)
-        case .upgraded: Sound.play("upgrade"); Sound.tapHaptic()
+        case .upgraded: Sound.play("upgrade"); Sound.midHaptic()
         case .buildingHit: Sound.play("thud", volume: 0.5)
         case .buildingDown: Sound.play("crash", volume: 1); Sound.hurtHaptic()
         case .fireHit:
@@ -170,8 +246,9 @@ final class GameModel: ObservableObject {
             switch p {
             case .wave(0): fightTip = camp.camp.state.stars[0] == 0; fightTipLeft = 7
             case .wave(1): fightTip = false; runnerTip = true; runnerTipLeft = 5
-            case .cleared: Sound.play("wave")
-            case .won: recordWin(); Sound.play("win")
+            case .cleared: Sound.play("unlock", volume: 0.7)
+            case .won:
+                if prologue { endPrologue() } else { recordWin(); Sound.winHaptic() }
             case .lost: camp.lost(stage); Sound.play("lose", volume: 1); lostDelay = 1.6; Sound.hurtHaptic()
             default: break
             }
@@ -215,6 +292,9 @@ final class GameModel: ObservableObject {
     func tapWorld(_ p: Vec) {
         guard !paused else { return }
         switch phase {
+        case .rest where prologue:
+            // Chạm đâu gần ô sau cũng dựng Tháp ngay, chưa mở bảng chọn
+            if let s = [2, 3].min(by: { GameLogic.slots[$0].distance(to: p) < GameLogic.slots[$1].distance(to: p) }), GameLogic.slots[s].distance(to: p) < 100, game.build(.tower, at: s) { flush() }
         case .prep, .rest:
             if let s = GameLogic.slots.indices.first(where: { k in
                 game.canBuild(at: k) && abs(GameLogic.slots[k].x - p.x) < 50 && abs(GameLogic.slots[k].y - p.y) < 36
@@ -234,6 +314,8 @@ final class GameModel: ObservableObject {
             game.moveHero(to: p)
             scene.showTarget(p)
         case .wave, .cleared:
+            moved = true
+            idle = 0
             let q = beside(p)
             game.moveHero(to: q)
             scene.showTarget(q)
@@ -292,11 +374,20 @@ final class GameModel: ObservableObject {
     // MARK: - Dựng sẵn màn hình để chụp
 
     private func setShot(_ name: String) {
-        if ["home", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away"].contains(name) { return }
+        if ["home", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night"].contains(name) || name.hasPrefix("ftu") { return }
         stage = name == "loot" || name == "prep" ? 0 : 7
         balance = camp.camp.battle(stage)
         game = GameLogic(balance: balance, seed: 7)
         atHome = false
+        if name.hasPrefix("night") {
+            begin(camp.camp.prologue(), losses: 0, prologue: true)
+            game.startWave()
+            if name == "night_fight" { for _ in 0..<44 { game.step(0.05) }; finishStage(); return }
+            for _ in 0..<4000 { if case .rest = game.phase { break }; if let e = game.mostDangerous { game.moveHero(to: beside(e.pos)) }; game.step(0.05) }
+            if name == "night_shot" { _ = game.build(.tower, at: 3); game.startWave(); for _ in 0..<70 { game.step(0.05) } }
+            finishStage()
+            return
+        }
         if name == "prep" { return }
         if name == "loot" {
             for i in 0..<4 { game.moveHero(to: game.pickups[i].pos); for _ in 0..<120 { game.step(0.05) } }

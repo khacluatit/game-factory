@@ -32,8 +32,7 @@
   {
    "waves": [
     { "shambler": 3, "runner": 0, "gap": 1.9 },
-    { "shambler": 3, "runner": 1, "gap": 1.8 },
-    { "shambler": 4, "runner": 1, "gap": 1.5 }
+    { "shambler": 4, "runner": 1, "gap": 1.6 }
    ]
   },
   {

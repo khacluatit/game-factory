@@ -22,7 +22,7 @@ struct Balance: Codable {
     struct Build: Codable { var wood, scrap: Int; var hp, damage, interval, range: Double }
     struct Enemy: Codable { var hp, speed, damage, interval, windup: Double }
     struct Reward: Codable { var wood, scrap: Int }
-    struct Wave: Codable { var shambler, runner: Int; var gap: Double }
+    struct Wave: Codable { var shambler, runner: Int; var gap: Double; var spawnY: Double? }
     /// Nâng một lần lên cấp 2. `power`: hệ số sát thương của Tháp hoặc máu cộng thêm của Hàng rào.
     struct Upgrade: Codable { var wood, scrap: Int; var power: Double }
     struct Cards: Codable { var towerRate, fenceHP, heroDamage: Double }
@@ -47,6 +47,9 @@ struct Balance: Codable {
     var rewards: [Reward]
     var cards: Cards
     var pickups: [Pickup]
+    /// Trận mở đầu: lửa không tắt được, chỉ dựng ở các ô này.
+    var safe: Bool?
+    var onlySlots: [Int]?
 }
 
 enum BuildKind: String { case tower, fence }
@@ -152,6 +155,7 @@ final class GameLogic {
     private var queueRunner = 0
     private var spawnTimer = 0.0
     private var waveGap = 1.8
+    private var waveY = 0.0
     private var heroCooldown = 0.0
     private var heroWindup = 0.0
     private var clearTimer = 0.0
@@ -184,7 +188,7 @@ final class GameLogic {
     func count(_ kind: BuildKind) -> Int { buildings.compactMap { $0 }.filter { $0.kind == kind && $0.alive }.count }
     /// Ô xây được lúc này: trước đợt 1 hoặc giữa các đợt, ô trống hoặc công trình đã sập.
     func canBuild(at slot: Int) -> Bool {
-        guard buildings.indices.contains(slot) else { return false }
+        guard buildings.indices.contains(slot), balance.onlySlots?.contains(slot) ?? true else { return false }
         switch phase {
         case .prep, .rest: return !(buildings[slot]?.alive ?? false)
         default: return false
@@ -292,6 +296,7 @@ final class GameLogic {
         queueShambler = balance.waves[i].shambler
         queueRunner = balance.waves[i].runner
         waveGap = balance.waves[i].gap
+        waveY = balance.waves[i].spawnY ?? balance.spawnY
         spawnTimer = 0
         set(.wave(i))
     }
@@ -309,6 +314,7 @@ final class GameLogic {
         guard case .wave(let index) = phase else { return }
         spawn(dt)
         moveEnemies(dt)
+        if fireHP <= 0, balance.safe == true { fireHP = 1 }
         if fireHP <= 0 {
             fireHP = 0
             set(.lost(index))
@@ -336,7 +342,7 @@ final class GameLogic {
     private func advance(_ i: Int) {
         if i == balance.waves.count - 1 {
             set(.won)
-        } else if i == balance.waves.count - 2 {
+        } else if balance.waves.count > 2, i == balance.waves.count - 2 {
             set(.cards)
         } else {
             set(.rest(i + 1))
@@ -369,7 +375,7 @@ final class GameLogic {
         let kind: EnemyKind = isRunner ? .runner : .shambler
         let hp = (isRunner ? balance.runner.hp : balance.shambler.hp) * hpScale
         events.append(.spawned(kind: kind, lane: lane))
-        enemies.append(Enemy(id: nextID, kind: kind, lane: lane, pos: Vec(x: Self.laneX(lane), y: balance.spawnY), hp: hp, maxHP: hp))
+        enemies.append(Enemy(id: nextID, kind: kind, lane: lane, pos: Vec(x: Self.laneX(lane), y: waveY), hp: hp, maxHP: hp))
         nextID += 1
         spawnTimer = waveGap * Double.random(in: 0.6...1.4, using: &rng)
     }

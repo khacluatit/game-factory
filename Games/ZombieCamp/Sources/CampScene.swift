@@ -125,9 +125,22 @@ final class CampScene: SKScene {
         target.isHidden = true
         target.zPosition = 2
         stage.addChild(target)
+        if model?.prologue == true {
+            dark.blendMode = .multiply
+            dark.zPosition = 700
+            stage.addChild(dark)
+        }
         layout()
         syncBuildings()
         syncPhase()
+    }
+
+    /// Đêm đầu tiên: phủ tối, chỉ sáng quanh lửa.
+    private let dark = SKSpriteNode(texture: Art.night)
+    /// Nhích vào một chút khi hạ con cuối.
+    func punch() {
+        let p = CGPoint(x: size.width / 2, y: size.height / 2)
+        stage.run(.sequence([.group([.scale(to: 1.05, duration: 0.12), .move(to: CGPoint(x: -p.x * 0.05, y: -p.y * 0.05), duration: 0.12)]), .wait(forDuration: 0.3), .group([.scale(to: 1, duration: 0.25), .move(to: .zero, duration: 0.25)])]))
     }
 
     override func didChangeSize(_ oldSize: CGSize) {
@@ -155,6 +168,8 @@ final class CampScene: SKScene {
         glow.position = CGPoint(x: fire.position.x, y: fire.position.y + 14 * unit)
         glow.setScale(1)
         glow.size = CGSize(width: 250 * unit, height: 210 * unit)
+        dark.size = CGSize(width: size.height * 2.5, height: size.height * 2.5)
+        dark.position = fire.position
         hero.layout(scale: heroScale)
         for i in buildNodes.indices { shownRatio[i] = -1 }
         syncBuildings()
@@ -180,8 +195,9 @@ final class CampScene: SKScene {
             isPausedLook = stop
             stage.isPaused = stop
         }
+        let k = m.timeScale
         if dt > 0 { m.tick(dt) }
-        draw(m, stop ? 0 : CGFloat(dt))
+        draw(m, stop ? 0 : CGFloat(dt * max(k, 0.001)))
     }
 
     private var isPausedLook = false
