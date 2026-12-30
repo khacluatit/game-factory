@@ -239,11 +239,13 @@ struct Bob: ViewModifier {
     var amount: CGFloat = 2
     var seed = 0.0
     @Environment(\.accessibilityReduceMotion) private var still
+    @State private var up = false
     func body(content: Content) -> some View {
-        TimelineView(.animation(minimumInterval: 1 / 20, paused: still)) { t in
-            let s = still ? 0 : sin(t.date.timeIntervalSinceReferenceDate * 3.2 + seed * 1.7)
-            content.offset(y: amount * CGFloat(s)).scaleEffect(x: 1, y: 1 + 0.012 * CGFloat(s), anchor: .bottom)
-        }
+        content
+            .scaleEffect(x: 1, y: up ? 1.012 : 0.99, anchor: .bottom)
+            .offset(y: up ? -amount : amount)
+            .animation(still || amount == 0 ? nil : .easeInOut(duration: 0.95 + 0.07 * seed.truncatingRemainder(dividingBy: 4)).repeatForever(autoreverses: true), value: up)
+            .onAppear { if !still, amount > 0 { up = true } }
     }
 }
 

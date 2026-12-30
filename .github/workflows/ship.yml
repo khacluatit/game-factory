@@ -25,7 +25,7 @@ permissions:
 jobs:
   ship:
     # Lane chỉ gọi API Apple chạy trên Linux (luôn có máy trống); còn lại cần macOS
-    runs-on: ${{ (inputs.lane == 'testers' || contains(github.event.head_commit.message, '[ship:testers]')) && 'ubuntu-latest' || 'macos-26-intel' }}
+    runs-on: ${{ (inputs.lane == 'testers' || contains(github.event.head_commit.message, '[ship:testers]')) && 'ubuntu-latest' || contains(github.event.head_commit.message, '[intel]') && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 60
     env:
       GAME: ${{ inputs.game || 'OrbitDodge' }}
@@ -62,7 +62,9 @@ jobs:
       - name: Cài công cụ
         if: runner.os == 'macOS'
         run: |
-          brew install xcodegen
+          # Bản dựng sẵn, nhanh hơn brew nhiều trên máy Intel
+          curl -fsSL --retry 3 -o /tmp/xg.zip https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip && unzip -q /tmp/xg.zip -d /tmp/xg && sudo /tmp/xg/xcodegen/install.sh || true
+          command -v xcodegen || brew install xcodegen
           command -v fastlane || brew install fastlane
 
       - name: Tạo factory.env + API key từ Secrets

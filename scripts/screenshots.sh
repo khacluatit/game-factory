@@ -31,6 +31,7 @@ for rt,devs in sorted(d.items(), reverse=True):
 [[ -n "$UDID" ]] || { echo "❌ Không thấy simulator '$DEVICE'"; exit 1; }
 
 xcrun simctl boot "$UDID" 2>/dev/null || true
+perl -e 'alarm shift; exec @ARGV' 400 xcrun simctl bootstatus "$UDID" -b || true
 xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 || true
 
 xcodebuild -project "$GAME_NAME.xcodeproj" -scheme "$GAME_NAME" -configuration Release \
@@ -40,6 +41,9 @@ APP=$(find build/Build/Products -name "$GAME_NAME.app" -maxdepth 3 | head -1)
 xcrun simctl install "$UDID" "$APP"
 xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
 
+# Lệnh simctl có lúc treo trên máy CI: quá giờ thì bỏ qua để còn chụp màn khác
+lim() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+
 # App tự định nghĩa danh sách ảnh (SHOT_LIST trong game.env): mở app với -shot <tên> rồi chụp
 if [[ -n "${SHOT_LIST:-}" ]]; then
   # SHOT_LANGS="en-US:en vi:vi" → thư mục metadata : mã ngôn ngữ cho app
@@ -48,10 +52,11 @@ if [[ -n "${SHOT_LIST:-}" ]]; then
     LOUT="$GAME_DIR/screenshots/$dir"; mkdir -p "$LOUT"; rm -f "$LOUT"/*.png
     i=1
     for s in $SHOT_LIST; do
-      xcrun simctl launch "$UDID" "$BUNDLE_ID" -shot "$s" -AppleLanguages "($lang)" -AppleLocale "$lang" >/dev/null
+      echo "$(date +%T) $s"
+      lim 90 xcrun simctl launch "$UDID" "$BUNDLE_ID" -shot "$s" -AppleLanguages "($lang)" -AppleLocale "$lang" >/dev/null || { echo "::warning::không mở được $s"; i=$((i+1)); continue; }
       sleep "${SHOT_WAIT:-10}"
-      xcrun simctl io "$UDID" screenshot "$LOUT/0${i}_${s}.png"
-      xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+      lim 90 xcrun simctl io "$UDID" screenshot "$LOUT/$(printf %02d $i)_${s}.png" || echo "::warning::không chụp được $s"
+      lim 30 xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
       i=$((i+1))
     done
   done
