@@ -1,0 +1,129 @@
+import Foundation
+
+// Mô phỏng nhiều ngày: người chơi AI vừa quản lý trại vừa đánh ải bằng luật thật.
+// swiftc -O Sources/GameLogic.swift Sources/CampLogic.swift Tests/camp/main.swift -o c && ./c Resources/balance.json Resources/camp.json
+func load<T: Decodable>(_ i: Int) throws -> T { try JSONDecoder().decode(T.self, from: Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[i]))) }
+let balance: Balance = try load(1)
+var config: CampConfig = try load(2)
+
+struct Player { var name: String; var react, err, idle: Double; var hours: [Double]; var tries: Int; var minutes: Double }
+let players = [
+    Player(name: "Moi choi, 2 lan/ngay", react: 2.8, err: 25, idle: 0.2, hours: [12, 21], tries: 3, minutes: 6),
+    Player(name: "Giai tri, 3 lan/ngay", react: 1.8, err: 15, idle: 0.1, hours: [8, 13, 21], tries: 3, minutes: 8),
+    Player(name: "Cham, 5 lan/ngay", react: 1.0, err: 10, idle: 0.03, hours: [7, 12, 17, 20, 23], tries: 5, minutes: 12),
+    Player(name: "Cay, 7 lan/ngay", react: 0.3, err: 4, idle: 0, hours: [7, 10, 13, 16, 19, 21, 23], tries: 10, minutes: 25),
+]
+
+func fight(_ b: Balance, _ p: Player, seed: UInt64, losses: Int, oneTower: Bool) -> Int {
+    let g = GameLogic(balance: b, seed: seed, losses: losses)
+    var r = SeededRandom(seed: seed &* 7919 &+ 13)
+    g.collectAllNow()
+    let plan: [BuildKind?] = oneTower ? [.fence, .fence, .tower, nil] : [nil, nil, .tower, .tower]
+    for (i, k) in plan.enumerated() { if let k = k { _ = g.build(k, at: i) } }
+    g.moveHero(to: Vec(x: 195, y: 560))
+    for _ in 0..<60 { g.step(0.05) }
+    g.startWave()
+    var timer = 0.0
+    for _ in 0..<30_000 {
+        switch g.phase {
+        case .won: return g.stars
+        case .lost, .prep: return 0
+        case .cards: g.choose(oneTower ? .fence : .tower)
+        case .rest:
+            for s in 0..<4 { if let x = g.buildings[s], x.alive, x.hp < x.maxHP * 0.5 { _ = g.repair(s) } }
+            for s in [2, 3, 0, 1] where g.canBuild(at: s) {
+                let tower = s >= 2 && g.canAfford(.tower) && (!oneTower || g.towerSlots == [s])
+                _ = g.build(tower ? .tower : .fence, at: s)
+            }
+            for s in [2, 3, 0, 1] { _ = g.upgrade(s) }
+            g.startWave()
+        default:
+            timer -= 0.05
+            if timer <= 0 {
+                timer = p.react * Double.random(in: 0.6...1.4, using: &r)
+                if Double.random(in: 0..<1, using: &r) >= p.idle, let e = g.mostDangerous {
+                    let q = Vec(x: e.pos.x + Double.random(in: -p.err...p.err, using: &r), y: e.pos.y + Double.random(in: -p.err...p.err, using: &r))
+                    g.moveHero(to: q.distance(to: e.pos) < 46 ? Vec(x: e.pos.x + (g.heroPos.x < e.pos.x ? -48 : 48), y: e.pos.y + 4) : q)
+                }
+            }
+            g.step(0.05)
+        }
+        _ = g.drainEvents()
+    }
+    return 0
+}
+
+struct Log { var fire: [Int] = [], stage: [Int] = [], hero: [Int] = [], people: [Int] = [], stars: [Int] = []; var idleSessions = 0, sessions = 0, upgrades = 0, battles = 0, wins = 0; var endGoods = Goods(); var mood = 0.0; var firstUp = 0 }
+
+func live(_ p: Player, days: Int, seed: UInt64) -> (Log, Camp) {
+    var log = Log(), now = 0.0
+    let c = Camp(config: config, balance: balance, state: nil, now: 0)
+    var k = seed &* 1000
+    func manage() -> Bool {
+        var did = false
+        for q in Place.work where c.harvest(q) > 0 { did = true }
+        for t in DailyTask.allCases where c.claim(t) { did = true }
+        if c.claimBonus() { did = true }
+        for q in Place.allCases where c.level(q) == 0 && c.upgrade(q, now: now) { did = true }
+        for m in c.idle { for q in Place.work where m.job == nil && c.assign(m.id, to: q) { did = true; break } }
+        if c.state.upgrading == nil {
+            for q in [Place.fire, .shop, .wood, .iron, .kitchen, .tent] where c.level(q) > 0 && c.block(q) == .none {
+                if c.upgrade(q, now: now) { log.upgrades += 1; did = true; break }
+            }
+        }
+        return did
+    }
+    for d in 0..<days {
+        for h in p.hours {
+            now = max(now, Double(d) * 86400 + h * 3600)
+            c.openDay("d\(d)")
+            c.advance(to: now)
+            log.sessions += 1
+            var useful = c.claimGift()
+            if manage() { useful = true }
+            var left = p.minutes * 60, fights = 0
+            while left > 0 {
+                if fights < p.tries {
+                    // Ải mới trước; chưa vào được thì đánh lại ải chưa đủ 3 sao, rồi ải cao nhất để kiếm đồ
+                    let f = c.frontier
+                    let s = c.canPlay(f) && !c.finishedAll ? f : c.state.stars.firstIndex { $0 > 0 && $0 < 3 } ?? max(0, f - (c.finishedAll ? 0 : 1))
+                    k += 1
+                    let got = fight(c.battle(s), p, seed: k, losses: c.state.losses[s], oneTower: c.state.stars[s] > 0)
+                    log.battles += 1
+                    if got > 0 { log.wins += 1; let w = c.won(s, stars: got); if w.first || w.newStars { useful = true } } else { c.lost(s) }
+                    fights += 1
+                    now += 100; left -= 100
+                } else { now += 30; left -= 30 }
+                c.advance(to: now)
+                if manage() { useful = true }
+            }
+            if !useful { log.idleSessions += 1 }
+        }
+        log.fire.append(c.level(.fire)); log.stage.append(c.state.stars.filter { $0 > 0 }.count); log.hero.append(c.heroLevel); log.people.append(c.state.people.count); log.stars.append(c.state.stars.reduce(0, +))
+    }
+    log.endGoods = c.state.goods; log.mood = c.state.mood
+    return (log, c)
+}
+
+let marks = [1, 2, 3, 5, 7, 10, 14, 21, 30, 45]
+func report(_ title: String, n: Int = 12, days: Int = 45) {
+    print("== \(title)")
+    for p in players {
+        let l = (1...n).map { live(p, days: days, seed: UInt64($0)).0 }
+        func avg(_ f: (Log) -> [Int]) -> String { marks.map { d in String(format: "%.0f", Double(l.map { f($0)[d - 1] }.reduce(0, +)) / Double(n)) }.joined(separator: "/") }
+        let tot = { (f: (Log) -> Int) in l.map(f).reduce(0, +) }
+        print("\(p.name): lua \(avg { $0.fire }) | ai \(avg { $0.stage }) | hero \(avg { $0.hero }) | nguoi \(avg { $0.people }) | sao \(avg { $0.stars }) | tran \(tot { $0.battles } / n) thang \(tot { $0.wins } * 100 / max(1, tot { $0.battles }))% | phien khong co gi de lam \(tot { $0.idleSessions } * 100 / tot { $0.sessions })% | cuoi go/sat/an \(tot { $0.endGoods.wood } / n)/\(tot { $0.endGoods.iron } / n)/\(tot { $0.endGoods.food } / n) vui \(Int(l[0].mood))")
+    }
+}
+print("moc ngay \(marks)")
+report("A. SO CUA GD")
+print("== B. TI LE THANG TUNG AI voi trai o dung luc toi ai (2T), vai giai tri va moi choi")
+for p in [players[0], players[1], players[2]] {
+    var win = [Int](repeating: 0, count: 20)
+    for s in 0..<20 {
+        let c = Camp(config: config, balance: balance, state: nil, now: 0)
+        c.edit { st in st.levels["fire"] = config.chapterFire[s / 5]; st.levels["shop"] = max(0, config.chapterFire[s / 5] - 2); st.xp = (0..<s).map { config.xpBase + config.xpStep * $0 }.reduce(0, +) }
+        win[s] = (1...100).filter { fight(c.battle(s), p, seed: UInt64($0), losses: 0, oneTower: false) > 0 }.count
+    }
+    print("\(p.name): \(win)")
+}
