@@ -46,7 +46,7 @@ final class CampStage: NSObject, ObservableObject {
 
     // MARK: - Tranh dựng đứng
 
-    final class Sprite {
+    @MainActor final class Sprite {
         let root = SCNNode(), card = SCNNode()
         let mat = SCNMaterial()
         var width: Double, height: Double

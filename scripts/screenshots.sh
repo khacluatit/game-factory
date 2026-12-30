@@ -35,7 +35,9 @@ perl -e 'alarm shift; exec @ARGV' 400 xcrun simctl bootstatus "$UDID" -b || true
 xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 || true
 
 xcodebuild -project "$GAME_NAME.xcodeproj" -scheme "$GAME_NAME" -configuration Release \
-  -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
+  -destination "id=$UDID" -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build > shot-build.log 2>&1 || {
+    # Đẩy lỗi thành annotation để đọc được từ Checks API
+    grep -E "error: " shot-build.log | sort -u | head -20 | while IFS= read -r l; do echo "::error::${l#$ROOT/}"; done; exit 65; }
 APP=$(find build/Build/Products -name "$GAME_NAME.app" -maxdepth 3 | head -1)
 
 xcrun simctl install "$UDID" "$APP"
