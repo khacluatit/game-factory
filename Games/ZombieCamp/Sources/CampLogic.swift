@@ -53,6 +53,8 @@ struct CampConfig: Codable {
     var xpBase, xpStep: Int
     var heroXP: [Int]
     var heroStep: Double
+    /// Mỗi cấp Lửa trại thêm chừng này máu lửa trong trận.
+    var fireStep: Double
     var gifts: [Gift]
     var dailyReward: Goods
     var dailyBonus: Goods
@@ -319,6 +321,9 @@ let cap = config.crew[l - 1], men = crew(p).prefix(cap)
         b.runner.hp *= hp
         b.shambler.damage *= dmg
         b.runner.damage *= dmg
+        let fire = 1 + config.fireStep * Double(level(.fire) - 1)
+        b.fireHP = (b.fireHP * fire).rounded()
+        b.starHP = (b.starHP * fire).rounded()
         let shop = 1 + (level(.shop) > 0 ? config.shopBonus[level(.shop) - 1] : 0)
         b.tower.damage *= shop
         b.fence.hp *= shop

@@ -81,16 +81,18 @@ func live(_ p: Player, days: Int, seed: UInt64) -> (Log, Camp) {
             log.sessions += 1
             var useful = c.claimGift()
             if manage() { useful = true }
-            var left = p.minutes * 60, fights = 0
+            var left = p.minutes * 60, fights = 0, miss = 0
             while left > 0 {
                 if fights < p.tries {
                     // Ải mới trước; chưa vào được thì đánh lại ải chưa đủ 3 sao, rồi ải cao nhất để kiếm đồ
                     let f = c.frontier
-                    let s = c.canPlay(f) && !c.finishedAll ? f : c.state.stars.firstIndex { $0 > 0 && $0 < 3 } ?? max(0, f - (c.finishedAll ? 0 : 1))
+                    let top = max(0, f - (c.finishedAll ? 0 : 1)), new = c.canPlay(f) && !c.finishedAll
+                    let star = miss < 2 && !new ? c.state.stars.firstIndex { $0 > 0 && $0 < 3 } : nil
+                    let s = new && miss < 3 ? f : star ?? top
                     k += 1
-                    let got = fight(c.battle(s), p, seed: k, losses: c.state.losses[s], oneTower: c.state.stars[s] > 0)
+                    let got = fight(c.battle(s), p, seed: k, losses: c.state.losses[s], oneTower: star != nil)
                     log.battles += 1
-                    if got > 0 { log.wins += 1; let w = c.won(s, stars: got); if w.first || w.newStars { useful = true } } else { c.lost(s) }
+                    if got > 0 { log.wins += 1; let w = c.won(s, stars: got); if w.first || w.newStars { useful = true } } else { c.lost(s); miss += 1 }
                     fights += 1
                     now += 100; left -= 100
                 } else { now += 30; left -= 30 }
