@@ -52,7 +52,7 @@ def sheet(name,cols,rows,clips,head):
     return out,(W,Hh)
 def bat():
     "gậy cắt từ khung vung 3, để đeo sau lưng khi đi và đứng"
-    s=rd('anim_hero');m=matte(s[872:972,944:1070]);n,lab,st,_=cv2.connectedComponentsWithStats((m[...,3]>40).astype('uint8'));k=1+int(np.argmax(st[1:,4]));m[lab!=k]=0;M=np.float32([[1,0,60],[0,1,90]]);C=cv2.warpAffine(m,M,(280,280))
+    s=rd('anim_hero');m=matte(s[888:978,927:1060]);n,lab,st,_=cv2.connectedComponentsWithStats((m[...,3]>40).astype('uint8'));k=1+int(np.argmax(st[1:,4]));m[lab!=k]=0;M=np.float32([[1,0,60],[0,1,90]]);C=cv2.warpAffine(m,M,(280,280))
     return C
 def main():
     H1,sz=sheet('hero',4,3,[('walk',6),('idle',2),('atk',4)],150)

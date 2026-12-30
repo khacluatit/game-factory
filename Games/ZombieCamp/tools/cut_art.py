@@ -46,13 +46,15 @@ def main():
         row=s1[ye[r]:ye[r+1]];xe=split(row,4,0)
         for c in range(4):
             k=names1[r*4+c];im=cut(row,(xe[c],0,xe[c+1],row.shape[0]),40 if k[:5] in('tower','fence') else 0)
-            save(k,im);print(k,im.shape)
+            
+            if k[:4]!='hero':save(k,im)  # Minh nay lấy ở cut_world.py
+            print(k,im.shape)
     names2=['wood','wreck','rubble','tree','gear','log','boom','star'];ye=split(s2,2,1)
     for r in range(2):
         row=s2[ye[r]:ye[r+1]];xe=split(row,4,0)
         for c in range(4):
             k=names2[r*4+c];im=cut(row,(xe[c],0,xe[c+1],row.shape[0]),900 if k=='gear' else 0);save(k,im);print(k,im.shape)
-    for k,n in(('home_bg','home'),('win_bg','win'),('lose_bg','lose')):save(k,rd(n)[4:-4,4:-4],'jpg')
+    for k,n in(('home_bg','home'),('win_bg','win'),('lose_bg','lose')):save(k,rd(n) if n!='lose' else rd(n)[4:-4,4:-4],'jpg')
     # Bản đồ: kéo dài hai đầu bằng chính nét vẽ để vừa màn hình dài mà không méo
     g=rd('ground')[4:-4,4:-4];h,w=g.shape[:2]
     def blend(a,b,o):

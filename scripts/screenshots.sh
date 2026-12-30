@@ -66,6 +66,7 @@ if [[ -n "${SHOT_LIST:-}" ]]; then
     lim 90 xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo 1 -AppleLanguages "(vi)" -AppleLocale vi >/dev/null || true
     T0=$(date +%s)
     for i in $(seq 1 "$SHOT_DEMO"); do
+      (( $(date +%s) - T0 > ${SHOT_DEMO_MAX:-420} )) && break
       sleep "${SHOT_DEMO_GAP:-2}"
       lim 40 xcrun simctl io "$UDID" screenshot --type=jpeg "$DOUT/$(printf %03d $i)_$(( $(date +%s) - T0 ))s.jpg" >/dev/null || true
     done

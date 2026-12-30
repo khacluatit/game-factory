@@ -419,14 +419,22 @@ final class CampStage: NSObject, ObservableObject {
         init(id: Int, look: Int, sprite: Sprite) { self.id = id; self.look = look; self.sprite = sprite }
         /// Bác Anton có khung hình riêng.
         var isTu: Bool { id == 0 }
+        /// Minh, nhân vật chính: đi nhặt củi rồi ôm về bên lửa.
+        var isMinh: Bool { id == CampStage.minh }
+        var carrying = false
+        var picking = false
     }
     private(set) var people: [Int: Walker] = [:]
 
+    static let minh = -1
+
+    @discardableResult
     private func makeWalker(_ id: Int, _ look: Int, at p: SIMD2<Double>) -> Walker {
         let tu = id == 0
         // Mọi người cắt cùng một tỉ lệ nên cao thấp đúng như tranh
-        let pic = Self.picture("p_\(look)")
-        let s = add(tu ? "tu_walk2" : "p_\(look)", p, tu ? 2.55 : Double(pic.size.width * pic.scale) * 0.0071)
+        let name = tu ? "tu_walk2" : id == Self.minh ? "hero_idle1" : "p_\(look)"
+        let pic = Self.picture(name)
+        let s = add(name, p, tu ? 2.55 : Double(pic.size.width * pic.scale) * 0.0071)
         let w = Walker(id: id, look: look, sprite: s)
         w.speed = 0.9 + 0.12 * Double(id % 4)
         w.rest = Double.random(in: 0.2...2)
@@ -438,7 +446,8 @@ final class CampStage: NSObject, ObservableObject {
     /// Người đang có trong trại và việc của họ. Người mới thì chạy từ cổng vào nếu `arrive`.
     func sync(_ list: [Person], arrive: Bool) {
         let ids = Set(list.map { $0.id })
-        for (id, w) in people where !ids.contains(id) && !leaving.contains(id) { remove(w.sprite); people[id] = nil }
+        for (id, w) in people where id != Self.minh && !ids.contains(id) && !leaving.contains(id) { remove(w.sprite); people[id] = nil }
+        if people[Self.minh] == nil { makeWalker(Self.minh, 0, at: Self.fire + SIMD2(-2.1, 1.5)) }
         for (i, p) in list.enumerated() {
             if let w = people[p.id] {
                 if w.work != p.job { w.work = p.job; w.path = []; w.rest = 0 }
@@ -523,7 +532,16 @@ final class CampStage: NSObject, ObservableObject {
                 let spot = s.at + SIMD2(1.1 - Double(w.id % 2) * 2.3, 0.95 + Double(w.id % 3) * 0.15)
                 let d = w.sprite.at - spot
                 w.path = d.x * d.x + d.y * d.y < 0.3 ? [Self.fire + SIMD2(Double(w.id % 3) * 1.5 - 1.5, 1.9)] : [spot]
+            } else if w.isMinh && w.picking {
+                // Nhặt xong thì ôm củi về lửa
+                w.picking = false
+                w.carrying = true
+                w.path = [Self.fire + SIMD2(-2.1, 1.5)]
+            } else if w.isMinh && w.carrying {
+                w.carrying = false
+                w.rest = Double.random(in: 2...4)
             } else {
+                w.picking = w.isMinh
                 w.stop = (w.stop + [1, 9, 1, 2][Int.random(in: 0..<4)]) % 10
                 w.path = [Self.way[w.stop]]
             }
@@ -534,12 +552,18 @@ final class CampStage: NSObject, ObservableObject {
             let name = w.pose.map { $0.hasPrefix("tu_") ? $0 : "tu_wave" } ?? (going ? "tu_walk\(Int(clock * (w.speed > 2 ? 11 : 6.5)) % 4 + 1)" : "tu_walk2")
             w.sprite.show(Self.picture(name))
         }
+        if w.isMinh {
+            let step = Int(clock * 9) % 6 + 1
+            w.sprite.show(Self.picture(w.carrying ? "hero_carry" : going ? "hero_walk\(step)"
+                : w.picking && w.rest > 0 ? "hero_pick" : "hero_idle\(Int(clock * 1.6) % 2 + 1)"))
+        }
+        let drawn = w.isTu || (w.isMinh && !w.carrying)
         // Đang làm việc thì cúi gõ theo nhịp
         let near = w.work.flatMap { Self.spots[$0]?.at }.map { let d = $0 - w.sprite.at; return d.x * d.x + d.y * d.y < 5 } ?? false
         let busy = near && !going && w.pose == nil && w.rest > 0 && !still
-        let tilt = busy ? 0.16 * max(0, sin(t * 0.62)) : (w.isTu ? 0 : sin(t) * 0.07 * w.walking) + (w.pose != nil && !w.isTu ? sin(clock * 12) * 0.12 : 0)
+        let tilt = busy ? 0.16 * max(0, sin(t * 0.62)) : (drawn ? 0 : sin(t) * 0.07 * w.walking) + (w.pose != nil && !drawn ? sin(clock * 12) * 0.12 : 0)
         w.sprite.root.eulerAngles.z = Float(-tilt * w.sprite.flip)
-        w.sprite.lift = (w.isTu ? 0.05 : 0.13) * abs(sin(t)) * w.walking
+        w.sprite.lift = (drawn ? 0.05 : 0.13) * abs(sin(t)) * w.walking
         w.sprite.root.position.y = Float(Self.height(w.sprite.at.x, w.sprite.at.y) + w.sprite.lift)
     }
 
