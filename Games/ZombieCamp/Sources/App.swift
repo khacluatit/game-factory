@@ -52,13 +52,17 @@ struct RootView: View {
 struct FrameMeter: View {
     final class Clock: ObservableObject {
         @Published var text = ""
-        private var link: CADisplayLink?, last = 0.0, start = 0.0, n = 0, worst = 0.0
+        private var link: CADisplayLink?, last = 0.0, start = 0.0, n = 0, worst = 0.0, main = UInt64(0), all = UInt64(0)
         init() { link = CADisplayLink(target: self, selector: #selector(tick)); link?.add(to: .main, forMode: .common) }
         @objc private func tick(_ l: CADisplayLink) {
             if last > 0 { worst = max(worst, l.timestamp - last) } else { start = l.timestamp }
             last = l.timestamp
             n += 1
-            if last - start > 1 { text = "\(Int(Double(n) / (last - start))) fps, chậm nhất \(Int(worst * 1000)) ms"; start = last; n = 0; worst = 0 }
+            guard last - start > 1 else { return }
+            // Thời gian CPU thật: khung chậm mà CPU thấp là do máy ảo, không phải do game
+            let m = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID), a = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID), d = (last - start) * 1e7
+            text = "\(Int(Double(n) / (last - start))) fps, \(Int(worst * 1000)) ms, main \(Int(Double(m - main) / d))% app \(Int(Double(a - all) / d))%"
+            start = last; n = 0; worst = 0; main = m; all = a
         }
     }
     @StateObject private var clock = Clock()

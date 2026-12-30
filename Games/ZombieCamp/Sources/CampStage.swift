@@ -460,7 +460,7 @@ final class CampStage: NSObject, ObservableObject {
     func sync(_ list: [Person], arrive: Bool) {
         let ids = Set(list.map { $0.id })
         for (id, w) in people where id != Self.minh && !ids.contains(id) && !leaving.contains(id) { remove(w.sprite); people[id] = nil }
-        if people[Self.minh] == nil { makeWalker(Self.minh, 0, at: Self.fire + SIMD2(-2.1, 1.5)) }
+        if people[Self.minh] == nil { makeWalker(Self.minh, 0, at: Self.fire + SIMD2(-3, 1.2)) }
         for (i, p) in list.enumerated() {
             if let w = people[p.id] {
                 if w.work != p.job { w.work = p.job; w.path = []; w.rest = 0 }
@@ -544,12 +544,12 @@ final class CampStage: NSObject, ObservableObject {
                 // Làm một lúc rồi ra lửa sưởi, rồi quay lại
                 let spot = s.at + SIMD2(1.1 - Double(w.id % 2) * 2.3, 0.95 + Double(w.id % 3) * 0.15)
                 let d = w.sprite.at - spot
-                w.path = d.x * d.x + d.y * d.y < 0.3 ? [Self.fire + SIMD2(Double(w.id % 3) * 1.5 - 1.5, 1.9)] : [spot]
+                w.path = d.x * d.x + d.y * d.y < 0.3 ? [Self.fire + SIMD2(Double(w.id % 3) * 1.9 - 1.9, 3.3)] : [spot]
             } else if w.isMinh && w.picking {
                 // Nhặt xong thì ôm củi về lửa
                 w.picking = false
                 w.carrying = true
-                w.path = [Self.fire + SIMD2(-2.1, 1.5)]
+                w.path = [Self.fire + SIMD2(-3, 1.2)]
             } else if w.isMinh && w.carrying {
                 w.carrying = false
                 w.rest = Double.random(in: 2...4)
