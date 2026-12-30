@@ -30,6 +30,8 @@ jobs:
     env:
       GAME: ${{ inputs.game || 'OrbitDodge' }}
       LANE: ${{ inputs.lane || 'check' }}
+      FASTLANE_XCODEBUILD_SETTINGS_TIMEOUT: "120"
+      FASTLANE_XCODEBUILD_SETTINGS_RETRIES: "3"
     steps:
       - uses: actions/checkout@v4
         with:
