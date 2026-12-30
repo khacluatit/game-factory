@@ -34,7 +34,7 @@ extension CampModel {
         case .gather: return T("Chạm để thu hoạch gỗ!", "Tap to collect the wood!")
         case .assign: return T("Giao người vào làm!", "Put someone to work!")
         case .stage1: return T("Zombie còn ngoài kia. Đi thôi!", "Zombies are still out there. Go!")
-        case .upgrade: return camp.state.upgrading == nil ? T("Nâng cấp để mở rộng trại!", "Upgrade to grow your camp!") : T("Sắp xong rồi!", "Almost there!")
+        case .upgrade: return camp.level(.fire) > 1 ? nil : camp.state.upgrading == nil ? T("Nâng cấp để mở rộng trại!", "Upgrade to grow your camp!") : T("Sắp xong rồi!", "Almost there!")
         case .iron: return T("Dựng Bãi sắt nào!", "Set up the Scrapyard!")
         case .stage2: return T("Dựng hàng rào chặn zombie!", "Use fences to stop zombies!")
         case .gift: return T("Có quà ngày đầu!", "Your first gift is here!")
@@ -50,7 +50,7 @@ extension CampModel {
         switch ftu {
         case .fire: return beatN < 3 ? .fire : nil
         case .gather, .assign: return .wood
-        case .upgrade: return camp.state.upgrading == nil ? .fire : nil
+        case .upgrade: return camp.state.upgrading == nil && camp.level(.fire) < 2 ? .fire : nil
         case .iron: return .iron
         default: return nil
         }
@@ -245,6 +245,7 @@ extension CampModel {
 
     /// Lửa lên cấp 2: vòng sáng lan, Bãi sắt hiện ra.
     private func reveal() {
+        panel = nil
         guard camp.level(.iron) == 0, beatN == 0 else { check(); return }
         setScene(true)
         stage3D.shoot(over: 1.4)
@@ -329,6 +330,8 @@ extension CampModel {
             guard p == .iron else { wrong(); return }
             upgrade(.iron)
         case .upgrade where p != .fire: wrong()
+        // Lửa vừa lên cấp, đang chờ sang bước kế: không mở bảng nữa kẻo che mất lời nhắc
+        case .upgrade where camp.level(.fire) > 1: stage3D.bounce(p)
         default:
             Sound.play("tap")
             stage3D.bounce(p)
@@ -337,7 +340,7 @@ extension CampModel {
     }
 
     private func tapPerson(_ i: Int) {
-        guard let p = camp.state.people.first(where: { $0.id == i }) else { return }
+        guard let p = camp.state.people.first(where: { $0.id == i }) else { stage3D.people[i]?.sprite.bounce = 1; Sound.play("tap"); return }
         stage3D.people[i]?.sprite.bounce = 1
         if i == 0 {
             if ftu == .scout { Sound.play("tap"); panel = .scout; return }

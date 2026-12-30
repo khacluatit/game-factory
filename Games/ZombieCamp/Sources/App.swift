@@ -40,9 +40,30 @@ struct RootView: View {
             } else {
                 PlayView().transition(.opacity)
             }
+            if CampModel.demo { FrameMeter() }
             Color.black.opacity(model.curtain).ignoresSafeArea().allowsHitTesting(model.curtain > 0.5).accessibilityHidden(true)
         }
         .animation(.easeInOut(duration: 0.2), value: model.atHome)
         .animation(.easeInOut(duration: 0.2), value: camp.map)
+    }
+}
+
+/// Chỉ hiện khi chạy -demo 1: số khung hình mỗi giây và khung chậm nhất.
+struct FrameMeter: View {
+    final class Clock: ObservableObject {
+        @Published var text = ""
+        private var link: CADisplayLink?, last = 0.0, start = 0.0, n = 0, worst = 0.0
+        init() { link = CADisplayLink(target: self, selector: #selector(tick)); link?.add(to: .main, forMode: .common) }
+        @objc private func tick(_ l: CADisplayLink) {
+            if last > 0 { worst = max(worst, l.timestamp - last) } else { start = l.timestamp }
+            last = l.timestamp
+            n += 1
+            if last - start > 1 { text = "\(Int(Double(n) / (last - start))) fps, chậm nhất \(Int(worst * 1000)) ms"; start = last; n = 0; worst = 0 }
+        }
+    }
+    @StateObject private var clock = Clock()
+    var body: some View {
+        Text(clock.text).font(.system(size: 13, weight: .bold)).padding(4).background(Color.white)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, 4).allowsHitTesting(false)
     }
 }

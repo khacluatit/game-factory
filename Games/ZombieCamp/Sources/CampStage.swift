@@ -1,3 +1,4 @@
+import MetalKit
 import SceneKit
 import SwiftUI
 
@@ -79,7 +80,7 @@ final class CampStage: NSObject, ObservableObject {
             if shadow { makeShadow(image) }
         }
 
-        func show(_ i: UIImage) { if shown !== i { shown = i; mat.diffuse.contents = i } }
+        func show(_ i: UIImage) { if shown !== i { shown = i; mat.diffuse.contents = CampStage.texture(i) } }
 
         /// Bóng là chính tranh đó, đổ rạp trên mặt đất: ban ngày xiên theo nắng, ban đêm tỏa ra từ lửa.
         private func makeShadow(_ image: UIImage) {
@@ -92,7 +93,7 @@ final class CampStage: NSObject, ObservableObject {
                 let m = SCNMaterial()
                 m.lightingModel = .constant
                 m.diffuse.contents = UIColor(red: 0.1, green: 0.12, blue: 0.16, alpha: 1)
-                m.transparent.contents = image
+                m.transparent.contents = CampStage.texture(image)
                 m.transparent.mipFilter = .linear
                 m.isDoubleSided = true
                 m.writesToDepthBuffer = false
@@ -113,6 +114,18 @@ final class CampStage: NSObject, ObservableObject {
         let i = UIImage(named: name) ?? UIImage()
         pictures[name] = i
         return i
+    }
+
+    /// Tranh đã nằm sẵn trên chip đồ họa: đổi khung hoạt ảnh không phải nạp lại từ đầu.
+    private static let loader = MTLCreateSystemDefaultDevice().map { MTKTextureLoader(device: $0) }
+    private static var textures: [ObjectIdentifier: MTLTexture] = [:]
+    static func texture(_ i: UIImage) -> Any {
+        let k = ObjectIdentifier(i)
+        if let t = textures[k] { return t }
+        guard let c = i.cgImage, let t = try? loader?.newTexture(cgImage: c, options: [
+            .generateMipmaps: true, .SRGB: true, .textureUsage: MTLTextureUsage.shaderRead.rawValue, .textureStorageMode: MTLStorageMode.private.rawValue]) else { return i }
+        textures[k] = t
+        return t
     }
 
     private var sprites: [Sprite] = []
