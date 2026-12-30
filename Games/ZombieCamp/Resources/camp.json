@@ -59,7 +59,14 @@
   },
   {
    "waves": [
-    { "shambler": 4, "runner": 0, "gap": 1.9 },
+    { "shambler": 3, "runner": 0, "gap": 1.9 },
+    { "shambler": 3, "runner": 1, "gap": 1.8 },
+    { "shambler": 4, "runner": 2, "gap": 1.5 }
+   ]
+  },
+  {
+   "waves": [
+    { "shambler": 3, "runner": 1, "gap": 1.9 },
     { "shambler": 3, "runner": 1, "gap": 1.8 },
     { "shambler": 4, "runner": 2, "gap": 1.5 }
    ]
@@ -82,19 +89,26 @@
    "waves": [
     { "shambler": 4, "runner": 1, "gap": 1.9 },
     { "shambler": 4, "runner": 2, "gap": 1.8 },
-    { "shambler": 5, "runner": 3, "gap": 1.5 }
+    { "shambler": 4, "runner": 3, "gap": 1.5 }
    ]
   },
   {
    "waves": [
-    { "shambler": 5, "runner": 1, "gap": 1.9 },
+    { "shambler": 4, "runner": 1, "gap": 1.9 },
+    { "shambler": 4, "runner": 2, "gap": 1.8 },
+    { "shambler": 4, "runner": 3, "gap": 1.5 }
+   ]
+  },
+  {
+   "waves": [
+    { "shambler": 4, "runner": 1, "gap": 1.9 },
     { "shambler": 4, "runner": 2, "gap": 1.8 },
     { "shambler": 5, "runner": 3, "gap": 1.5 }
    ]
   },
   {
    "waves": [
-    { "shambler": 5, "runner": 1, "gap": 1.9 },
+    { "shambler": 4, "runner": 1, "gap": 1.9 },
     { "shambler": 4, "runner": 2, "gap": 1.8 },
     { "shambler": 5, "runner": 3, "gap": 1.5 }
    ]
@@ -115,7 +129,28 @@
   },
   {
    "waves": [
-    { "shambler": 6, "runner": 1, "gap": 1.9 },
+    { "shambler": 5, "runner": 1, "gap": 1.9 },
+    { "shambler": 5, "runner": 3, "gap": 1.8 },
+    { "shambler": 5, "runner": 4, "gap": 1.5 }
+   ]
+  },
+  {
+   "waves": [
+    { "shambler": 5, "runner": 1, "gap": 1.9 },
+    { "shambler": 5, "runner": 3, "gap": 1.8 },
+    { "shambler": 5, "runner": 4, "gap": 1.5 }
+   ]
+  },
+  {
+   "waves": [
+    { "shambler": 5, "runner": 1, "gap": 1.9 },
+    { "shambler": 5, "runner": 3, "gap": 1.8 },
+    { "shambler": 5, "runner": 4, "gap": 1.5 }
+   ]
+  },
+  {
+   "waves": [
+    { "shambler": 5, "runner": 1, "gap": 1.9 },
     { "shambler": 5, "runner": 3, "gap": 1.8 },
     { "shambler": 5, "runner": 4, "gap": 1.5 }
    ]
@@ -123,50 +158,15 @@
   {
    "waves": [
     { "shambler": 6, "runner": 1, "gap": 1.9 },
-    { "shambler": 5, "runner": 3, "gap": 1.8 },
-    { "shambler": 5, "runner": 4, "gap": 1.5 }
-   ]
-  },
-  {
-   "waves": [
-    { "shambler": 6, "runner": 1, "gap": 1.9 },
-    { "shambler": 5, "runner": 3, "gap": 1.8 },
-    { "shambler": 6, "runner": 4, "gap": 1.5 }
+    { "shambler": 5, "runner": 4, "gap": 1.8 },
+    { "shambler": 5, "runner": 5, "gap": 1.5 }
    ]
   },
   {
    "waves": [
     { "shambler": 6, "runner": 1, "gap": 1.9 },
     { "shambler": 5, "runner": 4, "gap": 1.8 },
-    { "shambler": 6, "runner": 5, "gap": 1.5 }
-   ]
-  },
-  {
-   "waves": [
-    { "shambler": 7, "runner": 1, "gap": 1.9 },
-    { "shambler": 5, "runner": 4, "gap": 1.8 },
-    { "shambler": 6, "runner": 5, "gap": 1.5 }
-   ]
-  },
-  {
-   "waves": [
-    { "shambler": 7, "runner": 1, "gap": 1.9 },
-    { "shambler": 5, "runner": 4, "gap": 1.8 },
-    { "shambler": 6, "runner": 5, "gap": 1.5 }
-   ]
-  },
-  {
-   "waves": [
-    { "shambler": 7, "runner": 1, "gap": 1.9 },
-    { "shambler": 6, "runner": 4, "gap": 1.8 },
-    { "shambler": 6, "runner": 5, "gap": 1.5 }
-   ]
-  },
-  {
-   "waves": [
-    { "shambler": 7, "runner": 1, "gap": 1.9 },
-    { "shambler": 6, "runner": 4, "gap": 1.8 },
-    { "shambler": 6, "runner": 5, "gap": 1.5 }
+    { "shambler": 5, "runner": 5, "gap": 1.5 }
    ]
   }
  ],
@@ -180,7 +180,7 @@
  "peopleStages": [2, 5, 8, 10, 13, 15, 18, 20],
  "xpBase": 10,
  "xpStep": 2,
- "heroXP": [10, 30, 60, 100, 150, 215, 295, 395, 520],
+ "heroXP": [15, 45, 85, 140, 210, 300, 420, 570, 760],
  "heroStep": 0.05,
  "gifts": [
   { "wood": 80, "iron": 0, "food": 0, "people": 0 },
