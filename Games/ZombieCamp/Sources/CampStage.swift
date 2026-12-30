@@ -417,14 +417,16 @@ final class CampStage: NSObject, ObservableObject {
         var done: (() -> Void)?
         var phase = Double.random(in: 0...6)
         init(id: Int, look: Int, sprite: Sprite) { self.id = id; self.look = look; self.sprite = sprite }
-        /// Bác Tư có khung hình riêng.
+        /// Bác Anton có khung hình riêng.
         var isTu: Bool { id == 0 }
     }
     private(set) var people: [Int: Walker] = [:]
 
     private func makeWalker(_ id: Int, _ look: Int, at p: SIMD2<Double>) -> Walker {
         let tu = id == 0
-        let s = add(tu ? "tu_walk2" : "p_\(look)", p, tu ? 2.55 : look == 3 ? 1.35 : 1.6)
+        // Mọi người cắt cùng một tỉ lệ nên cao thấp đúng như tranh
+        let pic = Self.picture("p_\(look)")
+        let s = add(tu ? "tu_walk2" : "p_\(look)", p, tu ? 2.55 : Double(pic.size.width * pic.scale) * 0.0071)
         let w = Walker(id: id, look: look, sprite: s)
         w.speed = 0.9 + 0.12 * Double(id % 4)
         w.rest = Double.random(in: 0.2...2)
@@ -468,7 +470,7 @@ final class CampStage: NSObject, ObservableObject {
 
     func arrive(_ id: Int) { if let w = people[id] { runIn(w, delay: Double(id % 3) * 1.1) } }
 
-    /// Bác Tư ra cổng rồi đi khuất.
+    /// Bác Anton ra cổng rồi đi khuất.
     func leave(_ id: Int, then: @escaping () -> Void) {
         guard let w = people[id] else { then(); return }
         leaving.insert(id)

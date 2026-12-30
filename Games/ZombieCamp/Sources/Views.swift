@@ -526,7 +526,7 @@ struct CardsView: View {
                 }
                 card(.tower, "tower", Theme.sky, T("Tháp bắn nhanh", "Rapid fire"), T("Tháp bắn nhanh hơn 40%", "Towers shoot 40% faster"))
                 card(.fence, "fence", Theme.grass, T("Hàng rào bền", "Tough fence"), T("Hàng rào có thêm 50% máu", "Fences get 50% more health"))
-                card(.hero, "hero", Theme.yellow, T("Đòn mạnh", "Heavy swing"), T("Nhân vật đánh mạnh hơn 50%", "You hit 50% harder"))
+                card(.hero, "hero", Theme.yellow, T("Đòn mạnh", "Heavy swing"), T("Minh đánh mạnh hơn 50%", "Minh hits 50% harder"))
                 let w = model.balance.waves[model.balance.waves.count - 1]
                 Text(T("Trại của bạn: \(model.game.count(.tower)) Tháp, \(model.game.count(.fence)) Hàng rào\nĐợt cuối: \(w.shambler) zombie thường, \(w.runner) chạy nhanh",
                        "Your camp: \(model.game.count(.tower)) towers, \(model.game.count(.fence)) fences\nLast wave: \(w.shambler) Shamblers, \(w.runner) Runners"))
@@ -560,7 +560,7 @@ struct ResultView: View {
     let won: Bool
 
     private var winLine: String {
-        if model.win.heroUp { return T("Nhân vật lên cấp \(model.camp.camp.heroLevel)!", "Hero reached level \(model.camp.camp.heroLevel)!") }
+        if model.win.heroUp { return T("Minh lên cấp \(model.camp.camp.heroLevel)!", "Minh reached level \(model.camp.camp.heroLevel)!") }
         if model.win.person { return T("Một người sống sót xin vào trại!", "A survivor wants to join you!") }
         return T("Đã vượt ải \(model.stage + 1)", "Stage \(model.stage + 1) cleared")
     }

@@ -89,7 +89,7 @@ struct CampView: View {
                     BigButton(title: T("Mở bản đồ", "Open the map"), height: 68, size: 28) { model.beatN = 1; model.map = true }
                         .frame(maxWidth: 270).overlay(alignment: .bottomTrailing) { Hand().offset(x: 6, y: 34) }
                 case .scout:
-                    BigButton(title: T("Tiễn Bác Tư", "See him off"), height: 68, size: 28) { model.panel = .scout }
+                    BigButton(title: T("Tiễn Bác Anton", "See him off"), height: 68, size: 28) { model.panel = .scout }
                         .frame(maxWidth: 270).overlay(alignment: .bottomTrailing) { Hand().offset(x: 6, y: 34) }
                 default: EmptyView()
                 }
@@ -160,7 +160,7 @@ struct Logo: View {
     }
 }
 
-/// Lời nhắc ngắn, có Bác Tư chỉ tay.
+/// Lời nhắc ngắn, có Bác Anton chỉ tay.
 struct Guide: View {
     let text: String
     var face = true
@@ -279,7 +279,7 @@ struct CampHUD: View {
                 HStack(spacing: 6) {
                     Image("hero").resizable().scaledToFit().frame(width: 28, height: 30)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(T("Cấp \(c.heroLevel)", "Level \(c.heroLevel)")).font(Theme.title(14))
+                        Text(T("Minh \(c.heroLevel)", "Minh \(c.heroLevel)")).font(Theme.title(14))
                         Bar(value: c.heroProgress.map { Double($0.0) / Double(max(1, $0.1)) } ?? 1, color: Theme.sky).frame(width: 74, height: 8)
                     }
                 }
@@ -301,7 +301,7 @@ struct CampHUD: View {
     }
 }
 
-/// Bác Tư: rủ đi trinh sát, hoặc còn bao lâu thì về.
+/// Bác Anton: rủ đi trinh sát, hoặc còn bao lâu thì về.
 struct ScoutChip: View {
     @EnvironmentObject var model: CampModel
     var body: some View {
@@ -317,7 +317,7 @@ struct ScoutChip: View {
             }
             .buttonStyle(.plain)
             .modifier(Bob(amount: c.canScout ? 2 : 0))
-            .accessibilityLabel(c.canScout ? T("Tiễn Bác Tư đi trinh sát", "Send Uncle Tu scouting") : T("Bác Tư đang đi trinh sát", "Uncle Tu is out scouting"))
+            .accessibilityLabel(c.canScout ? T("Tiễn Bác Anton đi trinh sát", "Send Uncle Anton scouting") : T("Bác Anton đang đi trinh sát", "Uncle Anton is out scouting"))
         }
     }
 }
@@ -680,8 +680,8 @@ struct PeopleSheet: View {
         return HStack(spacing: 9) {
             Image("p_\(m.look)").resizable().scaledToFit().frame(width: 44, height: 50)
             VStack(alignment: .leading, spacing: -2) {
-                Text(m.name).font(Theme.title(19)).lineLimit(1).minimumScaleFactor(0.7)
-                Text(m.job?.name ?? T("Đang rảnh", "Idle")).font(Theme.hand(17)).foregroundColor(m.job == nil ? Theme.danger : Theme.ink)
+                Text(m.name).font(Theme.title(18)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(m.job == nil ? m.home + T(" · đang rảnh", " · idle") : m.home).font(Theme.hand(17)).foregroundColor(Theme.ink.opacity(0.8)).lineLimit(1)
             }
             Spacer(minLength: 0)
             ForEach(Place.work, id: \.self) { p in
@@ -806,7 +806,7 @@ struct AwaySheet: View {
 struct ScoutSheet: View {
     @EnvironmentObject var model: CampModel
     var body: some View {
-        Sheet(title: T("Bác Tư đi trinh sát", "Uncle Tu goes scouting"), close: { model.panel = nil }) {
+        Sheet(title: T("Bác Anton đi trinh sát", "Uncle Anton goes scouting"), close: { model.panel = nil }) {
             HStack(spacing: 14) {
                 Image("tu_point").resizable().scaledToFit().frame(height: shortScreen ? 96 : 122)
                 VStack(alignment: .leading, spacing: 6) {
@@ -824,7 +824,7 @@ struct ScoutBackSheet: View {
     @EnvironmentObject var model: CampModel
     var body: some View {
         let r = model.report
-        Sheet(title: T("Bác Tư đã về!", "Uncle Tu is back!"), close: { model.panel = nil }) {
+        Sheet(title: T("Bác Anton đã về!", "Uncle Anton is back!"), close: { model.panel = nil }) {
             HStack(spacing: 8) {
                 Image("tu_wave").resizable().scaledToFit().frame(height: shortScreen ? 100 : 128)
                 if r.clue { Image("fx_map").resizable().scaledToFit().frame(height: shortScreen ? 80 : 100).rotationEffect(.degrees(6)).modifier(Bob(amount: 3)) }
@@ -844,7 +844,7 @@ struct ScoutBackSheet: View {
 struct NotifySheet: View {
     @EnvironmentObject var model: CampModel
     var body: some View {
-        Sheet(title: T("Báo khi Bác Tư về?", "Tell you when he's back?"), close: { model.answerNotify(false) }) {
+        Sheet(title: T("Báo khi Bác Anton về?", "Tell you when he's back?"), close: { model.answerNotify(false) }) {
             Text(T("Chỉ báo đúng việc này, không nhắc chơi, không quảng cáo.", "Only this one thing. No reminders to play, no ads."))
                 .font(Theme.hand(21)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             BigButton(title: T("Báo cho tôi", "Tell me"), height: 58, size: 25) { model.answerNotify(true) }

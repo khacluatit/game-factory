@@ -62,10 +62,10 @@ struct CampConfig: Codable {
 
 struct Person: Codable, Equatable {
     var id: Int
-    /// Kiểu người 0 thợ rừng, 1 thợ máy, 2 đầu bếp, 3 cậu bé: hợp việc gỗ, sắt, bếp, và không chuyên.
-    var look: Int { id % 4 }
+    /// Mười hai người theo thứ tự vào trại: Anton, Nina, Karim, Theo, Sina, Ama, Asha, Arun, Idris, Ewa, Rosa, Mila.
+    var look: Int { id % 12 }
     var job: Place?
-    var skill: Place? { [.wood, .iron, .kitchen, nil][look] }
+    var skill: Place? { [.wood, .iron, .kitchen, nil, .wood, .iron, nil, .wood, .kitchen, .iron, .kitchen, .iron][look] }
 }
 
 struct Upgrading: Codable, Equatable {
@@ -97,7 +97,7 @@ struct CampState: Codable {
     var gifts = 0
     var giftDay = ""
     var foodDebt = 0.0
-    /// Bác Tư đi trinh sát: ngày đã đi, lúc về, số chuyến đã xong, ải đang giấu rương.
+    /// Bác Anton đi trinh sát: ngày đã đi, lúc về, số chuyến đã xong, ải đang giấu rương.
     var scoutDay: String?
     var scoutEnd: Double?
     var scouts: Int?
@@ -416,7 +416,7 @@ let cap = config.crew[l - 1], men = crew(p).prefix(cap)
         return true
     }
 
-    // MARK: - Bác Tư đi trinh sát (mỗi ngày một chuyến, không thất bại, về trễ vẫn nhận đủ)
+    // MARK: - Bác Anton đi trinh sát (mỗi ngày một chuyến, không thất bại, về trễ vẫn nhận đủ)
 
     static let scoutHours = 8.0
     var scoutAway: Bool { state.scoutEnd != nil }

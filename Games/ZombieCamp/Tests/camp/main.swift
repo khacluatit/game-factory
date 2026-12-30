@@ -145,7 +145,7 @@ do {
     var ok = true
     for q in Place.work { for l in 1..<config.maxLevel { for men in 1...config.crew[l - 1] {
         let k = fresh()
-        k.edit { s in s.levels[q.rawValue] = l; s.people = (0..<men).map { Person(id: $0 * 4 + 3, job: q) }; s.mood = 100 }
+        k.edit { s in s.levels[q.rawValue] = l; s.people = (0..<men).map { Person(id: $0 * 12 + 3, job: q) }; s.mood = 100 }
         if k.rate(q, level: l + 1) < k.rate(q) - 0.001 { ok = false }
     } } }
     check(ok, "nâng cấp không làm giảm sản lượng")

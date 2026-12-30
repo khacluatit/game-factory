@@ -6,9 +6,9 @@ H=Path(__file__).resolve().parent;ns={'__file__':str(H/'cut_anim.py')}
 exec((H/'cut_anim.py').read_text().rsplit("if __name__",1)[0],ns)
 matte=ns['matte'];save=ns['save']
 def box(m):ys,xs=np.where(m[...,3]>40);return xs.min(),xs.max()+1,ys.min(),ys.max()+1
-def cells(f,cols=4,rows=2):
+def cells(f,cols=4,rows=2,d=41):
     s=cv2.imread(str(H/'art'/f));m=matte(cv2.copyMakeBorder(s,6,6,6,6,cv2.BORDER_CONSTANT,value=(254,)*3))
-    a=(cv2.dilate(m[...,3],np.ones((41,41),'uint8'))>40).astype('uint8');n,l,st,ce=cv2.connectedComponentsWithStats(a);h,w=a.shape;out={}
+    a=(cv2.dilate(m[...,3],np.ones((d,d),'uint8'))>40).astype('uint8');n,l,st,ce=cv2.connectedComponentsWithStats(a);h,w=a.shape;out={}
     for i in range(1,n):
         c=int(ce[i][0]*cols/w);r=int(ce[i][1]*rows/h);t=out.setdefault((r,c),np.zeros_like(m));t[l==i]=m[l==i]
     return [out[k] for k in sorted(out)]

@@ -356,9 +356,15 @@ extension Goods {
 
 extension Person {
     var name: String {
-        let vi = ["Bác Tư", "Mai", "Chú Bảy", "Tí", "Sơn", "Lan", "Hai Nồi", "Bin", "Lâm", "Thảo", "Năm Súp", "Tèo"]
-        let en = ["Uncle Tu", "Mai", "Uncle Bay", "Ti", "Son", "Lan", "Uncle Hai", "Bin", "Lam", "Thao", "Uncle Nam", "Teo"]
-        return T(vi[id % vi.count], en[id % en.count])
+// Theo cốt truyện: mỗi người đến từ một nước, tranh vẽ đúng quê
+        let vi = ["Bác Anton", "Nina", "Chú Karim", "Theo", "Cô Sina", "Ama", "Bà Asha", "Arun", "Idris", "Cô Ewa", "Bà Rosa", "Mila"]
+        let en = ["Uncle Anton", "Nina", "Uncle Karim", "Theo", "Sina", "Ama", "Grandma Asha", "Arun", "Idris", "Ewa", "Grandma Rosa", "Mila"]
+        return T(vi[look], en[look])
+    }
+    var home: String {
+        let vi = ["Slovenia", "Argentina", "Uzbekistan", "Canada", "Samoa", "Ghana", "Ấn Độ", "Thái Lan", "Morocco", "Ba Lan", "Argentina", "Slovenia"]
+        let en = ["Slovenia", "Argentina", "Uzbekistan", "Canada", "Samoa", "Ghana", "India", "Thailand", "Morocco", "Poland", "Argentina", "Slovenia"]
+        return T(vi[look], en[look])
     }
 }
 

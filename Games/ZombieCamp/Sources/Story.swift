@@ -1,7 +1,7 @@
 import SwiftUI
 import UserNotifications
 
-/// Kịch bản 10 phút đầu, cảnh trại sống động và chuyến trinh sát của Bác Tư.
+/// Kịch bản 10 phút đầu, cảnh trại sống động và chuyến trinh sát của Bác Anton.
 extension CampModel {
     static let ftuKey = "ftu"
     struct Gain: Equatable { var place: Place; var amount: Int; var id = UUID() }
@@ -26,7 +26,7 @@ extension CampModel {
     var showsGoods: Bool { ftu >= .gather }
     var showsAllGoods: Bool { ftu >= .upgrade }
 
-    /// Lời nhắc của Bác Tư, tối đa 8 từ.
+    /// Lời nhắc của Bác Anton, tối đa 8 từ.
     var prompt: String? {
         guard !scene, panel == nil else { return nil }
         switch ftu {
@@ -39,7 +39,7 @@ extension CampModel {
         case .stage2: return T("Dựng hàng rào chặn zombie!", "Use fences to stop zombies!")
         case .gift: return T("Có quà ngày đầu!", "Your first gift is here!")
         case .map: return T("Hành trình mới bắt đầu!", "A new journey begins!")
-        case .scout: return T("Tiễn Bác Tư đi trinh sát!", "Send Uncle Tu scouting!")
+        case .scout: return T("Tiễn Bác Anton đi trinh sát!", "Send Uncle Anton scouting!")
         default: return nil
         }
     }
@@ -405,7 +405,7 @@ extension CampModel {
     }
 }
 
-/// Thông báo tại máy, chỉ một loại: Bác Tư đã về.
+/// Thông báo tại máy, chỉ một loại: Bác Anton đã về.
 enum Notify {
     static func ask(_ then: @escaping () -> Void) {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { ok, _ in if ok { DispatchQueue.main.async { then() } } }
@@ -415,7 +415,7 @@ enum Notify {
         UNUserNotificationCenter.current().getNotificationSettings { s in
             guard s.authorizationStatus == .authorized else { return }
             let c = UNMutableNotificationContent()
-            c.title = T("Bác Tư đã về trại!", "Uncle Tu is back!")
+            c.title = T("Bác Anton đã về trại!", "Uncle Anton is back!")
             c.body = T("Có thứ mới được tìm thấy.", "He found something new.")
             c.sound = .default
             let q = UNTimeIntervalNotificationTrigger(timeInterval: t - Date().timeIntervalSince1970, repeats: false)
