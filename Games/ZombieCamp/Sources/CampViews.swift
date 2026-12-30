@@ -94,7 +94,7 @@ struct CampHUD: View {
     var body: some View {
         let c = model.camp
         VStack(spacing: 8) {
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
                 Stock(icon: "log", value: c.state.goods.wood, name: woodName)
                 Stock(icon: "gear", value: c.state.goods.iron, name: scrapName)
                 Stock(icon: "i_food", value: c.state.goods.food, name: foodName)
@@ -208,7 +208,7 @@ struct PlaceNode: View {
     @ViewBuilder private func tag(_ l: Int, _ block: Camp.Block, _ up: Upgrading?) -> some View {
         if let u = up {
             VStack(spacing: 1) {
-                Text(span(u.end - model.now)).font(Theme.title(13)).lineLimit(1).minimumScaleFactor(0.6)
+                Text(clock(u.end - model.now)).font(Theme.title(14)).monospacedDigit().lineLimit(1)
                 Bar(value: (model.now - u.start) / max(1, u.end - u.start), color: Theme.grass).frame(height: 8)
             }
             .foregroundColor(Theme.ink).padding(.horizontal, 8).padding(.bottom, 5).padding(.top, 1)
@@ -438,7 +438,7 @@ struct PlaceSheet: View {
             Spacer(minLength: 0)
             HStack(spacing: 5) {
                 Image("i_time").resizable().scaledToFit().frame(width: 20, height: 26)
-                Text(span(model.camp.seconds(place))).font(Theme.title(18)).lineLimit(1).minimumScaleFactor(0.6)
+                Text(clock(model.camp.seconds(place))).font(Theme.title(18)).lineLimit(1).fixedSize()
             }
         }
         .padding(.horizontal, 14).frame(height: 48).panel(radius: 16)
@@ -706,8 +706,8 @@ struct StageSheet: View {
         let slow = w.map { $0.shambler }.reduce(0, +), fast = w.map { $0.runner }.reduce(0, +)
         Sheet(title: T("Ải \(stage + 1)", "Stage \(stage + 1)"), close: { model.panel = nil }) {
             HStack(spacing: 18) {
-                count("sham", slow, T("thường", "slow"))
-                count("run", fast, T("chạy nhanh", "fast"))
+                count("sham", slow, T("chậm", "slow"))
+                count("run", fast, T("nhanh", "fast"))
                 Spacer(minLength: 0)
                 StarRow(count: stars, size: 30)
             }

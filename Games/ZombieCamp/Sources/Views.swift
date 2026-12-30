@@ -331,6 +331,13 @@ struct LowPulse: ViewModifier {
     }
 }
 
+/// 12345 → "12,3k" cho vừa ô đếm.
+func brief(_ n: Int) -> String {
+    if n < 10_000 { return "\(n)" }
+    if n < 1_000_000 { return String(format: n < 100_000 ? "%.1fk" : "%.0fk", Double(n) / 1000).replacingOccurrences(of: ".", with: T(",", ".")) }
+    return String(format: "%.1fM", Double(n) / 1_000_000)
+}
+
 struct Stock: View {
     let icon: String
     let value: Int
@@ -338,12 +345,13 @@ struct Stock: View {
     @State private var pop = false
     var body: some View {
         HStack(spacing: 6) {
-            Image(icon).resizable().scaledToFit().frame(width: icon == "log" ? 40 : 28, height: 30)
-            Text("\(value)").font(Theme.title(20)).foregroundColor(Theme.ink).monospacedDigit()
+            Image(icon).resizable().scaledToFit().frame(width: icon == "log" ? 36 : 28, height: 30)
+            Text(brief(value)).font(Theme.title(value > 999 ? 17 : 20)).foregroundColor(Theme.ink).monospacedDigit()
+                .lineLimit(1).fixedSize()
                 .contentTransition(.numericText())
                 .animation(.easeOut(duration: 0.35), value: value)
         }
-        .padding(.leading, 7).padding(.trailing, 12)
+        .padding(.leading, 6).padding(.trailing, 10)
         .frame(height: 42).panel(pop ? Theme.yellow : Theme.white, radius: 15)
         .scaleEffect(pop ? 1.14 : 1)
         .onChange(of: value) { _ in

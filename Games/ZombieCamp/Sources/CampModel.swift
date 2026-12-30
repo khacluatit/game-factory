@@ -221,6 +221,12 @@ extension Person {
     }
 }
 
+/// 75 → "1:15"; 5400 → "1:30:00".
+func clock(_ seconds: Double) -> String {
+    let s = max(0, Int(seconds.rounded(.up)))
+    return s < 3600 ? String(format: "%d:%02d", s / 60, s % 60) : String(format: "%d:%02d:%02d", s / 3600, s % 3600 / 60, s % 60)
+}
+
 /// 75 → "1 phút 15 giây"; 5400 → "1 giờ 30 phút".
 func span(_ seconds: Double) -> String {
     let s = max(0, Int(seconds.rounded(.up)))
