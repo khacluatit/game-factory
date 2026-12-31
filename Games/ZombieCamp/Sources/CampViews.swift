@@ -1001,14 +1001,14 @@ struct StageSheet: View {
         let c = model.camp, stars = c.state.stars[stage], w = c.config.stages[stage].waves
         let slow = w.map { $0.shambler }.reduce(0, +), fast = w.map { $0.runner }.reduce(0, +)
         Sheet(title: T("Ải \(stage + 1)", "Stage \(stage + 1)"), close: { model.panel = nil }) {
-            HStack(spacing: 18) {
+            HStack(spacing: 10) {
                 count("sham", slow, T("chậm", "slow"))
                 count("run", fast, T("nhanh", "fast"))
                 ForEach(EnemyKind.allCases.filter { k in w.contains { ($0.extra?[k.rawValue] ?? 0) > 0 } }, id: \.self) { k in
-                    Image(k.rawValue + "_walk1").resizable().scaledToFit().frame(width: 46, height: 46).accessibilityLabel(k.name)
+                    Image(k.rawValue + "_walk1").resizable().scaledToFit().frame(width: 38, height: 44).accessibilityLabel(k.name)
                 }
                 Spacer(minLength: 0)
-                StarRow(count: stars, size: 30)
+                StarRow(count: stars, size: 24)
             }
             if let t = trait(w) { Text(t).font(Theme.title(18)).foregroundColor(Theme.danger).lineLimit(1).minimumScaleFactor(0.7) }
             HStack(spacing: 10) {
@@ -1051,8 +1051,8 @@ struct StageSheet: View {
             HStack(spacing: 5) {
                 Image(image).resizable().scaledToFit().frame(width: 44, height: 50)
                 VStack(alignment: .leading, spacing: -4) {
-                    Text("\(n)").font(Theme.title(22))
-                    Text(name).font(Theme.hand(16)).lineLimit(1)
+                    Text("\(n)").font(Theme.title(22)).lineLimit(1).fixedSize()
+                    Text(name).font(Theme.hand(16)).lineLimit(1).fixedSize()
                 }
             }
         }
