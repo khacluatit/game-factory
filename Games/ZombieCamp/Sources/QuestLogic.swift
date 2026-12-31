@@ -131,7 +131,7 @@ extension Camp {
         addBoard(Self.boardBatch)
     }
 
-    private func addBoard(_ n: Int) {
+    func addBoard(_ n: Int) {
         var b = state.board ?? []
         let kinds = boardKinds
         for _ in 0..<n where b.count < Self.boardMax {
@@ -198,11 +198,14 @@ extension Camp {
     func finishBoard(_ id: Int) -> BoardReport? {
         guard let i = state.board?.firstIndex(where: { $0.id == id }), let t = state.board?[i] else { return nil }
         let l = boardLevel, h = heroLevel
-        var r = BoardReport(goods: boardGoods(t.kind), xp: 3)
+        var r = BoardReport(goods: boardGoods(t.kind).times(jobShare), xp: 3)
+        countJob()
         // Đang đầy mà vừa bớt một việc: đếm 6 giờ từ lúc này
         if state.board!.count >= Self.boardMax { state.boardAt = state.last }
         state.board!.remove(at: i)
         state.boardDone = (state.boardDone ?? 0) + 1
+        // Bảng không bao giờ cạn: bớt một việc thì có việc mới ngay
+        if state.board!.count < Self.boardBatch { addBoard(1) }
         state.goods = state.goods + r.goods
         state.xp += r.xp
         r.levelUp = boardLevel > l

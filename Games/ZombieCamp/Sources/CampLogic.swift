@@ -115,6 +115,8 @@ struct CampState: Codable {
     var talkAt: Double?
     var hearts: [String: Int]?
     var radioHeard: Int?
+    /// Bản 0.8, xem NightLogic.swift.
+    var night: NightSave?
 }
 
 /// Những gì xảy ra trong lúc vắng mặt.
