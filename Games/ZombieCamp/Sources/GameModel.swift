@@ -527,7 +527,8 @@ final class GameModel: ObservableObject {
             finishStage()
             return
         }
-        if name == "fight" { game.collectAllNow(); _ = game.build(.tower, at: 2); _ = game.build(.tower, at: 3); finishStage(); game.startWave(); autopilot = true; flush(); return }
+        if name == "swap" { for i in 1...14 { DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 0.6) { [weak self] in Ink3D.on = i % 2 == 0; Ink3D.suit = true; self?.restyle() } } }
+        if name == "fight" || name == "swap" { game.collectAllNow(); _ = game.build(.tower, at: 2); _ = game.build(.tower, at: 3); finishStage(); game.startWave(); autopilot = true; flush(); return }
         game.collectAllNow()
         if name == "build" || name == "front" { selectedSlot = name == "build" ? 2 : 0; sync(); return }
         if name == "ready" || name == "rest" || name == "manage" || name == "clear" || name == "cards" || name == "win" {

@@ -36,7 +36,7 @@ static float3 lit(constant Uni& u, float3 base, float3 n, float3 p, float h) {
     float3 to = u.fire.xyz - p;
     float d = max(length(to), 0.01f), a = pow(max(0.0f, 1.0f - d / 14.0f), 1.6f) * u.fire.w;
     float f = smoothstep(-0.05f, 0.18f, dot(n, to / d) + k * 0.6f);
-    float3 dark = base * float3(0.36f, 0.42f, 0.64f) * (0.85f + 0.35f * smoothstep(0.0f, 0.2f, n.y + k * 0.5f));
+    float3 dark = base * float3(0.27f, 0.33f, 0.56f) * (0.85f + 0.35f * smoothstep(0.0f, 0.2f, n.y + k * 0.5f));
     dark += base * float3(1.35f, 0.86f, 0.46f) * a * (f * 0.95f + 0.12f);
     return mix(day, dark, night);
 }
@@ -177,8 +177,8 @@ vertex QO quadV(uint vid [[vertex_id]], const device QIn* v [[buffer(0)]], const
     return o;
 }
 static float3 ground(constant Uni& u, float3 c, float3 w, float h) {
-    float a = pow(max(0.0f, 1.0f - length(w - u.fire.xyz) / 14.0f), 1.6f) * u.fire.w * (0.85f + 0.3f * step(0.5f, h));
-    float3 n = c * float3(0.24f, 0.30f, 0.52f) + c * float3(1.45f, 0.9f, 0.45f) * a;
+    float a = pow(max(0.0f, 1.0f - length(w - u.fire.xyz) / 13.0f), 1.9f) * u.fire.w * (0.85f + 0.3f * step(0.5f, h));
+    float3 n = c * float3(0.13f, 0.17f, 0.34f) + c * float3(1.35f, 0.82f, 0.40f) * a;
     return mix(c, n, u.cam.w);
 }
 /// Mặt đất: tranh nền cũ, đặt đúng chỗ như bản 2D.

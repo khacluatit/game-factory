@@ -10,7 +10,7 @@ final class CampScene: SKScene {
     private let glow = SKSpriteNode(texture: Art.glow)
     private let deep = Ink3D.active
     var is3D: Bool { deep != nil }
-    private let hero = Actor("hero", twin: Ink3D.active == nil ? nil : Body3D(.hero, model: Ink3D.suit ? "minhvip" : "minh", size: 1.08))
+    private let hero = Actor("hero", twin: Ink3D.active == nil ? nil : Body3D(.hero, model: Ink3D.suit ? "minhvip" : "minh", size: 1.02))
     private var looks: [Int: (model: String, hp: Double)] = [:]
     /// Mọi thứ nằm trong đây để rung cả màn mà không lệch toạ độ chạm.
     private let stage = SKNode()
@@ -372,9 +372,9 @@ final class CampScene: SKScene {
     private func twin(_ e: Enemy) -> Body3D? {
         guard deep != nil else { return nil }
         switch e.kind {
-        case .shambler: return Body3D(.walker, model: "lude\(e.id % 2)", size: 1.12)
-        case .runner: return Body3D(.runner, model: "runner", size: 1.12)
-        case .gate: return Body3D(.boss, model: "gate", size: 1.72)
+        case .shambler: return Body3D(.walker, model: "lude\(e.id % 2)", size: 1.06)
+        case .runner: return Body3D(.runner, model: "runner", size: 1.06)
+        case .gate: return Body3D(.boss, model: "gate", size: 1.5)
         default: return Body3D(.paper, model: "", size: 1)
         }
     }

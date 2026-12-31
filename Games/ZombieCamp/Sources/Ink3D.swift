@@ -168,9 +168,9 @@ final class Ink3D: NSObject, MTKViewDelegate {
 
     // MARK: - Máy quay
 
-    private static let tilt: Float = 0.76, lens: Float = 11 * .pi / 180
+    private static let tilt: Float = 0.6, lens: Float = 11 * .pi / 180
     /// Một đơn vị trong cảnh dài bao nhiêu điểm ở giữa màn.
-    private var unit: Float { 42 * Float(min(size.width / 390, size.height / 844 * 1.08)) }
+    private var unit: Float { 40 * Float(min(size.width / 390, size.height / 844 * 1.08)) }
     private(set) var size = CGSize(width: 390, height: 844)
     private var far: Float { Float(size.height) / (2 * unit * tan(Self.lens)) }
     private var eye: SIMD3<Float> { SIMD3(0, sin(Self.tilt), cos(Self.tilt)) * far }
@@ -244,7 +244,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
         blobs.removeAll(keepingCapacity: true)
         var stand = cards
         actors.removeAll { $0.root.parent == nil }
-        let glowNight: Float = 0.12 + 0.5 * night
+        let glowNight: Float = 0.08 + 0.32 * night
         for a in actors {
             guard let b = a.twin else { continue }
             let p = CGPoint(x: a.root.position.x + a.shove.dx, y: a.root.position.y + a.shove.dy * 0.25)
