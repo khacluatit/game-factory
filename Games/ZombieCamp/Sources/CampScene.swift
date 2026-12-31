@@ -375,7 +375,7 @@ final class CampScene: SKScene {
                                       scale: tall * s, lean: Float(n.zRotation) + bent, dim: dull))
         }
         for (i, n) in pickupNodes.enumerated() where (!n.isHidden && n.alpha > 0.2 && !g.pickups[i].taken) || n.hasActions() {
-            let wood = g.pickups[i].info.kind == "wood", s = Float(abs(n.xScale)) * d.size(wood ? "wood" : "wreck", tall: wood ? 44 : 66)
+            let wood = g.pickups[i].info.kind == "wood", s = Float(abs(n.xScale)) * d.size(wood ? "wood" : "wreck", tall: wood ? 28 : 52)
             things.append(Ink3D.Thing(model: wood ? "wood" : "wreck", at: d.land(n.position), yaw: wood ? 0.75 : g.pickups[i].pos.x < 195 ? 2.5 : 0.65, scale: SIMD3(repeating: n.isHidden ? 0 : s)))
         }
         d.things = things

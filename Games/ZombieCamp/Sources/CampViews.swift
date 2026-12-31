@@ -210,7 +210,7 @@ struct CampLabels: View {
                 Rise(text: "+\(g.amount)").id(g.id).position(shift(stage.project(s.at, up: 3.4), -24))
             }
             if let t = model.target, let s = CampStage.spots[t] {
-                Hand().position(shift(stage.project(s.at, up: t == .fire ? 2.2 : model.ftu == .gather ? 3.6 : 2.5), 34, 26))
+                Hand().position(shift(stage.project(s.at, up: t == .fire ? 2.9 : model.ftu == .gather ? 3.6 : 2.5), 34, 26))
             }
             ForEach(stage.flies) { f in
                 FlyView(fly: f) {
