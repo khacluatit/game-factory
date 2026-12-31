@@ -70,6 +70,8 @@ final class GameModel: ObservableObject {
         scene = CampScene.make()
         scene.model = self
         sync()
+        // Nạp khối 3D ngay lúc mở app để vào trận không khựng
+        if Ink3D.on { _ = Ink3D.shared }
         if let s = shot { Sound.silence(); setShot(s) }
         camp.startPrologue = { [weak self] in self?.startPrologue() }
         camp.playNight = { [weak self] in self?.playNight() }
