@@ -137,8 +137,8 @@ extension Camp {
         for _ in 0..<n where b.count < Self.boardMax {
             let id = (state.boardNext ?? 0) + 1
             state.boardNext = id
-            // Xoay vòng để không ra hai việc giống nhau liền nhau
-            b.append(BoardTask(id: id, kind: kinds[(id * 2 + id / kinds.count) % kinds.count]))
+            // Xoay vòng cho các việc khác nhau
+            b.append(BoardTask(id: id, kind: kinds[id % kinds.count]))
         }
         state.board = b
     }
