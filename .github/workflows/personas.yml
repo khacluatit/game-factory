@@ -2,7 +2,7 @@
 name: Personas
 on:
   push:
-    paths: ["Games/**/Tests/personas/**", "Games/**/Tests/camp/**", "Games/**/camp.json", "Games/**/QuestLogic.swift", "Games/**/NightLogic.swift", "Games/**/Tests/night/**", ".github/workflows/personas.yml"]
+    paths: ["Games/**/Tests/personas/**", "Games/**/Tests/camp/**", "Games/**/camp.json", "Games/**/QuestLogic.swift", "Games/**/NightLogic.swift", "Games/**/Tests/night/**", "Games/**/Tests/world/**", "Games/**/WorldLogic.swift", ".github/workflows/personas.yml"]
 permissions:
   contents: read
 jobs:
@@ -43,3 +43,15 @@ jobs:
           swiftc -O Sources/GameLogic.swift Tests/personas/main.swift -o /tmp/p 2>&1 | tee /tmp/b.log || { echo "::error::$(grep error: /tmp/b.log | head -8 | tr '\n' '|')"; exit 1; }
           /tmp/p Resources/balance.json | tee /tmp/o.log
           for k in A B C D E; do echo "::notice title=$k::$(awk -v k="== $k." 'index($0,"== ")==1{f=index($0,k)==1} f' /tmp/o.log | tr '\n' '|')"; done
+  world:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: World
+        run: |
+          set -o pipefail
+          cd Games/ZombieCamp
+          swiftc -O Sources/GameLogic.swift Sources/WorldLogic.swift Tests/world/main.swift -o /tmp/w 2>&1 | tee /tmp/b.log || { echo "::error::$(grep error: /tmp/b.log | head -12 | tr '\n' '|')"; exit 1; }
+          /tmp/w | tee /tmp/o.log
+          for k in A B C D E; do echo "::notice title=$k::$(awk -v k="== $k." 'index($0,"== ")==1{f=index($0,k)==1} f' /tmp/o.log | tr '\n' '~')"; done
