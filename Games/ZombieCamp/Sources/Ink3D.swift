@@ -180,7 +180,8 @@ final class Ink3D: NSObject, MTKViewDelegate {
     /// Điểm trên màn hình (gốc dưới trái, như SpriteKit) xuống mặt đất.
     func land(_ p: CGPoint) -> SIMD2<Float> {
         let x = Float(p.x / size.width * 2 - 1), y = Float(p.y / size.height * 2 - 1), t = tan(Self.lens)
-        let d = SIMD3<Float>(1, 0, 0) * (x * t * Float(size.width / size.height)) + Self.up * (y * t) - simd_normalize(eye)
+        let side = SIMD3<Float>(x * t * Float(size.width / size.height), 0, 0)
+        let d: SIMD3<Float> = side + Self.up * (y * t) - simd_normalize(eye)
         let e = eye, k = e.y / -d.y
         return SIMD2(e.x + d.x * k, e.z + d.z * k)
     }
@@ -217,7 +218,9 @@ final class Ink3D: NSObject, MTKViewDelegate {
 
     private func pose(_ b: Body3D, _ m: Model, rise: Float, squash s: Float) -> [simd_float4x4] {
         var out: [simd_float4x4] = []
-        let k = b.size, wide = k / max(0.5, s).squareRoot(), low = b.down.map { min(1, $0 * 4) * (b.kind == .boss ? 0.55 : 0.4) * k } ?? 0
+        let k: Float = b.size, wide: Float = k / max(0.5, s).squareRoot()
+        let lie: Float = b.kind == .boss ? 0.55 : 0.4
+        let low: Float = b.down.map { min(1, $0 * 4) * lie * k } ?? 0
         for (i, j) in m.joints.enumerated() {
             if i == 0 {
                 let r = Self.turn(SIMD3(b.pitch, b.yaw, 0)) * simd_float3x3(diagonal: SIMD3(wide, k * s, wide))
@@ -254,7 +257,8 @@ final class Ink3D: NSObject, MTKViewDelegate {
             }
             guard let m = models[b.model] else { continue }
             // Trồi khỏi đất lúc hiện ra, chìm xuống lúc tan
-            let rise = (1 - Float(a.root.yScale)) * 2.6 * b.size + (b.down != nil ? (1 - Float(a.root.alpha)) * 1.4 * b.size : 0)
+            let hidden: Float = 1 - Float(a.root.yScale), gone: Float = b.down == nil ? 0 : 1 - Float(a.root.alpha)
+            let rise: Float = (hidden * 2.6 + gone * 1.4) * b.size
             let j = pose(b, m, rise: rise, squash: 1 + Float(a.spring))
             var i = Self.pack(j)
             i.fx = SIMD4(b.going, min(0.75, b.flash), 1, 0)
@@ -290,10 +294,13 @@ final class Ink3D: NSObject, MTKViewDelegate {
         if fire > 0.01 {
             let s = 0.45 + 0.5 * fire
             lots["flame", default: []].append(Self.pack([Self.matrix(simd_float3x3(diagonal: SIMD3(s, s * flick, s)), SIMD3(hearth.x, 0, hearth.y))]))
-            glows.append((SIMD3(hearth.x, 1, hearth.y), (4 + 4 * night) * (0.5 + 0.5 * fire) * flick, SIMD4(1, 0.42, 0.1, 0.16 + 0.3 * night)))
+            let wide: Float = (4 + 4 * night) * (0.5 + 0.5 * fire) * flick
+            glows.append((SIMD3<Float>(hearth.x, 1, hearth.y), wide, SIMD4<Float>(1, 0.42, 0.1, 0.16 + 0.3 * night)))
             for i in 0..<12 {
-                let p = (Float(i) / 12 + clock * 0.33).truncatingRemainder(dividingBy: 1), a = Float(i) * 2.4, r = 0.45 * (0.4 + p)
-                glows.append((SIMD3(hearth.x + sin(a + p * 5) * r, 1 + p * 2.6, hearth.y + cos(a + p * 4) * r), 0.3 * (1 - p) + 0.05, SIMD4(1, 0.45, 0.08, (1 - p) * fire)))
+                let p: Float = (Float(i) / 12 + clock * 0.33).truncatingRemainder(dividingBy: 1)
+                let a: Float = Float(i) * 2.4, r: Float = 0.45 * (0.4 + p)
+                let at = SIMD3<Float>(hearth.x + sin(a + p * 5) * r, 1 + p * 2.6, hearth.y + cos(a + p * 4) * r)
+                glows.append((at, 0.3 * (1 - p) + 0.05, SIMD4<Float>(1, 0.45, 0.08, (1 - p) * fire)))
             }
         }
         power = (fire > 0.01 ? 0.35 + 0.65 * fire : 0.05) * flick
@@ -340,7 +347,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
         // Mặt đất
         func corners(_ a: CGPoint, _ b: CGPoint) -> [Float] {
             // hai tam giác; uv gốc trên trái
-            let q = [(a.x, b.y, 0, 0), (a.x, a.y, 0, 1), (b.x, b.y, 1, 0), (b.x, b.y, 1, 0), (a.x, a.y, 0, 1), (b.x, a.y, 1, 1)] as [(CGFloat, CGFloat, Float, Float)]
+            let q: [(CGFloat, CGFloat, Float, Float)] = [(a.x, b.y, 0, 0), (a.x, a.y, 0, 1), (b.x, b.y, 1, 0), (b.x, b.y, 1, 0), (a.x, a.y, 0, 1), (b.x, a.y, 1, 1)]
             return q.flatMap { v -> [Float] in let w = land(CGPoint(x: v.0, y: v.1)); return [w.x, 0, w.y, v.2, v.3] }
         }
         func quad(_ v: [Float], _ tint: SIMD4<Float>) {
@@ -368,7 +375,12 @@ final class Ink3D: NSObject, MTKViewDelegate {
         e.setRenderPipelineState(blob)
         func disc(_ c: SIMD2<Float>, _ r: Float, _ z: Float, _ tint: SIMD4<Float>) {
             let q: [(Float, Float)] = [(-1, -1), (-1, 1), (1, -1), (1, -1), (-1, 1), (1, 1)]
-            quad(q.flatMap { [c.x + $0.0 * r, 0.01, c.y + $0.1 * r * z, $0.0 * 0.5 + 0.5, $0.1 * 0.5 + 0.5] }, tint)
+            quad(q.flatMap { v -> [Float] in
+                let x: Float = c.x + v.0 * r
+                let y: Float = c.y + v.1 * r * z
+                let a: Float = v.0 * 0.5 + 0.5, b: Float = v.1 * 0.5 + 0.5
+                return [x, 0.01, y, a, b]
+            }, tint)
         }
         for b in blobs { disc(b.0, max(0.3, b.1), 0.5, SIMD4(0.012, 0.012, 0.02, 0.42)) }
         if let t = self.target {
@@ -411,13 +423,20 @@ final class Ink3D: NSObject, MTKViewDelegate {
         for c in shown {
             guard let t = texture(c.image) else { continue }
             e.setFragmentTexture(t, index: 0)
-            let o = land(c.foot), s = 1 / unit, w = Float(c.size.width) * s / 2 * (c.flip ? -1 : 1), hgt = Float(c.size.height) * s, base = -hgt * Float(c.anchor)
-            let ca = cos(Float(c.turn)), sa = sin(Float(c.turn)), q: [(Float, Float, Float, Float)] = [(-w, base + hgt, 0, 0), (-w, base, 0, 1), (w, base + hgt, 1, 0), (w, base + hgt, 1, 0), (-w, base, 0, 1), (w, base, 1, 1)]
+            let o = land(c.foot), s: Float = 1 / unit
+            let half: Float = Float(c.size.width) * s * 0.5
+            let w: Float = c.flip ? -half : half
+            let hgt: Float = Float(c.size.height) * s
+            let base: Float = -hgt * Float(c.anchor), top: Float = base + hgt
+            let ca: Float = cos(Float(c.turn)), sa: Float = sin(Float(c.turn))
+            let foot = SIMD3<Float>(o.x, 0, o.y) + simd_normalize(eye) * (0.35 + hgt * 0.08)
+            let q: [SIMD4<Float>] = [SIMD4(-w, top, 0, 0), SIMD4(-w, base, 0, 1), SIMD4(w, top, 1, 0), SIMD4(w, top, 1, 0), SIMD4(-w, base, 0, 1), SIMD4(w, base, 1, 1)]
+            // Đã nhích về phía máy quay để chân tranh không lún xuống đất
             quad(q.flatMap { v -> [Float] in
-                let x = v.0 * ca - v.1 * sa, y = v.0 * sa + v.1 * ca
-                // Nhích về phía máy quay để chân tranh không lún xuống đất
-                let p = SIMD3<Float>(o.x, 0, o.y) + SIMD3<Float>(x, 0, 0) + Self.up * y + simd_normalize(eye) * (0.35 + hgt * 0.08)
-                return [p.x, p.y, p.z, v.2, v.3]
+                let x: Float = v.x * ca - v.y * sa
+                let y: Float = v.x * sa + v.y * ca
+                let p: SIMD3<Float> = foot + SIMD3<Float>(x, 0, 0) + Self.up * y
+                return [p.x, p.y, p.z, v.z, v.w]
             }, SIMD4(c.dim, c.dim, c.dim, 1))
         }
 
@@ -426,9 +445,12 @@ final class Ink3D: NSObject, MTKViewDelegate {
         e.setDepthStencilState(stay)
         for v in glows {
             let q: [(Float, Float)] = [(-1, 1), (-1, -1), (1, 1), (1, 1), (-1, -1), (1, -1)]
+            let half: Float = v.1 * 0.5
             quad(q.flatMap { c -> [Float] in
-                let p = v.0 + SIMD3<Float>(c.0, 0, 0) * (v.1 / 2) + Self.up * (c.1 * v.1 / 2)
-                return [p.x, p.y, p.z, c.0 * 0.5 + 0.5, c.1 * 0.5 + 0.5]
+                let side = SIMD3<Float>(c.0 * half, 0, 0)
+                let p: SIMD3<Float> = v.0 + side + Self.up * (c.1 * half)
+                let a: Float = c.0 * 0.5 + 0.5, b: Float = c.1 * 0.5 + 0.5
+                return [p.x, p.y, p.z, a, b]
             }, v.2)
         }
         e.endEncoding()

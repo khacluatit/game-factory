@@ -347,13 +347,14 @@ final class CampScene: SKScene {
         var things: [Ink3D.Thing] = []
         for (i, n) in buildNodes.enumerated() {
             guard let n = n, let l = looks[i] else { continue }
-            let hurt = Float(max(0, 0.8 - l.hp)), left: Float = GameLogic.slots[i].x < 195 ? 1 : -1
+            let hurt: Float = Float(max(0, 0.8 - l.hp)), left: Float = GameLogic.slots[i].x < 195 ? 1 : -1
+            let bent: Float = l.model == "rubble" ? 0 : hurt * 0.12 * left, dull: Float = l.model == "rubble" ? 0.1 : hurt * 0.45
+            let tall = SIMD3<Float>(Float(n.xScale), Float(n.yScale), Float(n.xScale))
             let s: Float = l.model == "tower" ? 0.94 : l.model == "fence" ? 1.12 : 0.95
             things.append(Ink3D.Thing(model: l.model, at: d.land(n.position), yaw: l.model == "tower" ? left * 0.3 : 0,
-                                      scale: SIMD3(Float(n.xScale), Float(n.yScale), Float(n.xScale)) * s,
-                                      lean: Float(n.zRotation) + (l.model == "rubble" ? 0 : hurt * 0.12 * left), dim: l.model == "rubble" ? 0.1 : hurt * 0.45))
+                                      scale: tall * s, lean: Float(n.zRotation) + bent, dim: dull))
         }
-        for (i, n) in pickupNodes.enumerated() where !n.isHidden && n.alpha > 0.2 && !g.pickups[i].taken || n.hasActions() {
+        for (i, n) in pickupNodes.enumerated() where (!n.isHidden && n.alpha > 0.2 && !g.pickups[i].taken) || n.hasActions() {
             let wood = g.pickups[i].info.kind == "wood", s = Float(abs(n.xScale)) * (wood ? 1.15 : 1)
             things.append(Ink3D.Thing(model: wood ? "wood" : "wreck", at: d.land(n.position), yaw: wood ? 0.75 : g.pickups[i].pos.x < 195 ? 2.5 : 0.65, scale: SIMD3(repeating: n.isHidden ? 0 : s)))
         }
@@ -419,7 +420,9 @@ final class CampScene: SKScene {
             // Đánh: lấy đà trước đòn, đập, rồi cúi theo đà
             var pose: String?
             if e.attacking, let d = deep, let b = n.twin {
-                let near = ([GameLogic.fire, g.heroPos] + g.buildings.compactMap { b in b.flatMap { $0.alive ? GameLogic.slots[$0.slot] : nil } }).min { $0.distance(to: e.pos) < $1.distance(to: e.pos) }
+                var spots: [Vec] = [GameLogic.fire, g.heroPos]
+                for case let h? in g.buildings where h.alive { spots.append(GameLogic.slots[h.slot]) }
+                let near = spots.min { $0.distance(to: e.pos) < $1.distance(to: e.pos) }
                 if let q = near { b.look(at: d.land(point(q))) }
             }
             if e.attacking {

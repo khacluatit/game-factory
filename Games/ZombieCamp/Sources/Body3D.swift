@@ -120,7 +120,8 @@ final class Body3D {
             p.head = v(-0.2 + 0.05 * b, sin(t * 0.9) * 0.15, 0.13 * sin(t * 1.1))
             p.armL = v(-1.15 + 0.2 * s * w + 0.06 * b, 0, 0.22); p.foreL = v(-0.45, 0, 0)
             p.armR = v(-0.95 - 0.2 * s * w - 0.06 * b, 0, -0.22); p.foreR = v(-0.55, 0, 0)
-            p.legL = v(-max(-0.35, s) * 0.62 * w - 0.08, 0, 0.06); p.legR = v(-max(-0.35, -s) * 0.62 * w + 0.08, 0, -0.06)
+            let fore: Float = max(-0.35, s) * 0.62 * w, back: Float = max(-0.35, -s) * 0.62 * w
+            p.legL = v(-fore - 0.08, 0, 0.06); p.legR = v(-back + 0.08, 0, -0.06)
             p.y = c * 0.035 * w - 0.02
         }
         switch clip {
