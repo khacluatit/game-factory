@@ -303,15 +303,18 @@ final class GameModel: ObservableObject {
         demoWait -= dt
         guard demoWait <= 0 else { return }
         demoWait = CampModel.stress ? 0.3 : 1.6
+        if nightOver { demoWait = 4; goHome(); return }
+        if fighting { useSkill() }
         if CampModel.stress, errand != nil, fighting, Int.random(in: 0..<6) == 0 { goHome(); demoWait = 3; return }
         switch phase {
         case .prep:
             if !game.allCollected { game.collectAllNow(); flush() } else if game.standing == 0 { _ = game.build(.tower, at: 2); _ = game.build(.tower, at: 3); flush() } else { startWave() }
+        case .rest where night != nil: for s in [2, 3, 0, 1] where game.canBuild(at: s) { _ = game.build(s > 1 ? .tower : .fence, at: s) }; flush(); startWave()
         case .rest: if prologue { if buildings[3] == nil { _ = game.build(.tower, at: 3); flush() } } else { startWave() }
         case .cards: choose(.tower)
-        case .draft: if let r = night { if r.offer.isEmpty { r.deal() }; if let c = r.offer.randomElement() { pick(c) } }
+        case .draft: if let r = night { if r.cleared >= 5 { endNight(); return }; if r.offer.isEmpty { r.deal() }; if let c = r.offer.randomElement() { pick(c) } }
         case .won: if !prologue { goHome() }
-        case .lost: if night != nil { if nightOver { night = nil; goHome() } } else { newGame() }
+        case .lost: if night == nil { newGame() }
         default: break
         }
     }

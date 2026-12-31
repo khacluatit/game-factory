@@ -217,6 +217,8 @@ extension CampModel {
         if panel == .chapter { closeChapter(); return }
         if camp.chapterReady { openChapter(); return }
         if camp.bookReady { claimBook(); return }
+        for i in 1...24 where camp.treeState(i).open && !camp.treeState(i).own && camp.night.embers >= FireTree.cost[i] { buyNode(i); return }
+        if camp.nightOpen, demoTasks > 0, camp.night.runs < demoTasks * 2 || Self.stress && Bool.random() { if camp.night.ally == nil { setAlly(camp.state.people.last?.id) }; startNight(); return }
         if camp.state.talk != nil, demoTasks > 0 { openTalk(); let g = answer(); after(1.5) { [self] in closeTalk(g) }; return }
         if let t = camp.state.board?.first, demoTasks < 3 { demoTasks += 1; start(t) }
     }

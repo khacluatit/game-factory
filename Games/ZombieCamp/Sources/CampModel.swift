@@ -179,6 +179,7 @@ final class CampModel: ObservableObject {
         if panel == .notify { answerNotify(false); return }
         if panel == .place(.fire) { upgrade(.fire); return }
         if panel == .chapter { closeChapter(); return }
+        if panel == .tree { panel = nil; return }
         guard atCamp else { if map { map = false }; return }
         if panel != nil { return }
         switch ftu {
