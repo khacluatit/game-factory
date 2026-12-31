@@ -103,12 +103,15 @@ enum Sound {
         lastTake[name] = k
         lastTime[name] = now
         let b = all[k], rate = max(0.5, min(2, tuned.contains(name) ? 1 : Float.random(in: 0.95...1.05) + shift))
-        v.player.stop()
         v.speed.rate = rate
         v.player.volume = volume * level
         if let s = big[name] { duck(s) }
-        v.player.scheduleBuffer(b, at: nil)
-        v.player.play()
+        // Kênh luôn mở sẵn, chỉ thay tiếng đang phát: khỏi gọi play() dồn dập, dễ văng khi hệ âm thanh vừa ngắt
+        v.player.scheduleBuffer(b, at: nil, options: .interrupts)
+        if !v.player.isPlaying {
+            guard engine.isRunning, v.player.engine != nil else { return }
+            v.player.play()
+        }
         v.rank = rank
         v.until = now + Double(b.frameLength) / b.format.sampleRate / Double(rate)
     }

@@ -72,6 +72,13 @@ if [[ -n "${SHOT_LIST:-}" ]]; then
       sleep "${SHOT_DEMO_GAP:-2}"
       lim 40 xcrun simctl io "$UDID" screenshot --type=jpeg "$DOUT/$(printf %03d $i)_$(( $(date +%s) - T0 ))s.jpg" >/dev/null || true
     done
+    # SHOT_DEMO_LOOP="6": mở lại app từng ấy lần, mỗi lần 70 giây, để bắt lỗi hiếm
+    for i in $(seq 1 "${SHOT_DEMO_LOOP:-0}"); do
+      lim 30 xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+      lim 90 xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo 1 -AppleLanguages "(vi)" >/dev/null || true
+      sleep 70
+      lim 40 xcrun simctl io "$UDID" screenshot --type=jpeg "$DOUT/loop_$i.jpg" >/dev/null || true
+    done
     sips -Z 640 "$DOUT"/*.jpg >/dev/null 2>&1 || true
     ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep "$GAME_NAME" | tail -3 || true
     # App văng thì in lý do và các hàm đang chạy thành annotation
