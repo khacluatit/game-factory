@@ -25,7 +25,7 @@ enum NightCard: String, CaseIterable, Codable {
         case .tower: m.towerDamage += [0.25, 0.45, 0.7][i]
         case .reload: m.towerRate += [0.18, 0.36, 0.55][i]
         case .shot: m.shotPierce += i + 1; m.towerDamage += [0.08, 0.14, 0.2][i]
-        case .range: m.towerRange += [0.15, 0.3, 0.45][i]
+        case .range: m.towerRange += [0.12, 0.24, 0.36][i]
         case .fire: m.burn += [0.25, 0.4, 0.6][i]
         case .twin: m.twin += [0.2, 0.35, 0.5][i]
         case .wall: m.fenceHP += [0.35, 0.7, 1.1][i]

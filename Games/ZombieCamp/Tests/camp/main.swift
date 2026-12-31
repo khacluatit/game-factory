@@ -14,8 +14,9 @@ let players = [
     Player(name: "Cay, 7 lan/ngay", react: 0.3, err: 4, idle: 0, hours: [7, 10, 13, 16, 19, 21, 23], tries: 10, minutes: 25),
 ]
 
-func fight(_ b: Balance, _ p: Player, seed: UInt64, losses: Int, oneTower: Bool) -> Int {
+func fight(_ b: Balance, _ p: Player, seed: UInt64, losses: Int, oneTower: Bool, camp: Camp? = nil) -> Int {
     let g = GameLogic(balance: b, seed: seed, losses: losses)
+    if let c = camp { g.apply(c.treeMods); g.setAlly(c.nightAlly.map { AllyBook.make($0.look, bond: c.bond($0)) }) }
     var r = SeededRandom(seed: seed &* 7919 &+ 13)
     g.collectAllNow()
     let plan: [BuildKind?] = oneTower ? [.fence, .fence, .tower, nil] : [nil, nil, .tower, .tower]
@@ -41,6 +42,7 @@ func fight(_ b: Balance, _ p: Player, seed: UInt64, losses: Int, oneTower: Bool)
             timer -= 0.05
             if timer <= 0 {
                 timer = p.react * Double.random(in: 0.6...1.4, using: &r)
+                if g.enemies.count > 3 { _ = g.useSkill() }
                 if Double.random(in: 0..<1, using: &r) >= p.idle, let e = g.mostDangerous {
                     let q = Vec(x: e.pos.x + Double.random(in: -p.err...p.err, using: &r), y: e.pos.y + Double.random(in: -p.err...p.err, using: &r))
                     g.moveHero(to: q.distance(to: e.pos) < 46 ? Vec(x: e.pos.x + (g.heroPos.x < e.pos.x ? -48 : 48), y: e.pos.y + 4) : q)
@@ -76,7 +78,38 @@ func errandTime(_ b: Balance, _ kind: BoardTask.Kind, _ p: Player, seed: UInt64)
     return (false, t)
 }
 
-struct Log { var fire: [Int] = [], stage: [Int] = [], hero: [Int] = [], people: [Int] = [], stars: [Int] = []; var idleSessions = 0, sessions = 0, upgrades = 0, battles = 0, wins = 0; var chapters: [Int] = [], boardPlayed = 0, boardOK = 0; var endGoods = Goods(); var mood = 0.0; var firstUp = 0 }
+struct Log { var nights = 0, tree: [Int] = [], tier: [Int] = []; var fire: [Int] = [], stage: [Int] = [], hero: [Int] = [], people: [Int] = [], stars: [Int] = []; var idleSessions = 0, sessions = 0, upgrades = 0, battles = 0, wins = 0; var chapters: [Int] = [], boardPlayed = 0, boardOK = 0; var endGoods = Goods(); var mood = 0.0; var firstUp = 0 }
+
+/// Một lượt Gác đêm trong ngày của người chơi; trả về số giây đã chơi.
+func watch(_ c: Camp, _ p: Player, seed: UInt64) -> Double {
+    c.edit { var n = $0.night ?? NightSave(); n.ally = $0.people[Int(seed % UInt64($0.people.count))].id; n.pick = max(1, n.tier - Int(seed % 2)); $0.night = n }
+    let run = c.startNight(law: c.law(Int(seed % 7)), seed: seed), g = run.game
+    var t = 0.0, timer = 0.0, r = SeededRandom(seed: seed)
+    func ready() {
+        for s in 0..<4 { if let x = g.buildings[s], x.alive, x.hp < x.maxHP * 0.6 { _ = g.repair(s) } }
+        for s in [2, 3, 0, 1] where g.canBuild(at: s) { _ = g.build(s >= 2 && g.canAfford(.tower) ? .tower : .fence, at: s) }
+        for s in [2, 3, 0, 1] { _ = g.upgrade(s) }
+        g.startWave()
+    }
+    ready()
+    loop: while t < 900 {
+        switch g.phase {
+        case .won, .lost: break loop
+        case .draft: run.deal(); t += 5; run.pick(run.offer.max { (run.cards[$0] ?? 0) + (run.hint($0) == nil ? 0 : 1) < (run.cards[$1] ?? 0) + (run.hint($1) == nil ? 0 : 1) }!)
+        case .rest: t += 3; ready()
+        default:
+            timer -= 0.05
+            if timer <= 0 {
+                timer = p.react * Double.random(in: 0.6...1.4, using: &r)
+                if Double.random(in: 0..<1, using: &r) >= p.idle, let e = g.mostDangerous { g.moveHero(to: Vec(x: e.pos.x + (g.heroPos.x < e.pos.x ? -48 : 48), y: e.pos.y + 4)) }
+                if g.enemies.count > 3 { _ = g.useSkill() }
+            }
+            g.step(0.05); t += 0.05; _ = g.drainEvents()
+        }
+    }
+    c.finishNight(run)
+    return t
+}
 
 func live(_ p: Player, days: Int, seed: UInt64) -> (Log, Camp) {
     var log = Log(), now = 0.0
@@ -87,6 +120,10 @@ func live(_ p: Player, days: Int, seed: UInt64) -> (Log, Camp) {
         for q in Place.work where c.harvest(q) > 0 { did = true }
         for t in DailyTask.allCases where c.claim(t) { did = true }
         if c.claimBonus() { did = true }
+        for n in 1...24 where c.buyNode(n) { did = true }
+        for a in Camp.Album.allCases where c.claimAlbum(a) != nil { did = true }
+        while c.night.tree.count == 24, c.feedFlame() { did = true }
+        if c.night.dish == nil, let d = Dish.allCases.filter({ c.canCook($0) }).randomElement() { c.cook(d) }
         while c.claimBook() != nil { did = true }
         if c.openChapter() != nil { did = true; log.chapters.append(Int(now / 86400) + 1) }
         if c.answerTalk() != nil { did = true }
@@ -111,7 +148,16 @@ func live(_ p: Player, days: Int, seed: UInt64) -> (Log, Camp) {
             var useful = c.claimGift()
             if manage() { useful = true }
             var left = p.minutes * 60, fights = 0, miss = 0
+            var nights = 0
             while left > 0 {
+                // Kẹt ải thì gác đêm lấy Than hồng
+                if c.nightOpen, left > 240, nights < 4, miss > 0 || !c.canPlay(c.frontier) || nights == 0 {
+                    k += 1; nights += 1; log.nights += 1
+                    let s = watch(c, p, seed: k)
+                    now += s; left -= s; useful = true; miss = 0
+                    if manage() { useful = true }
+                    continue
+                }
                 // Việc trên bảng trinh sát, xen giữa các ải
                 if fights >= p.tries || fights % 2 == 1, let t = c.state.board?.first {
                     k += 1
@@ -126,7 +172,7 @@ func live(_ p: Player, days: Int, seed: UInt64) -> (Log, Camp) {
                     let star = miss < 2 && !new ? c.state.stars.firstIndex { $0 > 0 && $0 < 3 } : nil
                     let s = new && miss < 3 ? f : star ?? top
                     k += 1
-                    let got = fight(c.battle(s), p, seed: k, losses: c.state.losses[s], oneTower: star != nil)
+                    let got = fight(c.battle(s), p, seed: k, losses: c.state.losses[s], oneTower: star != nil, camp: c)
                     log.battles += 1
                     if got > 0 { log.wins += 1; let w = c.won(s, stars: got); if w.first || w.newStars { useful = true } } else { c.lost(s); miss += 1 }
                     fights += 1
@@ -137,7 +183,7 @@ func live(_ p: Player, days: Int, seed: UInt64) -> (Log, Camp) {
             }
             if !useful { log.idleSessions += 1 }
         }
-        log.fire.append(c.level(.fire)); log.stage.append(c.state.stars.filter { $0 > 0 }.count); log.hero.append(c.heroLevel); log.people.append(c.state.people.count); log.stars.append(c.state.stars.reduce(0, +))
+        log.tree.append(c.night.tree.count + c.flame); log.tier.append(c.night.tier); log.fire.append(c.level(.fire)); log.stage.append(c.state.stars.filter { $0 > 0 }.count); log.hero.append(c.heroLevel); log.people.append(c.state.people.count); log.stars.append(c.state.stars.reduce(0, +))
     }
     log.endGoods = c.state.goods; log.mood = c.state.mood
     return (log, c)
@@ -283,13 +329,13 @@ do {
 if bad > 0 { exit(1) }
 
 let marks = [1, 2, 3, 5, 7, 10, 14, 21, 30, 45]
-func report(_ title: String, n: Int = 12, days: Int = 45) {
+func report(_ title: String, n: Int = 4, days: Int = 45) {
     print("== \(title)")
     for p in players {
         let l = (1...n).map { live(p, days: days, seed: UInt64($0)).0 }
         func avg(_ f: (Log) -> [Int]) -> String { marks.map { d in String(format: "%.0f", Double(l.map { f($0)[d - 1] }.reduce(0, +)) / Double(n)) }.joined(separator: "/") }
         let tot = { (f: (Log) -> Int) in l.map(f).reduce(0, +) }
-        print("\(p.name): lua \(avg { $0.fire }) | ai \(avg { $0.stage }) | hero \(avg { $0.hero }) | nguoi \(avg { $0.people }) | sao \(avg { $0.stars }) | tran \(tot { $0.battles } / n) thang \(tot { $0.wins } * 100 / max(1, tot { $0.battles }))% | phien khong co gi de lam \(tot { $0.idleSessions } * 100 / tot { $0.sessions })% | so tay xong ngay \(l[0].chapters) | viec bang \(tot { $0.boardPlayed } / n) dat \(tot { $0.boardOK } * 100 / max(1, tot { $0.boardPlayed }))% | cuoi go/sat/an \(tot { $0.endGoods.wood } / n)/\(tot { $0.endGoods.iron } / n)/\(tot { $0.endGoods.food } / n) vui \(Int(l[0].mood))")
+        print("\(p.name): lua \(avg { $0.fire }) | ai \(avg { $0.stage }) | hero \(avg { $0.hero }) | nguoi \(avg { $0.people }) | sao \(avg { $0.stars }) | cay+ngon lua \(avg { $0.tree }) | bac \(avg { $0.tier }) | gac dem \(tot { $0.nights } / n) | tran \(tot { $0.battles } / n) thang \(tot { $0.wins } * 100 / max(1, tot { $0.battles }))% | phien khong co gi de lam \(tot { $0.idleSessions } * 100 / tot { $0.sessions })% | so tay xong ngay \(l[0].chapters) | viec bang \(tot { $0.boardPlayed } / n) dat \(tot { $0.boardOK } * 100 / max(1, tot { $0.boardPlayed }))% | cuoi go/sat/an \(tot { $0.endGoods.wood } / n)/\(tot { $0.endGoods.iron } / n)/\(tot { $0.endGoods.food } / n) vui \(Int(l[0].mood))")
     }
 }
 print("moc ngay \(marks)")
