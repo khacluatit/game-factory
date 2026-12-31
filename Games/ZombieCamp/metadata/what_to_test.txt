@@ -1,3 +1,13 @@
+Bản 0.8.4: cân lại tỉ lệ kích thước ở mọi màn, cả 2D lẫn 3D.
+
+- Trận đánh: Minh, đồng đội và zombie cùng một thang đo. Tháp gác cao hơn hẳn người, Hàng rào thấp hơn vai, Hắt Xì nhỏ con, Cà Kheo cao lêu nghêu, trùm to gấp rưỡi. Theo là trẻ con nên thấp hơn người lớn.
+- Bản 3D: người và đồ nhặt nhỏ lại, không còn che Tháp và ô xây.
+- Trại: Lửa trại, bảng việc và radio nhỏ lại cho cân với người.
+- Bảng vào ải: hình các loại zombie bằng nhau và đủ số lượng.
+- iPhone màn nhỏ: bóng đồ và nhân vật không còn bị che.
+
+Nhờ bạn để ý: còn hình nào to hoặc nhỏ bất thường không? Chụp màn hình gửi giúp.
+
 Bản 0.8.3: thử trận đánh bằng hình 3D.
 
 - Bật ở Trại > Cài đặt > "Hình trận đánh", hoặc bấm Tạm dừng ngay trong trận để đổi qua lại 2D và 3D. Mặc định vẫn là 2D. Luật chơi, độ khó và bản lưu không đổi.

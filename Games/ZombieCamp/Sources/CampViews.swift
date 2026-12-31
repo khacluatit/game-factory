@@ -202,7 +202,7 @@ struct CampLabels: View {
                     PlaceTag(place: p).scaleEffect(k).position(shift(stage.project(s.at), 15))
                     if stock(p) >= 1 {
                         HarvestBubble(place: p, have: stock(p)).scaleEffect(k)
-                            .position(shift(stage.places[p].map { stage.top($0) } ?? stage.project(s.at, up: 3), -14))
+                            .position(clear(shift(stage.places[p].map { stage.top($0) } ?? stage.project(s.at, up: 3), -14)))
                     }
                 }
             }
@@ -220,6 +220,12 @@ struct CampLabels: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// Máy thấp: bóng đồ không chui xuống dưới hai hàng số liệu ở trên cùng.
+    private func clear(_ p: CGPoint) -> CGPoint {
+        let line: CGFloat = 138
+        return shortScreen && model.ftu == .done && p.y < line && p.y > line - 60 ? CGPoint(x: p.x, y: line) : p
     }
 
     private func stock(_ p: Place) -> Int {
