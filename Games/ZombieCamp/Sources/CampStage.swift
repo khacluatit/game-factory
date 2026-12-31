@@ -192,7 +192,7 @@ final class CampStage: NSObject, ObservableObject {
                 v.append(SCNVector3(x, Self.height(x, z), z))
                 t.append(CGPoint(x: x / 8.4, y: z / 8.4))
                 // Trong trại cỏ tươi; qua hàng rào thì héo dần thành đất chết
-                let q = min(1, max(0, (Self.edge(x, z) - 0.98) / 0.42)), dead = SIMD3(0.6, 0.55, 0.62)
+                let q = min(1, max(0, (Self.edge(x, z) - 0.96) / 0.3)), dead = SIMD3(0.4, 0.33, 0.42)
                 let c = SIMD3(1.0, 1, 1) + (dead - SIMD3(1, 1, 1)) * (q * q * (3 - 2 * q))
                 tone += [Float(c.x), Float(c.y), Float(c.z)]
                 let dx = (Self.height(x + e, z) - Self.height(x - e, z)) / (2 * e), dz = (Self.height(x, z + e) - Self.height(x, z - e)) / (2 * e)
@@ -303,7 +303,7 @@ final class CampStage: NSObject, ObservableObject {
         for i in -3...3 { add("fence", SIMD2(Double(i) * 2.35, -10.3 + Double(abs(i)) * 0.22), 2.5) }
         for x in [-6.6, -4.4, 4.4, 6.6] { add("fence", SIMD2(x, 10.2 - abs(x) * 0.13), 2.4) }
         // Xác xe, nhà hoang, rào gai, mắt rình: đặt trước, cây mọc quanh
-        for (name, x, z, w) in [("w_bus", -5.2, -13.3, 4.4), ("w_house", 5.4, -14.2, 4.6), ("w_car", 0.6, -12.7, 3.1), ("w_eyes", -9.6, -10.4, 2.3), ("w_eyes", 9.5, -11.2, 2.1), ("w_crows", 2.9, -12.1, 1.7), ("w_sign", -2.2, -12, 1.5),
+        for (name, x, z, w) in [("w_bus", -5.2, -13.3, 4.4), ("w_house", 5.4, -14.2, 4.6), ("w_car", 0.6, -12.7, 3.1), ("w_eyes", -7.6, -11.7, 2.3), ("w_eyes", 7.7, -11.9, 2.2), ("w_sign", -2.3, -11.6, 1.6), ("w_eyes", 2.9, -11.2, 1.7),
                                 ("w_thorn", -9.3, -5.6, 2.3), ("w_face", 10.3, -6.4, 3.4), ("w_claw", -10.6, -1.8, 3.6), ("w_eyes", 9.9, 1.6, 2.1), ("w_stump", -9.9, 3.2, 2), ("w_barb", 9.4, 6, 2.6), ("w_claw", 10.8, 9.2, 3.4), ("w_eyes", -9.4, 7.6, 2.1),
                                 ("w_sign", 3.6, 12.6, 1.6), ("w_barb", -4.4, 12.4, 2.6), ("w_tent", 7.4, 12.6, 2.9), ("w_tires", -7.8, 13, 2.1), ("w_lamp", -2.6, 14.6, 2), ("w_log", 5.2, 15, 2.4)] {
             let s = add(name, SIMD2(x, z), w)
@@ -355,9 +355,9 @@ final class CampStage: NSObject, ObservableObject {
     private struct Lurker { let s: Sprite; let from, to: Double; let speed: Double; var dir: Double; var wait = 0.0 }
     private var lurkers: [Lurker] = []
     private func buildLurkers() {
-        for (i, p) in [(-9.0, 1.0, -13.4), (2, 10, -14.4), (-5, 6, -16.6), (-15, -11, -5.5), (11, 15, -3)].enumerated() {
+        for (i, p) in [(-6.4, 1.5, -11.35), (-1, 6.6, -12.3), (-8.5, 0, -14.9), (1.5, 8.5, -15.6)].enumerated() {
             let s = add("sham_walk1", SIMD2(i % 2 == 0 ? p.0 : p.1, p.2), 2.7, shadow: false)
-            s.dim = 0.4
+            s.dim = 0.5
             lurkers.append(Lurker(s: s, from: p.0, to: p.1, speed: 0.32 + 0.07 * Double(i), dir: i % 2 == 0 ? 1 : -1))
         }
     }
@@ -370,7 +370,7 @@ final class CampStage: NSObject, ObservableObject {
         for m in mists {
             let q = still ? 0 : sin(clock * 0.16 + m.phase) * 2.6
             m.node.position = SCNVector3(m.x + q, Self.height(m.x, m.z) + 1.1, m.z)
-            m.node.opacity = CGFloat(0.62 - 0.26 * night)
+            m.node.opacity = CGFloat(0.5 - 0.26 * night)
         }
         guard !still else { return }
         for i in lurkers.indices {
