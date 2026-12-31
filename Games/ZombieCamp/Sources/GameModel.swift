@@ -241,6 +241,7 @@ final class GameModel: ObservableObject {
         demoWait -= dt
         guard demoWait <= 0 else { return }
         demoWait = CampModel.stress ? 0.3 : 1.6
+        if CampModel.stress, errand != nil, fighting, Int.random(in: 0..<6) == 0 { goHome(); demoWait = 3; return }
         switch phase {
         case .prep:
             if !game.allCollected { game.collectAllNow(); flush() } else if game.standing == 0 { _ = game.build(.tower, at: 2); _ = game.build(.tower, at: 3); flush() } else { startWave() }
