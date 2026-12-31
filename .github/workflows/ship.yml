@@ -154,7 +154,7 @@ jobs:
           TMP=$(mktemp -d); cp -R "$D" "$TMP/"
           cd "$TMP" && git init -q && git checkout -q -b "shots/${{ env.GAME }}"
           git -c user.name=ci -c user.email=ci@local add -A && git -c user.name=ci -c user.email=ci@local commit -q -m "screenshots ${{ github.sha }}"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "shots/${{ env.GAME }}"
+          git config http.postBuffer 157286400; for k in 1 2 3 4; do git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "shots/${{ env.GAME }}" && break; [ $k = 4 ] && exit 1; sleep 15; done
 
       - name: Lưu log + screenshot
         if: always()
