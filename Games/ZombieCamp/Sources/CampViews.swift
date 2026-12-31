@@ -1024,6 +1024,7 @@ struct StageSheet: View {
             }
             if c.canPlay(stage) {
                 Text(T("Đồ nhặt trong ải chỉ dùng trong ải đó.", "Loot found in a stage stays in that stage.")).font(Theme.hand(17))
+                if c.nightOpen { BuddyPicker() }
                 BigButton(title: stars == 0 ? T("Vào trận", "Fight") : T("Đánh lại", "Play again"), height: 62, size: 27) {
                     model.panel = nil
                     game.play(stage: stage)

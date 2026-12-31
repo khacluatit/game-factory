@@ -205,6 +205,39 @@ struct NightButton: View {
 
 private func portrait(_ look: Int) -> String { look == 0 ? "tu_walk2" : "p_\(look)" }
 
+/// Chọn một người trong trại đi cùng: dùng chung cho Gác đêm và đi ải.
+struct BuddyPicker: View {
+    @EnvironmentObject var model: CampModel
+    var body: some View {
+        let c = model.camp, n = c.night
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(T("Ai đi cùng?", "Who's coming?")).font(Theme.title(17))
+                Spacer()
+                if let a = c.nightAlly { Text(AllyBook.about(a.look)).font(Theme.hand(16)).lineLimit(1).minimumScaleFactor(0.6) } else { Text(T("Chạm để rủ một người", "Tap someone to invite")).font(Theme.hand(16)).foregroundColor(Theme.danger) }
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(c.state.people.filter { !($0.id == 0 && c.scoutAway) }, id: \.id) { p in
+                        Button { model.setAlly(p.id) } label: {
+                            VStack(spacing: -2) {
+                                Image(portrait(p.look)).resizable().scaledToFit().frame(width: 52, height: 54)
+                                HStack(spacing: 1) {
+                                    Image("heart").resizable().scaledToFit().frame(width: 14)
+                                    Text("\(c.bond(p))").font(Theme.title(13))
+                                }
+                            }
+                            .frame(width: 64, height: 80).panel(n.ally == p.id ? Theme.yellow : Theme.white, radius: 14, line: n.ally == p.id ? 4 : 2).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain).accessibilityLabel(p.name)
+                    }
+                }
+                .padding(4)
+            }
+        }
+    }
+}
+
 struct NightSheet: View {
     @EnvironmentObject var model: CampModel
     var body: some View {
@@ -231,31 +264,7 @@ struct NightSheet: View {
                 }
                 .padding(.horizontal, 12).frame(height: 68).panel(radius: 16)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(T("Ai đi cùng?", "Who's coming?")).font(Theme.title(17))
-                    Spacer()
-                    if let a = c.nightAlly { Text(AllyBook.about(a.look)).font(Theme.hand(16)).lineLimit(1).minimumScaleFactor(0.6) }
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(c.state.people.filter { !($0.id == 0 && c.scoutAway) }, id: \.id) { p in
-                            Button { model.setAlly(p.id) } label: {
-                                VStack(spacing: -2) {
-                                    Image(portrait(p.look)).resizable().scaledToFit().frame(width: 52, height: 54)
-                                    HStack(spacing: 1) {
-                                        Image("heart").resizable().scaledToFit().frame(width: 14)
-                                        Text("\(c.bond(p))").font(Theme.title(13))
-                                    }
-                                }
-                                .frame(width: 64, height: 80).panel(n.ally == p.id ? Theme.yellow : Theme.white, radius: 14, line: n.ally == p.id ? 4 : 2).contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain).accessibilityLabel(p.name)
-                        }
-                    }
-                    .padding(4)
-                }
-            }
+            BuddyPicker()
             HStack(spacing: 8) {
                 chip(n.dish.flatMap { Dish(rawValue: $0) }.map { "d_\($0.rawValue)" } ?? "i_food", n.dish.flatMap { Dish(rawValue: $0)?.name } ?? T("Nấu món", "Cook"), false) { model.panel = .cook }
                 chip("firetree", T("Cây Lửa", "Fire Tree"), c.treeDot) { model.panel = .tree }

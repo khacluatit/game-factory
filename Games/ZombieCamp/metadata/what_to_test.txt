@@ -1,4 +1,8 @@
-Bản 0.8.1: ngoài trại nguy hiểm hơn.
+Bản 0.8.2: rủ đồng đội ngay ở màn vào ải.
+
+- Vượt ải 2 là rủ được một người đi cùng. Chọn ở màn vào ải hoặc màn Gác đêm; trong trận bấm nút hình tròn góc phải để tung chiêu của họ.
+
+Từ bản 0.8.1: ngoài trại nguy hiểm hơn.
 
 - Qua hàng rào giờ là rừng chết: sương mù, xe hỏng, nhà hoang, mắt vàng rình trong bụi, bóng zombie đi qua đi lại. Trong trại vẫn ấm và yên.
 - Sân đánh trận đổi cảnh theo chương: rừng chết, ngoại ô, khu công nghiệp, vành đai lạnh. Gác đêm mỗi lượt một cảnh.
