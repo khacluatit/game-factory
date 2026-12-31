@@ -1,0 +1,1 @@
+Mô hình 3D dựng bằng code (Three.js). kho.html xem khối và đóng gói; pack.mjs chạy nó bằng Chrome rồi ghi Resources/cast3d.bin và hatch3d.png. Đường dẫn trong pack.mjs là của máy làm việc, sửa lại khi dùng.

@@ -1,0 +1,19 @@
+<!DOCTYPE html><meta charset=utf-8><style>body{margin:0}</style><canvas id=c width=1500 height=700></canvas>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+<script type=module>
+import * as T from 'three';import {U,dress,flameMat,fine} from './ink.js';import * as C from './cast.js';
+const R=new T.WebGLRenderer({canvas:c,antialias:true,stencil:true,preserveDrawingBuffer:true});R.setSize(1500,700,false);const S=new T.Scene();S.background=new T.Color('#cfe0b0');U.sky.value.set('#cfe0b0');U.far.value=99;U.fire.value.set(0,1,99);
+const cam=new T.PerspectiveCamera(22,1500/700,1,99);const a=.73,D=26;cam.position.set(0,Math.sin(a)*D+1,Math.cos(a)*D);cam.lookAt(0,1,0);
+const L=[C.runner().root,C.runner().root,dress(C.towerGeo()),dress(C.rubbleGeo()),dress(C.woodGeo()),dress(C.wreckGeo()),dress(C.wreckGeo())];L.forEach((o,i)=>{o.position.x=[-8,-6,-3,0,2.4,5.2,8.4][i];S.add(o)});L[1].rotation.y=1.2;L[5].rotation.y=.6;L[6].rotation.y=2.6;
+R.render(S,cam);
+const flat=J=>{const N=['root','hip','body','head','armL','foreL','armR','foreR','legL','legR'],par={hip:0,body:1,head:2,armL:2,foreL:4,armR:2,foreR:6,legL:1,legR:1};return N.map((n,i)=>({parent:par[n]??-1,pos:J[n].position.toArray(),geos:J[n].children.filter(g=>g.isGroup&&g.children[0]?.isMesh&&g.children[0].geometry.attributes.rim).map(g=>g.children[0].geometry)}))};
+const one=g=>[{parent:-1,pos:[0,0,0],geos:[g]}];
+window.pack=()=>{fine.k=.6;const cf=C.campfire(),v=C.minhVip(),M={minh:flat(C.minh()),minhvip:flat(v),lude0:flat(C.lude(0)),lude1:flat(C.lude(1)),runner:flat(C.runner()),gate:flat(C.gatekeeper()),fire:one(cf.group.children[0].children[0].geometry),flame:one(cf.flame.geometry),torch:one(v.torch.children[0].geometry),tower:one(C.towerGeo()),fence:one(C.fenceGeo()),rubble:one(C.rubbleGeo()),wood:one(C.woodGeo()),wreck:one(C.wreckGeo())};
+const out=[],F=x=>{const b=new Uint8Array(new Float32Array([x]).buffer);out.push(...b)},W=x=>out.push(x&255,x>>8&255,x>>16&255,x>>>24);const info=[];
+W(0x4433435a);W(Object.keys(M).length);const s=x=>Math.round(255*Math.min(1,Math.max(0,x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055)));
+for(const[k,J]of Object.entries(M)){const V=[],I=[],seen=new Map();J.forEach((j,ji)=>{for(const g of j.geos){const A=g.attributes,map=[];for(let i=0;i<A.position.count;i++){const v=[];for(const n of['position','normal','rim'])for(let q=0;q<3;q++)v.push(+A[n].array[i*3+q].toFixed(4));const lin=k==='flame'||k==='torch';for(let q=0;q<3;q++){const x=A.color.array[i*3+q];v.push(lin?Math.round(x*255):s(x))}v.push(Math.round(A.kind.array[i*2]*200),A.kind.array[i*2+1],ji);const key=v.join();let id=seen.get(key);if(id===undefined){id=V.length;seen.set(key,id);V.push(v)}map.push(id)}const x=g.index.array;for(let t=0;t<x.length;t+=3){const p=map[x[t]],q=map[x[t+1]],r=map[x[t+2]];if(p!==q&&q!==r&&p!==r)I.push(p,q,r)}}});
+for(let i=0;i<16;i++)out.push(k.charCodeAt(i)||0);W(J.length);W(V.length);W(I.length);info.push(k+' '+V.length+' '+I.length/3);for(const j of J){W(j.parent);j.pos.forEach(F)}
+for(const v of V){for(let q=0;q<9;q++)F(v[q]);out.push(v[9],v[10],v[11],255,v[12],v[13],v[14],0)}for(const i of I)W(i)}
+let b='';for(let i=0;i<out.length;i+=8192)b+=String.fromCharCode(...out.slice(i,i+8192));return{bin:btoa(b),info:info.join('\n'),hatch:U.hatch.value.image.toDataURL('image/png')}};
+window.ok=1;
+</script>

@@ -1,0 +1,8 @@
+import {chromium} from 'playwright';import http from 'http';import fs from 'fs';
+const S='/home/claude/demo/site/',ty={html:'text/html',js:'text/javascript',png:'image/png',jpg:'image/jpeg'};
+http.createServer((q,r)=>{const f=S+(q.url==='/'?'index.html':q.url.slice(1));if(!fs.existsSync(f)){r.writeHead(404);return r.end()}r.writeHead(200,{'content-type':ty[f.split('.').pop()]});r.end(fs.readFileSync(f))}).listen(8124);
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--no-sandbox']});
+const p=await b.newPage({viewport:{width:430,height:860},deviceScaleFactor:1.5});p.on('console',m=>/error|warn/i.test(m.type())&&console.log(m.text().slice(0,900)));p.on('pageerror',e=>console.log('ERR',e.message));
+await p.route('**/cdn.jsdelivr.net/**',r=>r.fulfill({path:'/home/claude/demo/node_modules/three/build/'+r.request().url().split('/').pop(),contentType:'text/javascript'}));await p.route('**/fonts.g*/**',r=>r.abort());
+p.setDefaultTimeout(120000);await p.setViewportSize({width:1500,height:700});await p.goto('http://localhost:8124/kho.html');await p.waitForFunction(()=>window.ok);await p.screenshot({path:'/home/claude/demo/kho.png'});
+if(process.argv[2]){const r=await p.evaluate(()=>pack());console.log(r.info);const O=process.argv[2];fs.writeFileSync(O+'/cast3d.bin',Buffer.from(r.bin,'base64'));fs.writeFileSync(O+'/hatch3d.png',Buffer.from(r.hatch.split(',')[1],'base64'))}await b.close();process.exit()
