@@ -35,7 +35,7 @@ struct Fighter: Codable, Equatable {
 /// Mọi con số cân bằng để một chỗ.
 enum WorldRule {
     static let levelGain = 1.012, starGain = 1.02
-    static let edge = 1.15
+    static let edge = 1.18
     static let costBase = 20.0, costGrow = 1.10
     static let starCost = [10, 20, 40, 80, 160]
     /// Trần cấp mỗi mùa 14 ngày: người nạp chạm trần sớm, người cày chay đuổi theo.
@@ -81,7 +81,7 @@ struct Site: Equatable {
     ]
     /// Vòng sau cả bản đồ khó thêm, để không bao giờ hết việc.
     func holder(lap: Int) -> WorldCamp {
-        WorldCamp(temper: camp, team: camp.squad.map { Fighter(look: $0, level: level + 8 * lap, star: min(5, star + lap)) })
+        WorldCamp(temper: camp, team: camp.squad.prefix(lap > 0 ? 3 : min(3, id + 1)).map { Fighter(look: $0, level: level + 8 * lap, star: min(5, star + lap)) })
     }
 }
 
@@ -137,6 +137,7 @@ enum RaidEvent {
 final class RaidGame {
     static let beacon = Vec(x: 195, y: 170)
     static let length = 90.0
+    static let zeal = 1.10
     private(set) var units: [RaidUnit] = []
     private(set) var time = 0.0
     /// Lửa ở đài: đầy là chiếm được điểm.
@@ -151,10 +152,11 @@ final class RaidGame {
     init(mine: [Fighter], camp: WorldCamp, station: Int = 0, seed: UInt64) {
         rng = SeededRandom(seed: seed)
         let lead = { (t: [Fighter]) in t.isEmpty ? 1 : t.map { WorldRule.might($0) }.reduce(0, +) / Double(t.count) }
-        let extra = pow(1 + 0.01 * Double(station), 0.25)
+        // Bên đột kích hăng hơn bên ngồi giữ, bù cho Tháp và zombie dọc đường
+        let extra = pow(1 + 0.01 * Double(station), 0.25) * Self.zeal
         add(side: 0, look: -1, role: nil, star: 0, at: Vec(x: 195, y: 760), hp: 400, damage: 24, range: 62, speed: 118, k: lead(mine) * extra)
         for (i, f) in mine.enumerated() { add(f, side: 0, at: Vec(x: [130, 260, 195][i % 3], y: 790), k: extra) }
-        add(side: 1, look: -2, role: nil, star: 0, at: Vec(x: 195, y: 215), hp: 380, damage: 20, range: 62, speed: 96, k: lead(camp.team))
+        add(side: 1, look: -2, role: nil, star: 0, at: Vec(x: 195, y: 215), hp: 330, damage: 17, range: 62, speed: 96, k: lead(camp.team))
         for (i, f) in camp.team.enumerated() { add(f, side: 1, at: Vec(x: [115, 275, 195][i % 3], y: i == 2 ? 130 : 235)) }
         let k = lead(camp.team)
         let walls: [(Double, Double, Bool)]
@@ -166,10 +168,10 @@ final class RaidGame {
         case .wind: walls = []
         case .light: walls = [(195, 330, false)]
         }
-        for w in walls { add(side: 1, look: w.2 ? -5 : -4, role: nil, star: 0, at: Vec(x: w.0, y: w.1), hp: w.2 ? 420 : 260, damage: w.2 ? 0 : 15, range: w.2 ? 0 : 165, speed: 0, k: k) }
+        for w in walls { add(side: 1, look: w.2 ? -5 : -4, role: nil, star: 0, at: Vec(x: w.0, y: w.1), hp: w.2 ? 420 : 260, damage: w.2 ? 0 : 11, range: w.2 ? 0 : 165, speed: 0, k: k) }
         // Zombie ngủ gật giữa đường, đánh bất cứ ai lại gần
         for i in 0..<(camp.temper == .forest ? 5 : 3) {
-            add(side: 2, look: -3, role: nil, star: 0, at: Vec(x: 80 + Double.random(in: 0..<230, using: &rng), y: 520 - Double(i % 3) * 45), hp: 90, damage: 9, range: 40, speed: 42, k: k)
+            add(side: 2, look: -3, role: nil, star: 0, at: Vec(x: 80 + Double.random(in: 0..<230, using: &rng), y: 520 - Double(i % 3) * 45), hp: 80, damage: 6, range: 40, speed: 42, k: k)
         }
     }
 
@@ -178,7 +180,7 @@ final class RaidGame {
         next += 1
     }
     private func add(_ f: Fighter, side: Int, at p: Vec, k extra: Double = 1) {
-        let b: (Double, Double, Double) = f.role == .strike ? (300, 27, 66) : f.role == .guardian ? (470, 18, 66) : (290, 18, 165)
+        let b: (Double, Double, Double) = f.role == .strike ? (370, 30, 66) : f.role == .guardian ? (460, 19, 66) : (300, 19, 165)
         add(side: side, look: f.look, role: f.role, star: f.star, at: p, hp: b.0, damage: b.1, range: b.2, speed: 98, k: WorldRule.might(f) * extra)
         units[units.count - 1].skillLeft = side == 0 ? 4 : 9
     }

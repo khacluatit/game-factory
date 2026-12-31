@@ -34,6 +34,13 @@ func rate(_ mine: [Fighter], _ camp: WorldCamp, _ b: Bot, _ n: Int = 300) -> (In
     return (w * 100 / n, t / Double(n))
 }
 let me = bots[1]
+let bench = [0, 1, 2, 12, 3, 10, 7, 9, 5, 4, 8, 6, 11]
+/// Luyện đội chính trước; chạm trần thì luyện người dự bị để có đội khắc chế.
+func order(_ s: WorldSave, _ b: Bot, _ now: Double) -> [Int] {
+    let cap = WorldRule.cap(season: s.season(now)), main = s.team.sorted { s.fighter($0).level < s.fighter($1).level }
+    if s.fighter(main[0]).level < cap { return main }
+    return bench.filter { s.fighter($0).level < cap }
+}
 let mix = [0, 1, 2]
 print("== A. Tran ngang suc va khac che (cap 15, sao 1)")
 for t in Temper.allCases {
@@ -71,9 +78,9 @@ for b in bots {
                 free += s.finish(site, won: r.won, day: day)
                 // Thua thì đánh lại điểm cũ lấy đồ
                 if !r.won { free += s.finish(Site.all[0], won: s.held.contains(0), day: day) }
-                for l in s.team.sorted(by: { s.fighter($0).level < s.fighter($1).level }) { _ = s.train(l, now: now + Double(k) * 180) }
+                for l in order(s, b, now) { _ = s.train(l, now: now + Double(k) * 180) }
             }
-            for _ in 0..<3 { _ = s.settle(now + 10800); for l in s.team.sorted(by: { s.fighter($0).level < s.fighter($1).level }) { _ = s.train(l, now: now + 10800) } }
+            for _ in 0..<3 { _ = s.settle(now + 10800); for l in order(s, b, now) { _ = s.train(l, now: now + 10800) } }
         }
         // Huy Hiệu: 5 mỗi 100 Tiếp Tế, chia cho đội đang dùng
         fund += Double(free + money) / 20 - fund - Double(0)
@@ -83,20 +90,24 @@ for b in bots {
         for l in s.team { while s.promote(l) {} }
         kept[b.name, default: [:]][day + 1] = s.squad
         if [1, 3, 7, 14, 28, 42, 84].contains(day + 1) {
-            line += " n\(day + 1) cap \(s.squad.map { "\($0.level)" }.joined(separator: "/")) sao \(s.squad.map { $0.star }.reduce(0, +)) diem \(s.lap * 12 + s.held.count) suc \(WorldRule.power(s.squad)) ton \(s.supply);"
+            line += " n\(day + 1) cap \(s.squad.map { "\($0.level)" }.joined(separator: "/")) sao \(s.squad.map { $0.star }.reduce(0, +)) diem \(s.lap * 12 + s.held.count) suc \(WorldRule.power(s.squad)) ton \(s.supply) nguoi cham tran \(s.fighters.values.filter { $0.level >= WorldRule.cap(season: day / 14) }.count);"
         }
     }
     print(line + " tien chiem \(money * 100 / max(1, money + free))%, tuong dau ngay \(first), thua \(walls)")
 }
-print("== E. Cay chay gap tung nguoi")
+print("== E. Cay chay gap tung nguoi (doi thu dung doi nghieng vai; minh cung cap, chon doi)")
+let kinds = [[0, 3, 7], [1, 9, 12], [2, 10, 5]]
 for day in [7, 14, 42, 84] {
     let a = kept["Cay chay"]![day]!
     for b in bots {
         let c = kept[b.name]![day]!
-        let same = rate(a, WorldCamp(temper: .market, team: c), me, 200).0
-        // Cùng cấp, cùng sao, chọn đội khắc chế tốt nhất
-        let best = teams.map { q in rate(zip(q, a).map { Fighter(look: $0, level: $1.level, star: $1.star) }, WorldCamp(temper: .market, team: c), me, 120).0 }.max()!
-        print("ngay \(day) gap \(b.name): thuong \(same)% khac che \(best)%", terminator: " | ")
+        var same = 0, best = 0
+        for k in kinds {
+            let foe = WorldCamp(temper: .market, team: zip(k, c).map { Fighter(look: $0, level: $1.level, star: $1.star) })
+            same += rate(a, foe, me, 150).0
+            best += (teams + kinds).map { q in rate(zip(q, a).map { Fighter(look: $0, level: $1.level, star: $1.star) }, foe, me, 80).0 }.max()!
+        }
+        print("ngay \(day) gap \(b.name): doi quen \(same / 3)% chon doi \(best / 3)%", terminator: " | ")
     }
     print("")
 }
