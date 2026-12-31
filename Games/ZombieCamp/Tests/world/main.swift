@@ -19,7 +19,7 @@ func fight(_ mine: [Fighter], _ camp: WorldCamp, _ b: Bot, seed: UInt64) -> (won
             let m = g.minh
             let foe = g.units.filter { $0.up && $0.side == 1 && $0.walks }.min { $0.pos.distance(to: m.pos) < $1.pos.distance(to: m.pos) }
             // Máu thấp thì lùi về sau đồng đội
-            if m.hp < m.maxHP * 0.3, b.smart, let f = foe, f.pos.distance(to: m.pos) < 150 { g.move(to: Vec(x: m.pos.x, y: m.pos.y + 90)) }
+            if m.hp < m.maxHP * 0.18, b.smart, g.units[1..<4].contains(where: { $0.side == 0 && $0.up }), let f = foe, f.pos.distance(to: m.pos) < 90 { g.move(to: Vec(x: m.pos.x, y: m.pos.y + 90)) }
             else { let p = foe?.pos ?? RaidGame.beacon; g.move(to: Vec(x: p.x + Double.random(in: -b.err...b.err, using: &r), y: p.y + 30)) }
             if b.skill, let f = foe, f.pos.distance(to: m.pos) < 200 || foe == nil, let id = (1..<4).first(where: { g.units.indices.contains($0) && g.units[$0].side == 0 && g.ready($0) }) { g.useSkill(id) }
         }

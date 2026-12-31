@@ -49,7 +49,7 @@ enum WorldRule {
         Int((team.reduce(0) { $0 + 100 * pow(might($1), 4) } * (1 + 0.01 * Double(station))).rounded())
     }
     /// Tiếp Tế cho trận thắng thứ n trong ngày: không khóa lượt, chỉ giảm dần.
-    static func reward(nth: Int) -> Int { nth < 4 ? 12 : nth < 10 ? 5 : 2 }
+    static func reward(nth: Int) -> Int { nth < 4 ? 10 : nth < 10 ? 4 : 1 }
 }
 
 /// Tính cách trại đối phương, quyết định cách bày phòng thủ.
@@ -180,7 +180,7 @@ final class RaidGame {
         next += 1
     }
     private func add(_ f: Fighter, side: Int, at p: Vec, k extra: Double = 1) {
-        let b: (Double, Double, Double) = f.role == .strike ? (370, 30, 66) : f.role == .guardian ? (460, 19, 66) : (300, 19, 165)
+        let b: (Double, Double, Double) = f.role == .strike ? (350, 28, 66) : f.role == .guardian ? (460, 19, 66) : (300, 19, 165)
         add(side: side, look: f.look, role: f.role, star: f.star, at: p, hp: b.0, damage: b.1, range: b.2, speed: 98, k: WorldRule.might(f) * extra)
         units[units.count - 1].skillLeft = side == 0 ? 4 : 9
     }
@@ -342,7 +342,7 @@ struct WorldSave: Codable, Equatable {
     /// Kết trận: thắng thì giữ điểm mãi, thua vẫn được một phần. Trả về Tiếp Tế nhận được.
     mutating func finish(_ site: Site, won: Bool, day d: Int) -> Int {
         if d != day { day = d; winsToday = 0 }
-        guard won else { supply += 2; return 2 }
+        guard won else { supply += 1; return 1 }
         var got = WorldRule.reward(nth: winsToday)
         winsToday += 1
         if !held.contains(site.id) {
