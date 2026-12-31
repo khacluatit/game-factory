@@ -45,7 +45,7 @@ func run(_ p: Persona, _ layout: [BuildKind?], seed: UInt64, react: Double? = ni
         switch g.phase {
         case .won: out.won = true; break loop
         case .lost(let w): out.wave = w + 1; break loop
-        case .prep: break loop
+        case .prep, .draft: break loop
         case .cards:
             let best: Card = g.count(.fence) >= 2 ? .fence : .tower
             g.choose(fixed ?? (p.smart ? best : (Card.allCases.randomElement(using: &r) ?? .tower)))

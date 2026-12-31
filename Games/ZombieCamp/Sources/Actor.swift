@@ -30,9 +30,16 @@ enum Art {
     }
 
     /// Màn đêm: sáng ấm quanh lửa, xa thì xanh thẫm.
-    static var night: SKTexture {
-        draw("fx_night", CGSize(width: 512, height: 512)) { c in
-            let k = [UIColor(red: 1, green: 0.93, blue: 0.76, alpha: 1), UIColor(red: 0.98, green: 0.72, blue: 0.47, alpha: 1), UIColor(red: 0.44, green: 0.4, blue: 0.56, alpha: 1), UIColor(red: 0.2, green: 0.26, blue: 0.48, alpha: 1)].map { $0.cgColor }
+    static var night: SKTexture { dusk("fx_night", 0) }
+    /// Gác đêm: vẫn là đêm nhưng sáng hơn nhiều, nhìn rõ zombie ở xa.
+    static var nightSoft: SKTexture { dusk("fx_night_soft", 0.5) }
+    private static func dusk(_ name: String, _ lift: CGFloat) -> SKTexture {
+        draw(name, CGSize(width: 512, height: 512)) { c in
+            let k = [UIColor(red: 1, green: 0.93, blue: 0.76, alpha: 1), UIColor(red: 0.98, green: 0.72, blue: 0.47, alpha: 1), UIColor(red: 0.44, green: 0.4, blue: 0.56, alpha: 1), UIColor(red: 0.2, green: 0.26, blue: 0.48, alpha: 1)].map { c -> CGColor in
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                c.getRed(&r, green: &g, blue: &b, alpha: &a)
+                return UIColor(red: r + (1 - r) * lift, green: g + (1 - g) * lift, blue: b + (1 - b) * lift, alpha: 1).cgColor
+            }
             if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: k as CFArray, locations: [0, 0.08, 0.24, 0.46]) {
                 c.drawRadialGradient(g, startCenter: CGPoint(x: 256, y: 256), startRadius: 0, endCenter: CGPoint(x: 256, y: 256), endRadius: 256, options: [.drawsAfterEndLocation])
             }

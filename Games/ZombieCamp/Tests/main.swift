@@ -35,7 +35,7 @@ func play(_ layout: [BuildKind?], _ card: Card, react: Double, seed: UInt64, har
                 for s in 0..<4 { if let b = g.buildings[s], b.maxHP - b.hp >= 100, g.repair(s) { again = true } }
             }
             g.startWave()
-        case .prep: return (false, g)
+        case .prep, .draft: return (false, g)
         case .wave, .cleared:
             timer -= 0.05
             if react >= 0, timer <= 0 {
@@ -98,7 +98,7 @@ do {
         switch g.phase {
         case .prep, .rest: g.startWave()
         case .cards: g.choose(.tower)
-        case .won, .lost: break loop
+        case .won, .lost, .draft: break loop
         case .cleared: g.step(0.05)
         case .wave(let w):
             if let e = g.mostDangerous { g.moveHero(to: e.pos) }
