@@ -1,3 +1,14 @@
+Bản 0.8.3: thử trận đánh bằng hình 3D.
+
+- Bật ở Trại > Cài đặt > "Hình trận đánh", hoặc bấm Tạm dừng ngay trong trận để đổi qua lại 2D và 3D. Mặc định vẫn là 2D. Luật chơi, độ khó và bản lưu không đổi.
+- Trong 3D: Minh, Lừ Đừ, Hớt Hải, trùm Ông Gác Cổng, Tháp, Hàng rào, lửa, đồ nhặt là khối thật. Vài zombie khác và đồng đội tạm còn là tranh. Trại chưa đổi.
+- Cài đặt có thêm áo thử "Người Giữ Lửa" cho Minh, chỉ đổi hình, không tăng sức mạnh.
+
+Nhờ bạn để ý:
+1. Bạn thích 2D hay 3D hơn, vì sao?
+2. Số "fps" ở góc dưới bên trái khi đông zombie là bao nhiêu? Chơi 10 phút máy có nóng không?
+3. Trong 3D có nhìn rõ zombie, Tháp và ô xây không?
+
 Bản 0.8.2: rủ đồng đội ngay ở màn vào ải.
 
 - Vượt ải 2 là rủ được một người đi cùng. Chọn ở màn vào ải hoặc màn Gác đêm; trong trận bấm nút hình tròn góc phải để tung chiêu của họ.

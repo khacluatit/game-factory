@@ -103,6 +103,7 @@ struct PlayView: View {
                     Group { if !model.prologue { bottom } }.padding(.horizontal, 24).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 8 : 18)
                 }
                 if model.fighting, model.game.ally != nil { SkillButton().padding(.trailing, 14).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 84 : 96).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing) }
+                if model.scene.is3D, !CampModel.demo, model.shot == nil { FrameMeter(low: true).opacity(0.75) }
                 overlay
                 if Ink3D.on, Ink3D.shared == nil { Text("3D: " + Ink3D.fault).font(.system(size: 10)).padding(6).background(Color.white).allowsHitTesting(false) }
             }

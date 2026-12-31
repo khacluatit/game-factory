@@ -66,8 +66,10 @@ struct FrameMeter: View {
         }
     }
     @StateObject private var clock = Clock()
+    /// Bản gọn ở góc dưới, dùng khi thử hình 3D.
+    var low = false
     var body: some View {
-        Text(clock.text).font(.system(size: 13, weight: .bold)).padding(4).background(Color.white)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).padding(.top, 4).allowsHitTesting(false)
+        Text(low ? String(clock.text.prefix { $0 != "," }) : clock.text).font(.system(size: 13, weight: .bold)).padding(4).background(Color.white)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: low ? .bottomLeading : .topLeading).padding(4).allowsHitTesting(false)
     }
 }
