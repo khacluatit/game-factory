@@ -64,7 +64,7 @@ final class CampStage: NSObject, ObservableObject {
 
         init(_ image: UIImage, width w: Double, shadow: Bool = true) {
             width = w
-            height = w * Double(image.size.height / max(1, image.size.width)) * 1.14
+            height = w * Double(image.size.height / max(1, image.size.width))
             let g = SCNPlane(width: CGFloat(width), height: CGFloat(height))
             mat.lightingModel = .constant
             mat.isDoubleSided = true
@@ -75,7 +75,6 @@ final class CampStage: NSObject, ObservableObject {
             card.geometry = g
             card.position = SCNVector3(0, height * 0.48, 0)
             root.addChildNode(card)
-            root.eulerAngles.x = -0.2
             show(image)
             if shadow { makeShadow(image) }
         }
@@ -103,8 +102,8 @@ final class CampStage: NSObject, ObservableObject {
                 n.renderingOrder = 4
                 return n
             }
-            day = node(0.72, 0.5)
-            night = node(0, 1.15)
+            day = node(0.42, 0.2)
+            night = node(0, 0.7)
         }
     }
 
@@ -138,6 +137,7 @@ final class CampStage: NSObject, ObservableObject {
         scene.rootNode.addChildNode(s.root)
         if let d = s.day, let n = s.night { scene.rootNode.addChildNode(d); scene.rootNode.addChildNode(n) }
         sprites.append(s)
+        s.root.eulerAngles.x = Float(-tilt(look.k))
         move(s, to: p)
         return s
     }
@@ -705,6 +705,8 @@ final class CampStage: NSObject, ObservableObject {
         let j = shake > 0.01 ? (Double.random(in: -1...1) * shake, Double.random(in: -1...1) * shake) : (0, 0)
         camera.position = SCNVector3(look.x + j.0, sin(a) * d + 0.6 + j.1, look.z + cos(a) * d)
         camera.eulerAngles = SCNVector3(-a, 0, 0)
+        // Tranh luôn song song với mặt kính máy quay: đúng tỉ lệ gốc ở mọi chỗ, mọi mức zoom
+        for s in sprites { s.root.eulerAngles.x = Float(-a) }
         scene.fogStartDistance = CGFloat(d + 9)
         scene.fogEndDistance = CGFloat(d + 46)
     }
@@ -717,6 +719,8 @@ final class CampStage: NSObject, ObservableObject {
         let k = Double(size.height) / 2 / Self.half / depth
         return CGPoint(x: Double(size.width) / 2 + v.x * k, y: Double(size.height) / 2 - y * k)
     }
+    /// Đỉnh của một tranh trên màn hình.
+    func top(_ s: Sprite) -> CGPoint { let o = project(s.at); return CGPoint(x: o.x, y: o.y - s.height * scale(at: s.at)) }
     /// Một đơn vị trong trại dài bao nhiêu điểm trên màn hình, ở vị trí `p`.
     func scale(at p: SIMD2<Double>) -> Double { Double(project(p + SIMD2(1, 0)).x - project(p).x) }
 
@@ -725,7 +729,7 @@ final class CampStage: NSObject, ObservableObject {
         var best: (Double, Hit)?
         func test(_ s: Sprite, _ h: Hit, pad: Double) {
             guard !s.root.isHidden else { return }
-            let o = project(s.at), k = scale(at: s.at), w = s.width * k / 2 + pad, t = s.height * k * 0.8 + pad
+            let o = project(s.at), k = scale(at: s.at), w = s.width * k / 2 + pad, t = s.height * k * 0.95 + pad
             if abs(Double(q.x - o.x)) < w, Double(o.y - q.y) < t, Double(q.y - o.y) < 26, s.at.y > (best?.0 ?? -99) { best = (s.at.y, h) }
         }
         for (p, s) in places { test(s, .place(p), pad: 4) }

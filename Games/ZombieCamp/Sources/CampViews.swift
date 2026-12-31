@@ -204,7 +204,7 @@ struct CampLabels: View {
                     PlaceTag(place: p).scaleEffect(k).position(shift(stage.project(s.at), 15))
                     if stock(p) >= 1 {
                         HarvestBubble(place: p, have: stock(p)).scaleEffect(k)
-                            .position(shift(stage.project(s.at, up: (stage.places[p]?.height ?? 3) * 0.98), -14))
+                            .position(shift(stage.places[p].map { stage.top($0) } ?? stage.project(s.at, up: 3), -14))
                     }
                 }
             }
