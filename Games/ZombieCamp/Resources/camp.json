@@ -42,7 +42,7 @@
    "waves": [
     { "shambler": 4, "runner": 0, "gap": 3.2, "pair": true },
     { "shambler": 4, "runner": 0, "gap": 3.0, "pair": true },
-    { "shambler": 4, "runner": 2, "gap": 2.8, "pair": true }
+    { "shambler": 4, "runner": 1, "gap": 3.0, "pair": true }
    ]
   },
   {

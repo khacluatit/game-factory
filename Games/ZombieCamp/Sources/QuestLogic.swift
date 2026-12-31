@@ -160,15 +160,20 @@ extension Camp {
         state.boardAt = at
     }
 
-    /// Trận ngắn một đợt, dễ hơn ải đang tới một chút.
+    /// Trận ngắn một đợt. Zombie yếu hơn hẳn ải đang tới: làm việc là để thấy mình mạnh lên.
     func boardBattle(_ t: BoardTask) -> Balance {
-        var b = battle(max(0, min(frontier, config.stages.count - 1) - 1))
-        let more = min(3, (boardLevel - 1) + stagesWon / 6)
+        let f = min(frontier, config.stages.count - 1)
+        var b = battle(f)
+        let easy = battle(f / 4)
+        b.shambler = easy.shambler
+        b.runner = easy.runner
+        let more = min(2, stagesWon / 7), rich = stagesWon >= 5
         b.pickups = []
         b.rewards = []
         b.clearPause = 1
-        b.startWood = b.tower.wood + b.fence.wood
-        b.startScrap = b.tower.scrap + b.fence.scrap
+        // Đủ dựng một Tháp một Hàng rào; qua chương 1 thì hai Tháp hai Hàng rào
+        b.startWood = (b.tower.wood + b.fence.wood) * (rich ? 2 : 1)
+        b.startScrap = (b.tower.scrap + b.fence.scrap) * (rich ? 2 : 1)
         switch t.kind {
         case .clear: b.waves = [Balance.Wave(shambler: 6 + more, runner: 0, gap: 1.5)]
         case .runners: b.waves = [Balance.Wave(shambler: 0, runner: 6 + more, gap: 1.6)]
@@ -191,7 +196,7 @@ extension Camp {
         case .runners: g = Goods(wood: 12, iron: 14, food: 6)
         case .guardTower: g = Goods(wood: 16, iron: 12, food: 8)
         }
-        return g.times((1 + 0.2 * Double(boardLevel - 1)) * (1 + 0.08 * Double(stagesWon)))
+        return g.times((1 + 0.1 * Double(boardLevel - 1)) * (1 + 0.05 * Double(stagesWon)))
     }
 
     struct BoardReport: Equatable { var goods = Goods(); var levelUp = false; var heroUp = false; var xp = 0 }

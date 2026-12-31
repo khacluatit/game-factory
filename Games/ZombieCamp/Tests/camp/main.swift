@@ -90,6 +90,8 @@ func live(_ p: Player, days: Int, seed: UInt64) -> (Log, Camp) {
         while c.claimBook() != nil { did = true }
         if c.openChapter() != nil { did = true; log.chapters.append(Int(now / 86400) + 1) }
         if c.answerTalk() != nil { did = true }
+        if c.claimScout(now: now) != nil { did = true }
+        if c.state.stars[1] > 0, c.canScout { c.sendScout(now: now) }
         if c.state.board == nil, c.state.stars[1] > 0 { c.openBoard(now: now) }
         for q in Place.allCases where c.level(q) == 0 && c.upgrade(q, now: now) { did = true }
         for m in c.idle { for q in Place.work where m.job == nil && c.assign(m.id, to: q) { did = true; break } }
