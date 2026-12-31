@@ -152,9 +152,9 @@ jobs:
           D="Games/${{ env.GAME }}/screenshots"
           [ -d "$D" ] || exit 0
           TMP=$(mktemp -d); cp -R "$D" "$TMP/"
-          cd "$TMP" && git init -q && git checkout -q -b "shots/${{ env.GAME }}${{ github.ref_name != 'main' && '-3d' || '' }}"
+          cd "$TMP" && git init -q && git checkout -q -b "shots/${{ env.GAME }}${{ github.ref_name != 'main' && format('-{0}', github.ref_name) || '' }}"
           git -c user.name=ci -c user.email=ci@local add -A && git -c user.name=ci -c user.email=ci@local commit -q -m "screenshots ${{ github.sha }}"
-          git config http.postBuffer 157286400; for k in 1 2 3 4; do git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "shots/${{ env.GAME }}${{ github.ref_name != 'main' && '-3d' || '' }}" && break; [ $k = 4 ] && exit 1; sleep 15; done
+          git config http.postBuffer 157286400; for k in 1 2 3 4; do git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "shots/${{ env.GAME }}${{ github.ref_name != 'main' && format('-{0}', github.ref_name) || '' }}" && break; [ $k = 4 ] && exit 1; sleep 15; done
 
       - name: Lưu log + screenshot
         if: always()

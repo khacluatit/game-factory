@@ -10,7 +10,7 @@ final class CampScene: SKScene {
     private let glow = SKSpriteNode(texture: Art.glow)
     private let deep = Ink3D.active
     var is3D: Bool { deep != nil }
-    private let hero = Actor("hero", twin: Ink3D.active == nil ? nil : Body3D(.hero, model: Ink3D.suit ? "minhvip" : "minh", size: 1.02))
+    private let hero = Actor("hero", twin: Ink3D.active == nil ? nil : Body3D(.hero, model: Ink3D.suit ? "minhvip" : "minh", size: Ink3D.active?.size("minh", tall: heroTall) ?? 1))
     private var looks: [Int: (model: String, hp: Double)] = [:]
     /// Mọi thứ nằm trong đây để rung cả màn mà không lệch toạ độ chạm.
     private let stage = SKNode()
@@ -58,8 +58,8 @@ final class CampScene: SKScene {
 
     /// Cỡ hiển thị so với tranh gốc (điểm ở màn rộng 390). Hai tư thế của một nhân vật dùng chung hệ số nên không bị phình.
     private static let art: [String: CGFloat] = [
-        "tower": 0.98, "tower_hurt": 0.98, "fence": 1.02, "fence_hurt": 1.0, "rubble": 0.95,
-        "fire_burn1": 1.0, "logs": 1.1, "gear": 0.3, "log": 0.42, "wood": 0.76, "wreck": 0.86, "slot": 0.88, "slot_on": 0.88, "boom": 0.42, "badge2": 0.72,
+        "tower": 1.1, "tower_hurt": 1.1, "fence": 0.88, "fence_hurt": 0.86, "rubble": 0.86,
+        "fire_burn1": 1.0, "logs": 1.1, "gear": 0.3, "log": 0.42, "wood": 0.62, "wreck": 0.94, "slot": 0.88, "slot_on": 0.88, "boom": 0.42, "badge2": 0.72,
     ]
 
     private func setup(_ n: SKSpriteNode, _ name: String, foot: CGFloat = 0.06) {
@@ -76,10 +76,14 @@ final class CampScene: SKScene {
     }
     private static let solid: Set<String> = ["tower", "tower_hurt", "fence", "fence_hurt", "rubble", "wood", "wreck", "slot", "slot_on"]
 
-    /// Cỡ nhân vật so với tranh gốc.
-    private static let actorScale: [EnemyKind: CGFloat] = [.shambler: 0.88, .runner: 0.8, .blanket: 0.9, .sneezer: 0.82, .stilts: 1.02, .rider: 0.9, .gate: 1.55, .market: 1.6]
+    /// Chiều cao trên màn rộng 390 điểm, dùng chung cho 2D và 3D. Người lớn khoảng 80; mọi thứ khác đo theo đó.
+    private static let heroTall: CGFloat = 80
+    private static let tall: [EnemyKind: CGFloat] = [.shambler: 77, .runner: 77, .blanket: 72, .sneezer: 60, .stilts: 108, .rider: 66, .gate: 130, .market: 142]
+    /// Chiều cao phần có hình trong tranh gốc, tính bằng điểm.
+    private static let drawn: [EnemyKind: CGFloat] = [.shambler: 92.7, .runner: 100.7, .blanket: 84, .sneezer: 88.3, .stilts: 97.3, .rider: 77, .gate: 82.7, .market: 91]
+    private static let actorScale: [EnemyKind: CGFloat] = tall.reduce(into: [:]) { $0[$1.key] = $1.value / (drawn[$1.key] ?? 90) }
     private static let actorName: [EnemyKind: String] = [.shambler: "sham", .runner: "run"]
-    private var heroScale: CGFloat { 0.83 * unit }
+    private var heroScale: CGFloat { Self.heroTall / 106.5 * unit }
 
     // MARK: - Dựng cảnh
 
@@ -155,6 +159,7 @@ final class CampScene: SKScene {
         layout()
         syncBuildings()
         syncPhase()
+        if model?.shot == "sizes" { lineUp() }
     }
 
     // MARK: - Cảnh ngoài trại
@@ -331,7 +336,21 @@ final class CampScene: SKScene {
         let showArrows = g.phase == .prep && g.standing > 0 && g.allCollected && m.selectedSlot == nil
         for a in arrows where a.isHidden == showArrows { a.isHidden = !showArrows }
         syncBuildings()
+        for (a, v) in parade { place(a.root, v); if dt > 0 { a.update(dt, moved: 0, cycle: 50, idle: ["walk2", "walk5"]) } }
         sync3D(g, dt)
+    }
+
+    /// Màn "-shot sizes": mọi loại đứng cạnh nhau để soi tỉ lệ.
+    private var parade: [(Actor, Vec)] = []
+    private func lineUp() {
+        let row: [(EnemyKind, Double, Double)] = [(.shambler, 55, 235), (.runner, 135, 235), (.blanket, 215, 235), (.sneezer, 335, 235), (.stilts, 195, 375), (.rider, 195, 470), (.gate, 80, 590), (.market, 318, 590)]
+        for (i, r) in row.enumerated() {
+            let n = Actor(Self.actorName[r.0] ?? r.0.rawValue, twin: twin(r.0, i))
+            n.layout(scale: (Self.actorScale[r.0] ?? 0.8) * unit)
+            deep?.actors.append(n)
+            stage.addChild(n.root)
+            parade.append((n, Vec(x: r.1, y: r.2)))
+        }
     }
 
     /// Chuyển trạng thái của màn 2D sang lớp khối bên dưới rồi vẽ.
@@ -350,12 +369,12 @@ final class CampScene: SKScene {
             let hurt: Float = Float(max(0, 0.8 - l.hp)), left: Float = GameLogic.slots[i].x < 195 ? 1 : -1
             let bent: Float = l.model == "rubble" ? 0 : hurt * 0.12 * left, dull: Float = l.model == "rubble" ? 0.1 : hurt * 0.45
             let tall = SIMD3<Float>(Float(n.xScale), Float(n.yScale), Float(n.xScale))
-            let s: Float = l.model == "tower" ? 0.94 : l.model == "fence" ? 1.12 : 0.95
+            let s: Float = d.size(l.model, tall: l.model == "tower" ? 122 : l.model == "fence" ? 60 : 36)
             things.append(Ink3D.Thing(model: l.model, at: d.land(n.position), yaw: l.model == "tower" ? left * 0.3 : 0,
                                       scale: tall * s, lean: Float(n.zRotation) + bent, dim: dull))
         }
         for (i, n) in pickupNodes.enumerated() where (!n.isHidden && n.alpha > 0.2 && !g.pickups[i].taken) || n.hasActions() {
-            let wood = g.pickups[i].info.kind == "wood", s = Float(abs(n.xScale)) * (wood ? 1.15 : 1)
+            let wood = g.pickups[i].info.kind == "wood", s = Float(abs(n.xScale)) * d.size(wood ? "wood" : "wreck", tall: wood ? 44 : 66)
             things.append(Ink3D.Thing(model: wood ? "wood" : "wreck", at: d.land(n.position), yaw: wood ? 0.75 : g.pickups[i].pos.x < 195 ? 2.5 : 0.65, scale: SIMD3(repeating: n.isHidden ? 0 : s)))
         }
         d.things = things
@@ -369,12 +388,13 @@ final class CampScene: SKScene {
     }
 
     /// Thân 3D cho từng loại; loại chưa dựng khối thì tạm đứng bằng tranh.
-    private func twin(_ e: Enemy) -> Body3D? {
-        guard deep != nil else { return nil }
-        switch e.kind {
-        case .shambler: return Body3D(.walker, model: "lude\(e.id % 2)", size: 1.06)
-        case .runner: return Body3D(.runner, model: "runner", size: 1.06)
-        case .gate: return Body3D(.boss, model: "gate", size: 1.5)
+    private func twin(_ kind: EnemyKind, _ id: Int) -> Body3D? {
+        guard let d = deep else { return nil }
+        let high = Self.tall[kind] ?? 80
+        switch kind {
+        case .shambler: return Body3D(.walker, model: "lude\(id % 2)", size: d.size("lude\(id % 2)", tall: high * 1.06))
+        case .runner: return Body3D(.runner, model: "runner", size: d.size("runner", tall: high))
+        case .gate: return Body3D(.boss, model: "gate", size: d.size("gate", tall: high))
         default: return Body3D(.paper, model: "", size: 1)
         }
     }
@@ -483,7 +503,7 @@ final class CampScene: SKScene {
     }
 
     private func spawnNode(_ e: Enemy) -> Actor {
-        let n = Actor(Self.actorName[e.kind] ?? e.kind.rawValue, twin: twin(e))
+        let n = Actor(Self.actorName[e.kind] ?? e.kind.rawValue, twin: twin(e.kind, e.id))
         deep?.actors.append(n)
         n.layout(scale: (Self.actorScale[e.kind] ?? 0.8) * unit)
         n.face(e.lane == 1 ? -1 : 1)
@@ -705,7 +725,8 @@ final class CampScene: SKScene {
         let n = friend ?? {
             let n = SKSpriteNode(imageNamed: a.look == 0 ? "tu_walk2" : "p_\(a.look)")
             n.anchorPoint = CGPoint(x: 0.5, y: 0.05)
-            let k = 84 * unit / max(1, n.size.height)
+            // Mọi người vẽ cùng một tỉ lệ, nên trẻ con vẫn thấp hơn người lớn
+            let k = 0.73 * unit
             n.size = CGSize(width: n.size.width * k, height: n.size.height * k)
             let s = SKSpriteNode(texture: Art.shadow)
             s.size = CGSize(width: 46 * unit, height: 14 * unit)
