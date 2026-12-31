@@ -158,7 +158,7 @@ extension CampModel {
             var n = NightSave()
             n.embers = 46; n.best = 7; n.runs = 9; n.tier = 3; n.pick = 2; n.bests = [12, 7, 0]; n.ally = 1
             n.tree = [1, 2, 3, 4, 5, 7, 8, 14]; n.beaten = [3, 10, 11]; n.combos = ["whirl", "flame", "star"]; n.cooked = [0, 1, 3]; n.dish = 1
-            n.foes = ["shambler": 240, "runner": 120, "blanket": 31, "sneezer": 18, "stilts": 9, "gate": 2]; n.nights = ["1": 6]
+            n.foes = ["shambler": 240, "runner": 120, "blanket": 31, "sneezer": 18, "stilts": 9, "gate": 2]; n.nights = ["1": 6]; n.finds = 4; n.runs = 10
             s.night = n
         }
         switch name {
@@ -336,7 +336,7 @@ private struct CardRow: View {
                     }
                     Text(card.about(l)).font(Theme.hand(18)).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                     if let k = k {
-                        Text(T("Ghép ra: ", "Combines into: ") + (model.camp.camp.night.combos.contains(k.rawValue) || run.combos.contains(k) ? k.name : "???")).font(Theme.title(14)).foregroundColor(Theme.danger)
+                        Text(T("Ghép ra: ", "Combines into: ") + (model.camp.camp.knows(k) || run.combos.contains(k) ? k.name : "???")).font(Theme.title(14)).foregroundColor(Theme.danger)
                     }
                 }
             }
@@ -420,14 +420,15 @@ struct NightResult: View {
                     }
                     .frame(width: 96, height: 84)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("+\(shown)").font(Theme.title(40)).monospacedDigit().contentTransition(.numericText())
-                        Text(T("Than hồng", "embers")).font(Theme.hand(20))
+                        Text("+\(shown)").font(Theme.title(40)).monospacedDigit().contentTransition(.numericText()).lineLimit(1).fixedSize()
+                        Text(T("Than hồng", "embers")).font(Theme.hand(20)).lineLimit(1).fixedSize()
                     }
                     Spacer(minLength: 0)
-                    if !g.goods.isEmpty { VStack(alignment: .trailing, spacing: 3) { GoodsRow(goods: g.goods).scaleEffect(0.8, anchor: .trailing) } }
+                    if !g.goods.isEmpty { VStack(alignment: .trailing, spacing: 3) { GoodsRow(goods: g.goods).scaleEffect(0.7).frame(width: 128) } }
                 }
                 .padding(.horizontal, 12).panel(radius: 18)
-                ForEach(g.rivals.suffix(2), id: \.self) { l in
+                if let f = g.find { FindRow(find: f) }
+                ForEach(g.rivals.suffix(g.find == nil ? 2 : 1), id: \.self) { l in
                     HStack(spacing: 10) {
                         Image(portrait(l)).resizable().scaledToFit().frame(width: 44, height: 50)
                         Text(rivalLine(l)).font(Theme.hand(18)).fixedSize(horizontal: false, vertical: true)
@@ -459,6 +460,23 @@ struct NightResult: View {
     private func tag(_ s: String, _ c: Color) -> some View { Text(s).font(Theme.title(18)).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 14).frame(height: 36).panel(c, radius: 13) }
     private func rivalLine(_ l: Int) -> String {
         [T("Bác Anton: Ừm. Giỏi hơn bác hồi trẻ rồi.", "Anton: Hm. Better than I ever was."), T("Nina: Khoan, em có gian lận không đó?", "Nina: Wait, did you cheat?"), T("Chú Karim: Phải ăn mừng! Chú nấu thêm nồi nữa!", "Karim: We celebrate! One more pot!"), T("Theo: Trời ơi, dạy em với!", "Theo: Whoa, teach me!"), T("Cô Sina: Cô sẽ phát tin này khắp thế giới!", "Sina: The whole world will hear about this!"), T("Ama: Kỷ lục của chị! Được, chị phục.", "Ama: My record! Fine, respect."), T("Bà Asha: Kính thưa quý khách, có người vượt mặt bà!", "Asha: Attention, someone passed me!"), T("Arun: Ngày mai anh gỡ lại nhé.", "Arun: I'll win it back tomorrow."), T("Idris: Phần thưởng là ổ bánh to nhất.", "Idris: You earned the biggest loaf."), T("Cô Ewa: Ghi nhận. Giờ thì đi nghỉ.", "Ewa: Noted. Now go rest."), T("Bà Rosa: Giỏi quá! Lại đây ăn thêm.", "Rosa: So good! Come eat."), T("Mila: Chị phải bấm chuông mừng mới được!", "Mila: This deserves a bell!")][l % 12]
+    }
+}
+
+/// Thứ nhặt được sau đêm gác: công thức thẻ hoặc vật kể chuyện.
+private struct FindRow: View {
+    let find: Int
+    var body: some View {
+        let c = Camp.recipe(find), n = Tales.notes[(find / 2) % Tales.notes.count]
+        HStack(spacing: 10) {
+            Image(c.map { "x_" + $0.rawValue } ?? "i_book").resizable().scaledToFit().frame(width: 52, height: 52)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(c.map { T("Công thức mới: ", "New recipe: ") + $0.name } ?? T("Nhặt được: ", "Found: ") + n.name).font(Theme.title(17)).lineLimit(1).minimumScaleFactor(0.6)
+                Text(c.map { $0.parts.0.name + " + " + $0.parts.1.name + ". " + $0.about } ?? n.text).font(Theme.hand(17)).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 7).panel(Theme.paper, radius: 16)
     }
 }
 
@@ -573,8 +591,8 @@ struct AlbumSheet: View {
         switch tab {
         case .foes: ForEach(EnemyKind.allCases, id: \.self) { k in cell(k.picture, c.night.foes[k.rawValue] != nil, k.name, c.night.foes[k.rawValue].map { T("Đã đánh thức \($0)", "Woken: \($0)") } ?? T("Chưa gặp", "Not met yet")) }
         case .combos: ForEach(Combo.allCases, id: \.self) { k in
-            let on = c.night.combos.contains(k.rawValue)
-            cell("x_" + k.rawValue, on, on ? k.name : "???", on ? k.parts.0.name + " + " + k.parts.1.name : k.about)
+            let on = c.night.combos.contains(k.rawValue), know = c.knows(k)
+            cell("x_" + k.rawValue, on, know ? k.name : "???", know ? k.parts.0.name + " + " + k.parts.1.name : k.about)
         }
         case .dishes: ForEach(Dish.allCases, id: \.rawValue) { d in cell("d_\(d.rawValue)", c.night.cooked.contains(d.rawValue), d.name, c.night.cooked.contains(d.rawValue) ? T("Đã nấu", "Cooked") : d.cook.map { T("Học từ ", "From ") + Person(id: $0).name } ?? T("Món của Minh", "Minh's own")) }
         case .decor: ForEach(0..<Camp.decorCount, id: \.self) { i in cell(i == 0 ? "lantern" : "o_\(i)", c.hasDecor(i), T(decorNames[i].0, decorNames[i].1), T(decorHow[i].0, decorHow[i].1)) }

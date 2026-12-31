@@ -120,6 +120,22 @@ enum Tales {
         ]
     }
 
+    /// Vật nhặt được sau đêm gác: hé dần chuyện của thế giới.
+    static var notes: [(name: String, text: String)] {
+        [
+            (T("Giấy trong cà mèn", "Note in a lunch tin"), T("Minh ơi, ăn rồi hãy ngủ. Ngủ rồi nhớ dậy nha con. Mẹ.", "Minh, eat before you sleep. And remember to wake up. Mom.")),
+            (T("Tờ rơi nhàu", "Crumpled flyer"), T("VÒNG RU. Bạn cứ ngủ, việc để Ru làm thay. Tuần Ngủ Bù toàn cầu: miễn phí!", "RU BAND. You sleep, Ru does the work. Global Catch-up Sleep Week: free!")),
+            (T("Tin nhắn hỏng", "Broken message"), T("Sếp ơi em dậy r… 5 phút nữa… 5 phút nữa… 5 ph…", "Boss, I'm aw… five more minutes… five more minutes… five m…")),
+            (T("Vé máy bay ướt", "Wet boarding pass"), T("Chuyến bay hoãn vì bão. Khách sáu châu ngủ lại sân bay. Ghế số 14, tên khách nhòe mất.", "Flight delayed by the storm. Guests from six continents slept at the airport. Seat 14, name smudged.")),
+            (T("Mẩu giấy cam", "Orange scrap"), T("Tớ để pin dưới ghế cuối. Đừng sợ bác râu. Bác ấy hiền lắm.", "I left batteries under the last seat. Don't be scared of the bearded man. He's kind.")),
+            (T("Bảng tin nhà ga", "Station notice"), T("Có cụ ngủ đi lạc. Bà con nhóm bếp lên. Thấy ấm là cụ tìm về.", "Elderly sleepwalker missing. Please light your stoves. He comes back to warmth.")),
+            (T("Chiếc vòng nứt", "Cracked band"), T("Mặt trong khắc hàng chữ nhỏ: “Về nhà. Tắt lửa. Ngủ tiếp.”", "Tiny words inside: “Go home. Put out the fire. Keep sleeping.”")),
+            (T("Dây ủng cũ", "Old bootlace"), T("Thắt nút rất khéo, kiểu người lớn thắt cho trẻ con. Bác Anton cầm nó suốt buổi tối.", "Tied with care, the way a grown-up ties a child's boots. Uncle Anton held it all evening.")),
+            (T("Phiếu robot", "Robot slip"), T("Chủ đang ngủ. Đã chép thói quen của chủ. Ca làm: tiếp tục.", "Owner asleep. Habits copied. Shift: continue.")),
+            (T("Đồng hồ dừng", "Stopped clock"), T("Kim dừng ở 5 giờ 55. Lên dây bao nhiêu nó cũng chỉ kêu đúng ba tiếng.", "The hands stopped at 5:55. However you wind it, it only ticks three times.")),
+        ]
+    }
+
     /// Trang truyện khi mở rương cuối chương.
     static func page(_ chapter: Int) -> (title: String, text: String) {
         switch chapter {

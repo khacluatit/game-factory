@@ -782,7 +782,7 @@ final class GameLogic {
             bash(t, 1)
             let near = enemies.indices.filter { $0 != t && enemies[$0].hp > 0 && enemies[$0].pos.distance(to: heroPos) <= range * 1.1 }
                 .sorted { enemies[$0].pos.distance(to: heroPos) < enemies[$1].pos.distance(to: heroPos) }
-            for i in near.prefix(mods.whirl ? near.count : mods.pierce) { bash(i, mods.whirl ? 0.45 : 0.8) }
+            for i in near.prefix(mods.whirl ? near.count : mods.pierce) { bash(i, mods.whirl ? 0.36 : 0.8) }
             if mods.echo > 0, enemies[t].hp > 0, Double.random(in: 0..<1, using: &rng) < mods.echo { bash(t, 0.8) }
             return
         }

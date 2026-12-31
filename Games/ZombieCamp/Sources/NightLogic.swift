@@ -12,6 +12,15 @@ enum NightCard: String, CaseIterable, Codable {
     case horn, swift, bag, luck, scrap, start
 
     static let top = 3
+    /// Hướng chơi: Minh, Tháp, công trình, đồng đội và đồ đạc.
+    var family: Int {
+        switch self {
+        case .heavy, .quick, .pierce, .crit, .wide, .echo, .swift: return 0
+        case .tower, .reload, .shot, .range, .fire, .twin: return 1
+        case .wall, .mend, .guardFire, .trap, .heart: return 2
+        default: return 3
+        }
+    }
     func apply(_ m: inout Mods, _ l: Int) {
         let i = min(l, 3) - 1
         guard i >= 0 else { return }
@@ -167,10 +176,10 @@ final class NightRun {
         m.heroDamage += 0.02 * Double(flame); m.towerDamage += 0.02 * Double(flame); m.allyDamage += 0.02 * Double(flame)
         dish?.apply(&m)
         law.apply(&m)
-        m.foeHP *= 1 + 0.16 * Double(tier - 1)
+        m.foeHP *= 1 + 0.11 * Double(tier - 1)
         m.foeDamage *= 1 + 0.06 * Double(tier - 1)
         base = m
-        game = GameLogic(balance: Self.balance(balance, own: own, law: law), seed: seed)
+        game = GameLogic(balance: Self.balance(balance, own: own, law: law, shift: Int(seed % 6)), seed: seed)
         game.apply(m)
         game.setAlly(ally)
         if own.contains(10) { game.grant(.tower, at: 2) }
@@ -188,14 +197,14 @@ final class NightRun {
         }
     }
 
-    static func balance(_ base: Balance, own: Set<Int>, law: NightLaw) -> Balance {
+    static func balance(_ base: Balance, own: Set<Int>, law: NightLaw, shift: Int = 0) -> Balance {
         var b = base
         b.endless = true
         b.pickups = []
         b.clearPause = 1.1
         b.startWood = 90 + (own.contains(15) ? 40 : 0)
         b.startScrap = 60 + (own.contains(16) ? 30 : 0)
-        b.waves = (1...120).map { wave($0) }
+        b.waves = (1...120).map { wave($0, shift: shift) }
         let w = law == .wood ? 1.3 : law == .iron ? 0.8 : 1, s = law == .iron ? 1.3 : law == .wood ? 0.8 : 1
         b.rewards = (1...120).map { Balance.Reward(wood: Int(Double(30 + $0) * w), scrap: Int(Double(18 + $0) * s)) }
         if own.contains(4) { b.fireHP *= 1.1 }
@@ -203,7 +212,7 @@ final class NightRun {
     }
 
     /// Đợt thứ n: đông dần, loại mới góp mặt dần, trùm mỗi 5 đợt.
-    static func wave(_ n: Int) -> Balance.Wave {
+    static func wave(_ n: Int, shift: Int = 0) -> Balance.Wave {
         let boss = n % 5 == 0
         var extra: [String: Int] = [:]
         func put(_ k: EnemyKind, _ c: Int) { if c > 0 { extra[k.rawValue] = c } }
@@ -211,7 +220,7 @@ final class NightRun {
         var left = max(2, size)
         // Mỗi đợt có một hai loại làm chủ, để đợt nào nhìn cũng khác
         func take(_ k: EnemyKind, _ share: Double) { let c = min(left, Int((Double(size) * share).rounded())); put(k, c); left -= c }
-        let mix = (n * 7 + n / 5) % 6
+        let mix = (n * 7 + n / 5 + shift) % 6
         if n >= 2, [0, 3].contains(mix) || boss { take(.blanket, 0.25) }
         if n >= 3, [1, 3].contains(mix) { take(.sneezer, 0.22) }
         if n >= 4, [2, 5].contains(mix) { take(.stilts, 0.28) }
@@ -235,6 +244,8 @@ final class NightRun {
             while k < pool.count - 1, x >= w[k] { x -= w[k]; k += 1 }
             offer.append(pool.remove(at: k))
         }
+        // Lần nào cũng có ít nhất hai hướng chơi khác nhau để chọn
+        if Set(offer.map { $0.family }).count == 1, let other = pool.filter({ $0.family != offer[0].family }).randomElement(using: &rng) { offer[offer.count - 1] = other }
     }
     /// Chỉ cho mô phỏng: có sẵn vài thẻ.
     func cheat(_ list: [NightCard]) {
@@ -332,6 +343,8 @@ struct NightSave: Codable, Equatable {
     var waves = 0
     /// Ngọn lửa: nâng mãi không hết sau khi đã có Cây Lửa.
     var flame: Int?
+    /// Số thứ đã nhặt được sau các đêm (công thức thẻ, vật kể chuyện).
+    var finds: Int?
     /// Việc trinh sát đã làm hôm nay, để giảm thưởng dần.
     var jobs = 0
     var jobDay = ""
@@ -340,7 +353,8 @@ struct NightSave: Codable, Equatable {
 extension Camp {
     var night: NightSave { state.night ?? NightSave() }
     var nightOpen: Bool { stagesWon >= 2 }
-    func law(_ dayNumber: Int) -> NightLaw { NightLaw(rawValue: ((dayNumber % 7) + 7) % 7)! }
+    /// Mỗi lượt một luật khác, nên đêm nào cũng lạ.
+    func law(_ dayNumber: Int) -> NightLaw { night.runs == 0 ? .warm : NightLaw(rawValue: (((dayNumber + night.runs) % 7) + 7) % 7)! }
 
     /// Mốc đợt của từng người trong trại: những đối thủ thân thiện, không phải người chơi thật.
     static let rivals: [(look: Int, wave: Int, ember: Int)] = [(3, 3, 8), (10, 5, 10), (11, 6, 10), (0, 8, 12), (9, 10, 14), (1, 12, 16), (8, 14, 18), (2, 16, 20), (6, 18, 22), (7, 21, 25), (4, 25, 30), (5, 30, 40)]
@@ -377,7 +391,7 @@ extension Camp {
                         ally: nightAlly.map { AllyBook.make($0.look, bond: bond($0)) }, flame: flame, seed: seed)
     }
 
-    struct NightReport: Equatable { var wave = 0; var embers = 0; var record = false; var rivals: [Int] = []; var tierUp = false; var goods = Goods(); var newCombos: [String] = []; var bondUp = false }
+    struct NightReport: Equatable { var wave = 0; var embers = 0; var record = false; var rivals: [Int] = []; var tierUp = false; var goods = Goods(); var newCombos: [String] = []; var bondUp = false; var find: Int? }
     @discardableResult
     func finishNight(_ r: NightRun) -> NightReport {
         var n = night, out = NightReport(wave: r.cleared, embers: r.embers)
@@ -404,12 +418,22 @@ extension Camp {
             state.night = n
             out.bondUp = bond(p) > was
         }
+        // Ba đêm đầu đêm nào cũng nhặt được một thứ mới, sau đó cách một đêm
+        if out.wave >= 2, (n.finds ?? 0) < Self.findCount, n.runs <= 3 || n.runs % 2 == 0 {
+            out.find = n.finds ?? 0
+            n.finds = (n.finds ?? 0) + 1
+        }
         n.embers += out.embers
         state.goods = state.goods + out.goods
         state.xp += out.wave
         state.night = n
         return out
     }
+
+    /// Xen kẽ: vật kể chuyện (số chẵn), công thức thẻ kết hợp (số lẻ).
+    static let findCount = 20
+    static func recipe(_ find: Int) -> Combo? { find % 2 == 1 && find / 2 < Combo.allCases.count ? Combo.allCases[[1, 4, 2, 0, 3, 5, 6, 7][find / 2]] : nil }
+    func knows(_ c: Combo) -> Bool { night.combos.contains(c.rawValue) || (0..<(night.finds ?? 0)).contains { Self.recipe($0) == c } }
 
     // MARK: Cây Lửa
 

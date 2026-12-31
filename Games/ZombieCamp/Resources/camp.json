@@ -246,7 +246,8 @@
      "gap": 1.8,
      "extra": {
       "rider": 1
-     }
+     },
+     "hp": 0.74
     },
     {
      "shambler": 3,
@@ -254,7 +255,8 @@
      "gap": 1.7,
      "extra": {
       "blanket": 1
-     }
+     },
+     "hp": 0.74
     },
     {
      "shambler": 3,
@@ -262,7 +264,8 @@
      "gap": 1.6,
      "extra": {
       "rider": 1
-     }
+     },
+     "hp": 0.74
     }
    ]
   },
@@ -274,7 +277,8 @@
      "gap": 1.8,
      "extra": {
       "sneezer": 1
-     }
+     },
+     "hp": 0.74
     },
     {
      "shambler": 3,
@@ -282,16 +286,17 @@
      "gap": 1.7,
      "extra": {
       "stilts": 2
-     }
+     },
+     "hp": 0.74
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 1,
      "gap": 1.8,
      "extra": {
       "market": 1
      },
-     "hp": 0.85
+     "hp": 0.5
     }
    ]
   },
@@ -303,7 +308,8 @@
      "gap": 1.8,
      "extra": {
       "blanket": 1
-     }
+     },
+     "hp": 0.716
     },
     {
      "shambler": 2,
@@ -311,7 +317,8 @@
      "gap": 1.7,
      "extra": {
       "rider": 2
-     }
+     },
+     "hp": 0.716
     },
     {
      "shambler": 2,
@@ -320,7 +327,8 @@
      "extra": {
       "blanket": 2,
       "rider": 1
-     }
+     },
+     "hp": 0.716
     }
    ]
   },
@@ -332,7 +340,8 @@
      "gap": 1.8,
      "extra": {
       "sneezer": 1
-     }
+     },
+     "hp": 0.704
     },
     {
      "shambler": 2,
@@ -340,7 +349,8 @@
      "gap": 1.7,
      "extra": {
       "stilts": 2
-     }
+     },
+     "hp": 0.704
     },
     {
      "shambler": 2,
@@ -349,7 +359,8 @@
      "extra": {
       "sneezer": 2,
       "stilts": 1
-     }
+     },
+     "hp": 0.704
     }
    ]
   },
@@ -361,7 +372,8 @@
      "gap": 1.8,
      "extra": {
       "sneezer": 1
-     }
+     },
+     "hp": 0.692
     },
     {
      "shambler": 2,
@@ -370,7 +382,8 @@
      "pair": true,
      "extra": {
       "blanket": 2
-     }
+     },
+     "hp": 0.692
     },
     {
      "shambler": 2,
@@ -379,7 +392,8 @@
      "extra": {
       "sneezer": 2,
       "blanket": 1
-     }
+     },
+     "hp": 0.692
     }
    ]
   },
@@ -391,7 +405,8 @@
      "gap": 1.8,
      "extra": {
       "stilts": 1
-     }
+     },
+     "hp": 0.68
     },
     {
      "shambler": 2,
@@ -399,7 +414,8 @@
      "gap": 1.7,
      "extra": {
       "rider": 2
-     }
+     },
+     "hp": 0.68
     },
     {
      "shambler": 2,
@@ -408,7 +424,8 @@
      "extra": {
       "stilts": 2,
       "rider": 1
-     }
+     },
+     "hp": 0.68
     }
    ]
   },
@@ -420,7 +437,8 @@
      "gap": 1.8,
      "extra": {
       "blanket": 1
-     }
+     },
+     "hp": 0.668
     },
     {
      "shambler": 2,
@@ -428,17 +446,18 @@
      "gap": 1.7,
      "extra": {
       "rider": 2
-     }
+     },
+     "hp": 0.668
     },
     {
      "shambler": 2,
-     "runner": 2,
+     "runner": 1,
      "gap": 1.6,
      "extra": {
       "gate": 1,
       "blanket": 1
      },
-     "hp": 0.85
+     "hp": 0.428
     }
    ]
   },
@@ -450,7 +469,8 @@
      "gap": 1.8,
      "extra": {
       "sneezer": 1
-     }
+     },
+     "hp": 0.656
     },
     {
      "shambler": 2,
@@ -459,7 +479,8 @@
      "pair": true,
      "extra": {
       "stilts": 2
-     }
+     },
+     "hp": 0.656
     },
     {
      "shambler": 2,
@@ -468,7 +489,8 @@
      "extra": {
       "sneezer": 2,
       "stilts": 1
-     }
+     },
+     "hp": 0.656
     }
    ]
   },
@@ -480,7 +502,8 @@
      "gap": 1.8,
      "extra": {
       "sneezer": 1
-     }
+     },
+     "hp": 0.644
     },
     {
      "shambler": 2,
@@ -488,7 +511,8 @@
      "gap": 1.7,
      "extra": {
       "blanket": 2
-     }
+     },
+     "hp": 0.644
     },
     {
      "shambler": 2,
@@ -497,7 +521,8 @@
      "extra": {
       "sneezer": 2,
       "blanket": 2
-     }
+     },
+     "hp": 0.644
     }
    ]
   },
@@ -509,7 +534,8 @@
      "gap": 1.8,
      "extra": {
       "stilts": 1
-     }
+     },
+     "hp": 0.632
     },
     {
      "shambler": 2,
@@ -517,7 +543,8 @@
      "gap": 1.7,
      "extra": {
       "rider": 2
-     }
+     },
+     "hp": 0.632
     },
     {
      "shambler": 2,
@@ -526,7 +553,8 @@
      "extra": {
       "stilts": 2,
       "rider": 2
-     }
+     },
+     "hp": 0.632
     }
    ]
   },
@@ -538,7 +566,8 @@
      "gap": 1.8,
      "extra": {
       "blanket": 1
-     }
+     },
+     "hp": 0.62
     },
     {
      "shambler": 2,
@@ -547,7 +576,8 @@
      "pair": true,
      "extra": {
       "rider": 2
-     }
+     },
+     "hp": 0.62
     },
     {
      "shambler": 2,
@@ -556,7 +586,8 @@
      "extra": {
       "blanket": 2,
       "rider": 2
-     }
+     },
+     "hp": 0.62
     }
    ]
   },
@@ -568,7 +599,8 @@
      "gap": 1.8,
      "extra": {
       "sneezer": 1
-     }
+     },
+     "hp": 0.608
     },
     {
      "shambler": 2,
@@ -576,17 +608,17 @@
      "gap": 1.7,
      "extra": {
       "stilts": 2
-     }
+     },
+     "hp": 0.608
     },
     {
      "shambler": 2,
-     "runner": 2,
+     "runner": 1,
      "gap": 1.6,
      "extra": {
-      "market": 1,
-      "gate": 1
+      "market": 1
      },
-     "hp": 0.85
+     "hp": 0.368
     }
    ]
   }
