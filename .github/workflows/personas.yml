@@ -2,7 +2,7 @@
 name: Personas
 on:
   push:
-    paths: ["Games/**/Tests/personas/**", "Games/**/Tests/camp/**", "Games/**/camp.json", ".github/workflows/personas.yml"]
+    paths: ["Games/**/Tests/personas/**", "Games/**/Tests/camp/**", "Games/**/camp.json", "Games/**/QuestLogic.swift", ".github/workflows/personas.yml"]
 permissions:
   contents: read
 jobs:
@@ -15,7 +15,7 @@ jobs:
         run: |
           set -o pipefail
           cd Games/ZombieCamp
-          swiftc -O Sources/GameLogic.swift Sources/CampLogic.swift Tests/camp/main.swift -o /tmp/c 2>&1 | tee /tmp/b.log || { echo "::error::$(grep error: /tmp/b.log | head -8 | tr '\n' '|')"; exit 1; }
+          swiftc -O Sources/GameLogic.swift Sources/CampLogic.swift Sources/QuestLogic.swift Tests/camp/main.swift -o /tmp/c 2>&1 | tee /tmp/b.log || { echo "::error::$(grep error: /tmp/b.log | head -8 | tr '\n' '|')"; exit 1; }
           /tmp/c Resources/balance.json Resources/camp.json | tee /tmp/o.log
           for k in A B C D E; do echo "::notice title=$k::$(awk -v k="== $k." 'index($0,"== ")==1{f=index($0,k)==1} f' /tmp/o.log | tr '\n' '|')"; done
   play:

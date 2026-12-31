@@ -102,6 +102,19 @@ struct CampState: Codable {
     var scoutEnd: Double?
     var scouts: Int?
     var mystery: Int?
+    // Bản 0.7, xem QuestLogic.swift. Để tùy chọn cho bản lưu cũ vẫn đọc được.
+    var bookChapter: Int?
+    var bookDone: Int?
+    var builtTower: Bool?
+    var builtFence: Bool?
+    var board: [BoardTask]?
+    var boardDone: Int?
+    var boardAt: Double?
+    var boardNext: Int?
+    var talk: Talk?
+    var talkAt: Double?
+    var hearts: [String: Int]?
+    var radioHeard: Int?
 }
 
 /// Những gì xảy ra trong lúc vắng mặt.
@@ -115,7 +128,8 @@ struct AwayReport: Equatable {
 final class Camp {
     let config: CampConfig
     let base: Balance
-    private(set) var state: CampState
+    /// Chỉ các tệp luật được đổi trực tiếp; giao diện gọi qua lệnh.
+    var state: CampState
 
     init(config: CampConfig, balance: Balance, state: CampState?, now: Double) {
         self.config = config
@@ -191,6 +205,8 @@ let cap = config.crew[l - 1], men = crew(p).prefix(cap)
             if gone < -60 {
                 if var u = state.upgrading { u.start += gone; u.end += gone; state.upgrading = u }
                 if let e = state.scoutEnd { state.scoutEnd = e + gone }
+                if let e = state.boardAt { state.boardAt = e + gone }
+                if let e = state.talkAt { state.talkAt = e + gone }
                 state.last = now
             }
             return report
@@ -211,6 +227,8 @@ let cap = config.crew[l - 1], men = crew(p).prefix(cap)
         }
         if let u = state.upgrading, u.end <= now + 1e-6 { finish(u, &report) }
         state.last = now
+        fillBoard(now)
+        tickTalk(now)
         let after = Place.work.map { state.store[$0.rawValue] ?? 0 }
         report.made = Goods(wood: Int(after[0]) - Int(before[0]), iron: Int(after[1]) - Int(before[1]), food: max(0, Int(after[2]) - Int(before[2])))
         return report
@@ -291,7 +309,7 @@ let cap = config.crew[l - 1], men = crew(p).prefix(cap)
         return true
     }
 
-    private func newcomer() { state.waiting += 1; settle() }
+    func newcomer() { state.waiting += 1; settle() }
     /// Có giường trống thì người đang chờ được vào.
     private func settle() {
         while state.waiting > 0, state.people.count < beds {
