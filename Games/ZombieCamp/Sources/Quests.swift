@@ -203,6 +203,11 @@ extension CampModel {
     // MARK: - Tự chơi và chụp ảnh
 
     func demoQuest() {
+        if Self.stress {
+            demoTasks = 1
+            if camp.state.board?.isEmpty == true { camp.edit { $0.board = nil; $0.hearts = nil }; refreshStage(); return }
+            if camp.state.talk == nil, Bool.random() { camp.edit { $0.talkAt = 0 }; camp.tickTalk(camp.state.last) }
+        }
         if panel == .chapter { closeChapter(); return }
         if camp.chapterReady { openChapter(); return }
         if camp.bookReady { claimBook(); return }

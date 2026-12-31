@@ -206,7 +206,7 @@ final class GameModel: ObservableObject {
         freeze = max(0, freeze - raw)
         slow = max(0, slow - raw)
         // Bước cố định để kết quả giống phần kiểm thử, không phụ thuộc tốc độ khung hình.
-        var remain = min(dt, 0.1)
+        var remain = min(dt, 0.1) * (CampModel.stress ? 8 : 1)
         while remain > 0.0001 {
             let s = min(remain, 0.05)
             game.step(s)
@@ -240,7 +240,7 @@ final class GameModel: ObservableObject {
         autopilot = true
         demoWait -= dt
         guard demoWait <= 0 else { return }
-        demoWait = 1.6
+        demoWait = CampModel.stress ? 0.3 : 1.6
         switch phase {
         case .prep:
             if !game.allCollected { game.collectAllNow(); flush() } else if game.standing == 0 { _ = game.build(.tower, at: 2); _ = game.build(.tower, at: 3); flush() } else { startWave() }

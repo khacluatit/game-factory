@@ -171,6 +171,8 @@ final class CampModel: ObservableObject {
 
     /// Mở app với -demo 1: tự chơi trọn 10 phút đầu, để kiểm tra mạch chuyển cảnh trên máy ảo.
     static let demo = UserDefaults.standard.bool(forKey: "demo")
+    /// -stress 1: chơi nhanh gấp 8, ra vào trại liên tục để bắt lỗi hiếm.
+    static let stress = UserDefaults.standard.bool(forKey: "stress")
     private func demoStep() {
         guard Self.demo, !scene else { return }
         if panel == .notify { answerNotify(false); return }

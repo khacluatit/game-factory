@@ -65,7 +65,7 @@ if [[ -n "${SHOT_LIST:-}" ]]; then
   # SHOT_DEMO="60": mở app với -demo 1 (tự chơi từ đầu), chụp đều 60 ảnh nhỏ để soi mạch chuyển cảnh
   if [[ -n "${SHOT_DEMO:-}" ]]; then
     DOUT="$GAME_DIR/screenshots/demo"; mkdir -p "$DOUT"; rm -f "$DOUT"/*
-    lim 90 xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo 1 -AppleLanguages "(vi)" -AppleLocale vi >/dev/null || true
+    lim 90 xcrun simctl launch "$UDID" "$BUNDLE_ID" -demo 1 ${SHOT_DEMO_ARGS:-} -AppleLanguages "(vi)" -AppleLocale vi >/dev/null || true
     T0=$(date +%s)
     for i in $(seq 1 "$SHOT_DEMO"); do
       (( $(date +%s) - T0 > ${SHOT_DEMO_MAX:-420} )) && break
