@@ -108,9 +108,10 @@ struct CampView: View {
     private var normal: some View {
         VStack(spacing: 12) {
             BookStrip()
-            HStack(spacing: 12) {
+            HStack(spacing: 9) {
                 side("i_gift", T("Hằng ngày", "Daily"), dot: model.dailyDot) { model.panel = .daily }
-                BigButton(title: T("Đi ải \(model.camp.frontier + 1)", "Stage \(model.camp.frontier + 1)"), height: 64, size: 27) { Sound.play("map"); model.map = true }
+                if model.camp.nightOpen { NightButton() }
+                BigButton(title: T("Đi ải \(model.camp.frontier + 1)", "Stage \(model.camp.frontier + 1)"), height: 64, size: model.camp.nightOpen ? 23 : 27) { Sound.play("map"); model.map = true }
                 side("p_1", T("Người", "People"), dot: model.peopleDot) { model.panel = .people }
             }
         }
@@ -122,7 +123,7 @@ struct CampView: View {
                 Image(image).resizable().scaledToFit().frame(height: 36)
                 Text(name).font(Theme.title(14)).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(width: 78, height: 64).contentShape(Rectangle())
+            .frame(width: 70, height: 64).contentShape(Rectangle())
         }
         .buttonStyle(ChunkyStyle(fill: Theme.white, radius: 18))
         .overlay(alignment: .topTrailing) { if dot { Dot().offset(x: 5, y: -5) } }
@@ -504,6 +505,10 @@ struct CampPanels: View {
             case .chapter: ChapterSheet().transition(.move(edge: .bottom))
             case .talk: TalkSheet().transition(.move(edge: .bottom))
             case .radio: RadioSheet().transition(.move(edge: .bottom))
+            case .night: NightSheet().transition(.move(edge: .bottom))
+            case .tree: TreeSheet().transition(.move(edge: .bottom))
+            case .cook: CookSheet().transition(.move(edge: .bottom))
+            case .album: AlbumSheet().transition(.move(edge: .bottom))
             case nil: EmptyView()
             }
         }
@@ -999,6 +1004,9 @@ struct StageSheet: View {
             HStack(spacing: 18) {
                 count("sham", slow, T("chậm", "slow"))
                 count("run", fast, T("nhanh", "fast"))
+                ForEach(EnemyKind.allCases.filter { k in w.contains { ($0.extra?[k.rawValue] ?? 0) > 0 } }, id: \.self) { k in
+                    Image(k.rawValue + "_walk1").resizable().scaledToFit().frame(width: 46, height: 46).accessibilityLabel(k.name)
+                }
                 Spacer(minLength: 0)
                 StarRow(count: stars, size: 30)
             }
@@ -1029,6 +1037,8 @@ struct StageSheet: View {
 
     /// Điều riêng của ải, báo trước để người chơi chuẩn bị.
     private func trait(_ w: [Balance.Wave]) -> String? {
+        if let b = EnemyKind.allCases.first(where: { k in k.boss && w.contains { ($0.extra?[k.rawValue] ?? 0) > 0 } }) { return T("Trùm: ", "Boss: ") + b.name + "!" }
+        if let k = EnemyKind.allCases.first(where: { k in stage < 9 && w.contains { ($0.extra?[k.rawValue] ?? 0) > 0 } }) { return k.name + ": " + k.about }
         if w.contains(where: { $0.pair == true }) { return T("Zombie ra cùng lúc cả hai đường!", "They come down both paths at once!") }
         if w.contains(where: { $0.shambler == 0 && $0.runner > 0 }) { return T("Có một đợt toàn zombie chạy nhanh!", "One wave is all runners!") }
         if w.contains(where: { $0.group != nil }) { return T("Đợt cuối đông, chia làm hai nhóm!", "A big last wave, in two packs!") }

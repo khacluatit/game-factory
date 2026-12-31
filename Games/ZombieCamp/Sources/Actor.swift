@@ -202,6 +202,21 @@ final class Actor {
 
     var busy: Bool { !once.isEmpty }
 
+    enum Mood { case none, stun, burn, slow }
+    private var feel = Mood.none
+    /// Ám màu theo trạng thái: choáng, cháy, chậm.
+    func mood(_ m: Mood) {
+        guard m != feel else { return }
+        feel = m
+        body.removeAction(forKey: "flash")
+        switch m {
+        case .none: body.colorBlendFactor = 0
+        case .stun: body.color = UIColor(red: 1, green: 0.9, blue: 0.4, alpha: 1); body.colorBlendFactor = 0.45
+        case .burn: body.color = UIColor(red: 1, green: 0.45, blue: 0.15, alpha: 1); body.colorBlendFactor = 0.4
+        case .slow: body.color = UIColor(red: 0.45, green: 0.7, blue: 1, alpha: 1); body.colorBlendFactor = 0.4
+        }
+    }
+
     func layout(scale: CGFloat) {
         k = scale
         let t = Art.texture(base + "_walk1").size()
@@ -274,6 +289,7 @@ final class Actor {
 
     /// Loé trắng khi trúng đòn.
     func flash() {
+        guard feel == .none else { return }
         body.removeAction(forKey: "flash")
         body.colorBlendFactor = 0
         body.run(.sequence([.colorize(with: .white, colorBlendFactor: 0.75, duration: 0.03),

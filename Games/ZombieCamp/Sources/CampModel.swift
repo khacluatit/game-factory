@@ -3,7 +3,7 @@ import SwiftUI
 /// Trại lâu dài: giữ dữ liệu, đồng hồ, lưu trên máy và những gì giao diện trại cần.
 @MainActor
 final class CampModel: ObservableObject {
-    enum Panel: Equatable { case place(Place), people, daily, stage(Int), away, settings, scout, scoutBack, notify, chest, board, book, chapter, talk, radio }
+    enum Panel: Equatable { case place(Place), people, daily, stage(Int), away, settings, scout, scoutBack, notify, chest, board, book, chapter, talk, radio, night, tree, cook, album }
     struct Toast: Equatable { var text: String; var id = UUID() }
 
     let camp: Camp
@@ -27,6 +27,7 @@ final class CampModel: ObservableObject {
     var startPrologue: () -> Void = {}
     var playStage: (Int) -> Void = { _ in }
     var playTask: (BoardTask) -> Void = { _ in }
+    var playNight: () -> Void = {}
     /// Người đang trò chuyện và câu chuyện thứ mấy.
     @Published var talking: Talk?
     /// Trang truyện đang xem trong rương chương.
@@ -325,6 +326,7 @@ final class CampModel: ObservableObject {
         case "back": report = Camp.ScoutReport(goods: Goods(wood: 40, iron: 20, food: 20), clue: true, first: true); panel = .scoutBack
         case "mystery": camp.edit { $0.mystery = 7 }; map = true
         case "board", "errand", "talk", "radio", "book", "chapter", "camp": questShot(name)
+        case "night", "tree", "cook", "album", "draft", "watch", "boss", "nightend": nightShot(name)
         case "away":
             away = AwayReport(hours: 7.4, made: Goods(wood: 185, iron: 74, food: 62), finished: .tent, level: 3)
             panel = .away

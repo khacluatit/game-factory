@@ -5,7 +5,7 @@ import Foundation
 
 /// Một việc trong Sổ tay. Xét theo trạng thái trại nên làm trước cũng được tính.
 enum BookTask: Equatable {
-    case level(Place, Int), night, assign, tower, fence, people(Int), scout(Int), stage(Int), stars(Int), board(Int), talk(Int), hero(Int)
+    case level(Place, Int), night, assign, tower, fence, people(Int), scout(Int), stage(Int), stars(Int), board(Int), talk(Int), hero(Int), watch(Int), tree(Int)
 }
 
 /// Một việc ngắn trên Bảng trinh sát.
@@ -39,10 +39,10 @@ extension Camp {
     // MARK: - Sổ tay của Minh
 
     static let book: [[BookTask]] = [
-        [.level(.fire, 1), .night, .assign, .tower, .level(.fire, 2), .level(.iron, 1), .fence, .people(3), .scout(1), .stage(5)],
-        [.level(.fire, 3), .level(.kitchen, 1), .stage(6), .board(5), .level(.wood, 3), .talk(2), .stage(8), .level(.shop, 1), .stars(16), .stage(10)],
-        [.level(.fire, 6), .stage(11), .level(.iron, 5), .board(15), .hero(5), .people(6), .stage(13), .talk(6), .stars(28), .stage(15)],
-        [.level(.fire, 8), .stage(16), .board(30), .level(.shop, 6), .hero(7), .stage(18), .talk(10), .level(.kitchen, 6), .stars(42), .stage(20)],
+        [.level(.fire, 1), .night, .assign, .tower, .level(.fire, 2), .level(.iron, 1), .fence, .people(3), .watch(3), .tree(3), .scout(1), .stage(5)],
+        [.level(.fire, 3), .level(.kitchen, 1), .stage(6), .board(5), .watch(8), .talk(2), .stage(8), .level(.shop, 1), .stars(16), .stage(10)],
+        [.level(.fire, 6), .stage(11), .level(.iron, 5), .board(15), .hero(5), .people(6), .tree(15), .stage(13), .talk(6), .stars(28), .stage(15)],
+        [.level(.fire, 8), .stage(16), .board(30), .watch(15), .level(.shop, 6), .hero(7), .stage(18), .talk(10), .level(.kitchen, 6), .stars(42), .stage(20)],
     ]
     var bookChapter: Int { state.bookChapter ?? 0 }
     var bookDone: Int { state.bookDone ?? 0 }
@@ -69,6 +69,8 @@ extension Camp {
         case .board(let n): return (min(n, state.boardDone ?? 0), n)
         case .talk(let n): return (min(n, talksDone), n)
         case .hero(let n): return (min(n, heroLevel), n)
+        case .watch(let n): return (min(n, night.best), n)
+        case .tree(let n): return (min(n, night.tree.count), n)
         }
     }
     var bookReady: Bool { bookTask.map { let p = progress($0); return p.0 >= p.1 } ?? false }

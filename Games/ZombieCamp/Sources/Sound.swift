@@ -32,7 +32,7 @@ enum Sound {
     private static var lastTime: [String: TimeInterval] = [:]
     private static var ready = false
     /// Tiếng báo nguy được chen ngang khi đã đủ 8 tiếng.
-    private static let urgent: Set<String> = ["fire_hurt", "collapse", "fire_burst", "lose", "unlock", "ko", "upgrade", "star3", "chest"]
+    private static let urgent: Set<String> = ["fire_hurt", "collapse", "fire_burst", "lose", "unlock", "ko", "upgrade", "star3", "chest", "bosswarn", "bossslam", "skill"]
     /// Nhạc hiệu đúng tông với nhạc nền nên không đổi cao độ.
     private static let tuned: Set<String> = ["reward", "star1", "star2", "star3", "unlock", "upgrade", "task", "lose", "gem", "dawn", "chest", "cheer", "radio"]
     /// Khoảnh khắc lớn: nhạc nền nhỏ lại chừng này giây.

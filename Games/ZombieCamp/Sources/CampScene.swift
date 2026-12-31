@@ -71,7 +71,8 @@ final class CampScene: SKScene {
     }
 
     /// Cỡ nhân vật so với tranh gốc.
-    private static let actorScale: [EnemyKind: CGFloat] = [.shambler: 0.88, .runner: 0.8]
+    private static let actorScale: [EnemyKind: CGFloat] = [.shambler: 0.88, .runner: 0.8, .blanket: 0.9, .sneezer: 0.82, .stilts: 1.02, .rider: 0.9, .gate: 1.55, .market: 1.6]
+    private static let actorName: [EnemyKind: String] = [.shambler: "sham", .runner: "run"]
     private var heroScale: CGFloat { 0.83 * unit }
 
     // MARK: - Dựng cảnh
@@ -126,7 +127,10 @@ final class CampScene: SKScene {
         target.isHidden = true
         target.zPosition = 2
         stage.addChild(target)
-        if model?.prologue == true {
+        if model?.prologue == true || model?.night != nil {
+            // Gác đêm sáng hơn đêm đầu để đánh lâu không mỏi mắt
+            dark.color = .white
+            dark.colorBlendFactor = model?.night != nil ? 0.42 : 0
             dark.blendMode = .multiply
             dark.zPosition = 700
             stage.addChild(dark)
@@ -207,6 +211,7 @@ final class CampScene: SKScene {
     private func draw(_ m: GameModel, _ dt: CGFloat) {
         let g = m.game
         drawHero(g, dt)
+        drawAlly(g, dt)
         drawEnemies(g, dt)
         drawFire(g, dt)
         // Đã xây mà còn đồ, hoặc chỉ còn một hai đống: chỉ chỗ cho người chơi
@@ -280,7 +285,7 @@ final class CampScene: SKScene {
             if let old = lastPos[e.id], abs(e.pos.x - old.x) > 0.05 { n.face(CGFloat(e.pos.x - old.x)) }
             lastPos[e.id] = e.pos
             guard dt > 0 else { continue }
-            let spec = e.kind == .runner ? g.balance.runner : g.balance.shambler
+            let spec = g.info(e.kind)
             // Đánh: lấy đà trước đòn, đập, rồi cúi theo đà
             var pose: String?
             if e.attacking {
@@ -290,7 +295,11 @@ final class CampScene: SKScene {
                 else if since < 0.14 { pose = "atk3" }
                 else if since < 0.36 { pose = "atk4" }
             }
-            n.update(dt, moved: moved, cycle: e.kind == .runner ? 74 : 50, idle: ["walk2", "walk5"], pose: pose)
+            // Trùm báo trước bằng dáng giơ tay, đập xong thì thở
+            if e.warn > 0 { pose = e.warn > 0.55 ? "atk1" : "atk2" } else if e.tired > 2.2 { pose = "atk3" } else if e.tired > 1.2 { pose = "atk4" }
+            n.mood(e.stun > 0 ? .stun : e.burn > 0 ? .burn : e.slow > 0 ? .slow : .none)
+            if e.burn > 0, Int.random(in: 0..<14) == 0 { ember(at: CGPoint(x: n.root.position.x, y: n.root.position.y + 44 * unit)) }
+            n.update(dt, moved: moved, cycle: e.kind == .runner || e.kind == .rider ? 74 : e.kind == .stilts ? 82 : 50, idle: ["walk2", "walk5"], pose: pose)
         }
         for (id, n) in enemyNodes where !alive.contains(id) {
             enemyNodes[id] = nil
@@ -337,7 +346,7 @@ final class CampScene: SKScene {
     }
 
     private func spawnNode(_ e: Enemy) -> Actor {
-        let n = Actor(e.kind == .runner ? "run" : "sham")
+        let n = Actor(Self.actorName[e.kind] ?? e.kind.rawValue)
         n.layout(scale: (Self.actorScale[e.kind] ?? 0.8) * unit)
         n.face(e.lane == 1 ? -1 : 1)
         // Đất đội lên rồi zombie trồi khỏi mặt đất
@@ -506,9 +515,127 @@ final class CampScene: SKScene {
                 fx("fx_ko", at: p, z: 205, from: 0.45, to: 1.25, life: 0.34, angle: .random(in: -0.3...0.3))
                 for _ in 0..<5 { ember(at: p) }
                 shake(3, 0.16)
+            case .stripped(let id): if let n = enemyNodes[id] { word(T("Tuột mền!", "Unwrapped!"), at: n.root.position); puff(at: n.root.position, z: n.root.zPosition + 1, scale: 1.4); n.bump(4) }
+            case .burning(let id): if let n = enemyNodes[id] { for _ in 0..<4 { ember(at: CGPoint(x: n.root.position.x, y: n.root.position.y + 40 * unit)) } }
+            case .crit(let id): if let n = enemyNodes[id] { fx("fx_ko", at: CGPoint(x: n.root.position.x, y: n.root.position.y + 44 * unit), z: 204, from: 0.3, to: 0.7, life: 0.22); word(T("Chí mạng!", "Critical!"), at: n.root.position) }
+            case .sneeze(let id, let to):
+                if let n = enemyNodes[id] {
+                    let p = point(to), a = CGPoint(x: n.root.position.x, y: n.root.position.y + 50 * unit)
+                    for j in 0..<4 {
+                        let s = SKSpriteNode(texture: Art.dust)
+                        s.color = UIColor(red: 0.75, green: 0.95, blue: 0.7, alpha: 1); s.colorBlendFactor = 0.6
+                        s.position = a; s.zPosition = 210; s.setScale(0.3 * unit)
+                        stage.addChild(s)
+                        s.run(.sequence([.wait(forDuration: Double(j) * 0.05), .group([.move(to: CGPoint(x: p.x + .random(in: -20...20), y: p.y + .random(in: 0...40)), duration: 0.35), .scale(to: 1.1 * unit, duration: 0.35)]), .fadeOut(withDuration: 0.2), .removeFromParent()]))
+                    }
+                }
+            case .bossWarn(let id):
+                if let n = enemyNodes[id] { n.bump(5); ringMark(at: n.root.position, 125, 1.1) }
+            case .bossSlam(let id, let at):
+                let p = point(at)
+                if let n = enemyNodes[id], hypot(n.root.position.x - p.x, n.root.position.y - p.y) > 60 {
+                    // Bà Chợ Nổi ném trái cây
+                    let s = SKSpriteNode(texture: Art.texture("a_10"))
+                    s.setScale(1.1 * unit); s.zPosition = 260
+                    s.position = CGPoint(x: n.root.position.x, y: n.root.position.y + 90 * unit)
+                    stage.addChild(s)
+                    s.run(.sequence([.group([.move(to: p, duration: 0.22), .rotate(byAngle: 6, duration: 0.22)]), .removeFromParent()]))
+                }
+                fx("fx_smoke", at: CGPoint(x: p.x, y: p.y + 14 * unit), z: 238, from: 0.5, to: 1.6, life: 0.9, wait: 0.12)
+                fx("fx_ko", at: CGPoint(x: p.x, y: p.y + 20 * unit), z: 239, from: 0.5, to: 1.3, life: 0.3, wait: 0.1)
+                shake(9, 0.4)
+            case .bossCall(let id): if let n = enemyNodes[id] { word(T("Huýt! Ra đây!", "Tweet! Come out!"), at: CGPoint(x: n.root.position.x, y: n.root.position.y + 60 * unit)) }
+            case .drop(let at, let w, let s):
+                let p = point(at)
+                if w > 0 { fly("log", from: p, toX: size.width - 130) }
+                if s > 0 { fly("gear", from: p, toX: size.width - 48) }
+            case .healed(let i): if let n = buildNodes[i] { fx("fx_shine", at: CGPoint(x: n.position.x, y: n.position.y + 24 * unit), z: n.zPosition + 2, from: 0.4, to: 1.2, life: 0.6); syncBuildings() }
+            case .allyShot(let look, _, let at): throwAlly(look, to: at)
+            case .allySkill(let look, let at): showSkill(look, at: at)
             case .reward, .spawned: break
             }
         }
+    }
+
+    /// Đồng đội đi cùng: tranh đứng nhún theo bước, ném đồ nghề của mình.
+    private var friend: SKSpriteNode?
+    private var friendTime: CGFloat = 0
+    private func drawAlly(_ g: GameLogic, _ dt: CGFloat) {
+        guard let a = g.ally else { return }
+        let n = friend ?? {
+            let n = SKSpriteNode(imageNamed: a.look == 0 ? "tu_walk2" : "p_\(a.look)")
+            n.anchorPoint = CGPoint(x: 0.5, y: 0.05)
+            let k = 84 * unit / max(1, n.size.height)
+            n.size = CGSize(width: n.size.width * k, height: n.size.height * k)
+            let s = SKSpriteNode(texture: Art.shadow)
+            s.size = CGSize(width: 46 * unit, height: 14 * unit)
+            s.zPosition = -0.5
+            n.addChild(s)
+            stage.addChild(n)
+            friend = n
+            return n
+        }()
+        let old = n.position
+        place(n, a.pos)
+        let moved = hypot(n.position.x - old.x, n.position.y - old.y)
+        friendTime += dt * (moved > 0.1 ? 13 : 3)
+        n.position.y += abs(sin(friendTime)) * (moved > 0.1 ? 4 : 1) * unit
+        n.zRotation = moved > 0.1 ? sin(friendTime) * 0.07 : 0
+        if let e = g.mostDangerous { n.xScale = e.pos.x < a.pos.x ? -1 : 1 }
+    }
+
+    private func throwAlly(_ look: Int, to v: Vec) {
+        guard let f = friend else { return }
+        let s = SKSpriteNode(texture: Art.texture("a_\(look)")), b = hitPoint(v)
+        s.setScale(0.42 * unit)
+        s.zPosition = 205
+        s.position = CGPoint(x: f.position.x, y: f.position.y + 44 * unit)
+        stage.addChild(s)
+        let d = max(0.1, Double(hypot(b.x - s.position.x, b.y - s.position.y) / unit) / 620)
+        s.run(.sequence([.group([.move(to: b, duration: d), .rotate(byAngle: 7, duration: d)]), .removeFromParent()]))
+        run(.sequence([.wait(forDuration: d), .run { [weak self] in self?.fx("fx_impact", at: b, z: 201, from: 0.35, to: 0.7, life: 0.18) }]))
+        f.run(.sequence([.scaleY(to: 0.92, duration: 0.05), .scaleY(to: 1, duration: 0.12)]))
+    }
+
+    private func showSkill(_ look: Int, at v: Vec) {
+        let p = point(v)
+        if let f = friend {
+            fx("fx_shine", at: CGPoint(x: f.position.x, y: f.position.y + 44 * unit), z: f.zPosition - 0.5, from: 0.5, to: 1.7, life: 0.6)
+            word(AllyBook.skillName(look), at: CGPoint(x: f.position.x, y: f.position.y + 40 * unit))
+            let s = SKSpriteNode(texture: Art.texture("a_\(look)"))
+            s.setScale(0.5 * unit); s.zPosition = 262
+            s.position = CGPoint(x: f.position.x, y: f.position.y + 70 * unit)
+            stage.addChild(s)
+            s.run(.sequence([.scale(to: 1.5 * unit, duration: 0.16), .wait(forDuration: 0.25), .group([.move(to: CGPoint(x: p.x, y: p.y + 40 * unit), duration: 0.2), .scale(to: 0.8 * unit, duration: 0.2)]), .removeFromParent()]))
+        }
+        if [0, 5, 7, 8].contains(look) {
+            fx("fx_ko", at: CGPoint(x: p.x, y: p.y + 30 * unit), z: 206, from: 0.5, to: 1.6, life: 0.35, wait: 0.55)
+            run(.sequence([.wait(forDuration: 0.55), .run { [weak self] in self?.ringMark(at: p, 105, 0.45); self?.shake(5, 0.25) }]))
+        }
+        if look == 4 { ringMark(at: CGPoint(x: p.x, y: p.y), 420, 0.8) }
+    }
+
+    /// Vòng tròn báo vùng trúng đòn.
+    private func ringMark(at p: CGPoint, _ r: CGFloat, _ time: TimeInterval) {
+        let n = SKShapeNode(ellipseOf: CGSize(width: r * 2 * unit, height: r * 1.5 * unit))
+        n.strokeColor = UIColor(red: 0.95, green: 0.35, blue: 0.2, alpha: 0.9)
+        n.fillColor = UIColor(red: 1, green: 0.45, blue: 0.2, alpha: 0.16)
+        n.lineWidth = 4
+        n.position = p
+        n.zPosition = 8
+        n.setScale(0.2)
+        stage.addChild(n)
+        n.run(.sequence([.scale(to: 1, duration: time * 0.7), .fadeOut(withDuration: time * 0.3), .removeFromParent()]))
+    }
+
+    private func word(_ t: String, at p: CGPoint) {
+        let l = SKLabelNode()
+        l.attributedText = NSAttributedString(string: t, attributes: [.font: UIFont(name: "Baloo2-ExtraBold", size: 19) ?? .boldSystemFont(ofSize: 19), .foregroundColor: UIColor(red: 1, green: 0.86, blue: 0.4, alpha: 1), .strokeColor: Art.ink, .strokeWidth: -8])
+        l.position = CGPoint(x: min(max(p.x, 70), size.width - 70), y: p.y + 92 * unit)
+        l.zPosition = 410
+        l.setScale(0.4)
+        stage.addChild(l)
+        l.run(.sequence([.scale(to: 1.15, duration: 0.1), .scale(to: 1, duration: 0.08), .wait(forDuration: 0.5), .group([.moveBy(x: 0, y: 18, duration: 0.25), .fadeOut(withDuration: 0.25)]), .removeFromParent()]))
     }
 
     private func syncPhase() {

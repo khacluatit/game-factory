@@ -29,6 +29,15 @@ final class GameModel: ObservableObject {
     /// Việc trên Bảng trinh sát đang làm; nil là đánh ải.
     @Published private(set) var errand: BoardTask?
     private(set) var errandOK = false
+    /// Đang Gác đêm.
+    @Published private(set) var night: NightRun?
+    private(set) var nightGain = Camp.NightReport()
+    /// Bảng tổng kết Gác đêm.
+    @Published private(set) var nightOver = false
+    /// Chiêu của đồng đội: 1 là sẵn sàng.
+    @Published private(set) var skill = 1.0
+    @Published private(set) var bossWarn = false
+    private var bossWarnLeft = 0.0
     private(set) var errandGain = Camp.BoardReport()
     /// Chụp ảnh App Store / kiểm tra: mở app với -shot <tên>.
     let shot: String?
@@ -63,6 +72,7 @@ final class GameModel: ObservableObject {
         sync()
         if let s = shot { Sound.silence(); setShot(s) }
         camp.startPrologue = { [weak self] in self?.startPrologue() }
+        camp.playNight = { [weak self] in self?.playNight() }
         camp.playTask = { [weak self] t in self?.play(task: t) }
         camp.playStage = { [weak self] n in self?.play(stage: n) }
     }
@@ -102,29 +112,77 @@ final class GameModel: ObservableObject {
 
     func play(task t: BoardTask) {
         errand = t
+        night = nil
         newGame()
     }
 
     func play(stage n: Int) {
         errand = nil
+        night = nil
         stage = n
         newGame()
     }
 
     /// Vào trận của ải hiện tại với sức mạnh của trại lúc này.
     func newGame() {
+        if night != nil { playNight(); return }
         let go = { [self] in begin(errand.map { camp.camp.boardBattle($0) } ?? camp.camp.battle(stage), losses: errand == nil ? camp.camp.state.losses[stage] : 0, prologue: false) }
         if atHome { cut(go) } else { go() }
     }
 
-    private func begin(_ b: Balance, losses: Int, prologue p: Bool) {
+    func playNight() {
+        errand = nil
+        let run = camp.camp.startNight(law: camp.law, seed: UInt64.random(in: 1...UInt64.max / 2))
+        let go = { [self] in
+            night = run
+            begin(run.game.balance, losses: 0, prologue: false, ready: run.game)
+        }
+        if atHome { cut(go) } else { go() }
+    }
+
+    /// Nghỉ giữa chừng hoặc lửa tắt: tính Than hồng, hiện bảng tổng kết.
+    func endNight() {
+        guard let r = night, !nightOver else { return }
+        nightGain = camp.finishNight(r)
+        paused = false
+        nightOver = true
+        Sound.play(nightGain.record || !nightGain.rivals.isEmpty ? "unlock" : "reward")
+        Sound.winHaptic()
+        updateMusic()
+    }
+
+    func pick(_ c: NightCard) {
+        guard let r = night else { return }
+        r.pick(c)
+        Sound.play(r.fresh == nil ? "card" : "unlock")
+        Sound.midHaptic()
+        flush()
+        objectWillChange.send()
+    }
+    func reroll() { night?.reroll(); Sound.play("card"); objectWillChange.send() }
+
+    func useSkill() {
+        guard game.useSkill() else { return }
+        Sound.play("skill")
+        Sound.midHaptic()
+        flush()
+    }
+
+    private func begin(_ b: Balance, losses: Int, prologue p: Bool, ready: GameLogic? = nil) {
         balance = b
         prologue = p
         moved = false
         idle = 0
         freeze = 0
         slow = 0
-        game = GameLogic(balance: b, seed: UInt64.random(in: 1...UInt64.max / 2), losses: shot != nil ? 0 : losses)
+        if let r = ready { game = r } else {
+            game = GameLogic(balance: b, seed: UInt64.random(in: 1...UInt64.max / 2), losses: shot != nil ? 0 : losses)
+            // Cây Lửa và đồng đội cũng theo Minh ra ải
+            if !p { game.apply(camp.camp.treeMods); game.setAlly(camp.camp.nightAlly.map { AllyBook.make($0.look, bond: camp.camp.bond($0)) }) }
+        }
+        nightOver = false
+        bossWarn = false
+        skill = 1
         scene = CampScene.make()
         scene.model = self
         selectedSlot = nil
@@ -156,13 +214,16 @@ final class GameModel: ObservableObject {
         guard shot == nil else { return }
         // Ở trại thì CampModel lo nhạc
         if atHome { if camp.atCamp, camp.ftu > .dawn { camp.mood() }; return }
-        Sound.ambient(fire: 0.3, night: prologue ? 0.4 : 0, day: prologue ? 0 : 0.25)
+        let dark = prologue || night != nil
+        Sound.ambient(fire: 0.3, night: dark ? 0.4 : 0, day: dark ? 0 : 0.25)
+        if nightOver { Sound.music(.win, volume: 0.42, over: 0.3); return }
         switch game.phase {
+        case .draft: Sound.music(.night, volume: 0.32)
         case .wave(let i): Sound.music(prologue && i == 0 ? .night : .battle, volume: prologue && i == 0 ? 0.45 : 0.42, over: 0.8)
         case .won: if !prologue { Sound.music(.win, volume: 0.5, over: 0.3) }
         case .lost: Sound.music(nil, over: 0.5)
-        case .cleared, .rest, .cards: if prologue { Sound.music(.night, volume: 0.4) } else { Sound.music(.battle, volume: 0.2) }
-        case .prep: Sound.music(.camp, volume: 0.22)
+        case .cleared, .rest, .cards: if dark { Sound.music(.night, volume: 0.4) } else { Sound.music(.battle, volume: 0.2) }
+        case .prep: Sound.music(dark ? .night : .camp, volume: 0.24)
         }
     }
 
@@ -223,13 +284,14 @@ final class GameModel: ObservableObject {
             fireTipLeft -= dt
             if fireTipLeft <= 0 { fireTip = false }
         }
+        if bossWarnLeft > 0 { bossWarnLeft -= dt; if bossWarnLeft <= 0 { bossWarn = false } }
         if fightTipLeft > 0 {
             fightTipLeft -= dt
             if fightTipLeft <= 0 { fightTip = false }
         }
         if lostDelay > 0 {
             lostDelay -= dt
-            if lostDelay <= 0 { showLost = true }
+            if lostDelay <= 0 { if night != nil { endNight() } else { showLost = true } }
         }
         sync()
     }
@@ -247,8 +309,9 @@ final class GameModel: ObservableObject {
             if !game.allCollected { game.collectAllNow(); flush() } else if game.standing == 0 { _ = game.build(.tower, at: 2); _ = game.build(.tower, at: 3); flush() } else { startWave() }
         case .rest: if prologue { if buildings[3] == nil { _ = game.build(.tower, at: 3); flush() } } else { startWave() }
         case .cards: choose(.tower)
+        case .draft: if let r = night { if r.offer.isEmpty { r.deal() }; if let c = r.offer.randomElement() { pick(c) } }
         case .won: if !prologue { goHome() }
-        case .lost: newGame()
+        case .lost: if night != nil { if nightOver { night = nil; goHome() } } else { newGame() }
         default: break
         }
     }
@@ -285,15 +348,22 @@ final class GameModel: ObservableObject {
             if case .wave = p { Sound.play("wave") }
             switch p {
             case .wave(0): fightTip = errand == nil && camp.camp.state.stars[0] == 0; fightTipLeft = 7
-            case .wave(1): fightTip = false; runnerTip = true; runnerTipLeft = 5
+            case .wave(1): fightTip = false; if night == nil { runnerTip = true; runnerTipLeft = 5 }
             case .cleared: Sound.play("task")
+            case .draft: night?.deal()
             case .won:
                 if prologue { endPrologue() } else { recordWin(); Sound.winHaptic() }
-            case .lost: if errand == nil { camp.lost(stage) }; Sound.play("lose", volume: 1); lostDelay = 1.6; Sound.hurtHaptic()
+            case .lost: if errand == nil, night == nil { camp.lost(stage) }; Sound.play("lose", volume: 1); lostDelay = 1.6; Sound.hurtHaptic()
             default: break
             }
         case .heroSwing: Sound.play("swing", volume: 0.8)
-        case .enemyHit: break
+        case .enemyHit, .healed, .burning, .crit, .allyShot, .allySkill: break
+        case .stripped: Sound.play("pop")
+        case .sneeze: Sound.play("sneeze", volume: 0.8)
+        case .drop: Sound.play("wood", volume: 0.5)
+        case .bossWarn: Sound.play("bosswarn"); bossWarn = true; bossWarnLeft = 1.4
+        case .bossSlam: Sound.play("bossslam"); Sound.hurtHaptic()
+        case .bossCall: Sound.play("whistle")
         }
     }
 
@@ -305,6 +375,7 @@ final class GameModel: ObservableObject {
         let hp = Int(game.fireHP.rounded(.up))
         if fireHP != hp { fireHP = hp }
         if left != game.enemiesLeft { left = game.enemiesLeft }
+        if let a = game.ally { let k = (20 * (1 - a.skillLeft / max(1, a.skillEvery * game.mods.allyCool))).rounded(.down) / 20; if k != skill { if k >= 1 { Sound.play("pop", volume: 0.6) }; skill = k } }
         if allCollected != game.allCollected { allCollected = game.allCollected }
         let changed = zip(buildings, game.buildings).contains { a, b in a?.hp != b?.hp || a?.maxHP != b?.maxHP || a?.kind != b?.kind || a?.level != b?.level }
         if changed { buildings = game.buildings }
@@ -415,7 +486,7 @@ final class GameModel: ObservableObject {
     // MARK: - Dựng sẵn màn hình để chụp
 
     private func setShot(_ name: String) {
-        if ["home", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night", "board", "book", "chapter", "talk", "radio"].contains(name) || name.hasPrefix("ftu") { return }
+        if ["home", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night", "board", "book", "chapter", "talk", "radio", "night", "tree", "cook", "album"].contains(name) || name.hasPrefix("ftu") { return }
         stage = name == "loot" || name == "prep" ? 0 : 7
         balance = camp.camp.battle(stage)
         game = GameLogic(balance: balance, seed: 7)
@@ -429,6 +500,7 @@ final class GameModel: ObservableObject {
             finishStage()
             return
         }
+        if ["draft", "watch", "boss", "nightend"].contains(name) { nightStage(name); return }
         if name == "errand" { errand = camp.camp.state.board?.first; game = GameLogic(balance: camp.camp.boardBattle(errand!), seed: 7); balance = game.balance; _ = game.build(.tower, at: 2); _ = game.build(.fence, at: 1); run { $0 == .won }; finishStage(); return }
         if name == "prep" { return }
         if name == "loot" {
@@ -463,6 +535,35 @@ final class GameModel: ObservableObject {
         if name == "manage" { _ = game.upgrade(2); selectedSlot = 3 }
         if name == "clear" { lastReward = balance.rewards.first }
         finishStage()
+    }
+
+    private func nightStage(_ name: String) {
+        let r = camp.camp.startNight(law: .warm, seed: 11)
+        night = r
+        begin(r.game.balance, losses: 0, prologue: false, ready: r.game)
+        r.cheat([.heavy, .heavy, .quick, .tower, .tower, .fire, .wall])
+        _ = game.build(.tower, at: 2)
+        _ = game.build(.fence, at: 1)
+        let until = name == "boss" ? 4 : name == "watch" ? 6 : name == "nightend" ? 8 : 2
+        game.startWave()
+        var t = 0.0
+        for _ in 0..<60_000 {
+            if case .wave(let i) = game.phase, i == until {
+                if name == "boss", let b = game.enemies.first(where: { $0.kind.boss }), b.pos.y > 300 { break }
+                if name != "boss", game.enemies.count > 4 { break }
+            }
+            switch game.phase {
+            case .draft(let i): r.deal(); if name == "draft", i == until { finishStage(); return }; r.pick(r.offer[0]); game.gain(wood: 60, scrap: 40)
+            case .rest: for s in [2, 3, 0, 1] { _ = game.build(s > 1 ? .tower : .fence, at: s); _ = game.repair(s); _ = game.upgrade(s) }; game.startWave()
+            case .lost: _ = game.drainEvents(); if name == "nightend" { endNight() }; sync(); return
+            default:
+                t -= 0.05
+                if t <= 0 { t = 0.3; if let e = game.mostDangerous { game.moveHero(to: beside(e.pos)) }; _ = game.useSkill() }
+                game.step(0.05)
+            }
+        }
+        finishStage()
+        if name == "nightend" { endNight() } else { autopilot = true }
     }
 
     /// Chạy nhanh luật chơi tới giai đoạn cần chụp.

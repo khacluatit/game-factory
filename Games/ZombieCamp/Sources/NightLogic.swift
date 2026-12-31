@@ -95,7 +95,7 @@ struct TreeNode { let id: Int; let branch: Int; let cost: Int }
 
 enum FireTree {
     /// 5 nhánh (Minh, Tháp, Công trình, Đồng đội, Thu thập), mỗi nhánh mở từ dưới lên. Số trong ngoặc là giá Than hồng.
-    static let branches: [[Int]] = [[1, 2, 6, 13, 21], [3, 10, 11, 12, 20], [4, 7, 9, 18, 22], [8, 17, 19, 23, 24], [5, 14, 15, 16, 0]]
+    static let branches: [[Int]] = [[1, 2, 6, 13, 21], [3, 10, 11, 12, 20], [4, 7, 9, 18, 22], [8, 17, 19, 23], [5, 14, 15, 16]]
     /// Giá theo số nút GD (nút 1 là số 0, miễn phí khi mở Cây Lửa).
     static let cost = [0, 5, 6, 5, 5, 8, 10, 10, 8, 14, 16, 22, 24, 26, 20, 18, 18, 34, 30, 32, 40, 38, 36, 44, 60]
     static func apply(_ own: Set<Int>, _ m: inout Mods) {
@@ -389,7 +389,7 @@ extension Camp {
             out.rivals.append(x.look)
             out.embers += x.ember
         }
-        if out.wave >= 10, r.tier == n.tier, n.tier < 20 { n.tier += 1; n.bests.append(0); out.tierUp = true }
+        if out.wave >= 10, r.tier == n.tier, n.tier < 50 { n.tier += 1; n.bests.append(0); out.tierUp = true }
         for (k, c) in r.game.kills { n.foes[k.rawValue, default: 0] += c }
         for c in r.combos where !n.combos.contains(c.rawValue) { n.combos.append(c.rawValue); out.newCombos.append(c.rawValue) }
         if out.wave > 0 {

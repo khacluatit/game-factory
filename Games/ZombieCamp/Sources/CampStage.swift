@@ -584,16 +584,23 @@ final class CampStage: NSObject, ObservableObject {
 
     // MARK: - Bảng trinh sát, radio, đèn lồng
 
-    enum Prop: Hashable { case board, radio, lantern(Int) }
+    enum Prop: Hashable { case board, radio, lantern(Int), decor(Int) }
+    /// Chỗ đặt 15 món trang trí (món 0 là đèn lồng).
+    private static let decorSpots: [(Double, Double, Double)] = [(0, 0, 0), (-2.3, 1.5, 1.7), (2.4, 1.5, 2), (6.7, 4.5, 1.6), (-2.7, 10.6, 1.8), (2.8, 10.3, 1.7), (-6.7, 4.6, 1.1), (0, 11.4, 3.3), (-1.5, -5.6, 0.9), (4.3, 8.9, 1.1), (7, -3.7, 1.2), (-6.6, 6.6, 1.5), (-4, 8.2, 2.2), (7, -6.3, 1.1), (-7, -4.6, 1.7), (1.6, -5.5, 1.5)]
+    static func spot(_ p: Prop) -> (at: SIMD2<Double>, width: Double)? {
+        if case .decor(let i) = p, decorSpots.indices.contains(i), i > 0 { let d = decorSpots[i]; return (SIMD2(d.0, d.1), d.2) }
+        return propSpots[p]
+    }
     static let propSpots: [Prop: (at: SIMD2<Double>, width: Double)] = [
         .board: (SIMD2(-5.7, -2), 2.7), .radio: (SIMD2(5.8, -2), 2.1),
         .lantern(0): (SIMD2(-3, -4.3), 2), .lantern(1): (SIMD2(3, -4.3), 2), .lantern(2): (SIMD2(-6.7, 0.9), 1.9), .lantern(3): (SIMD2(6.7, 0.9), 1.9), .lantern(4): (SIMD2(0, -9.4), 2.1),
     ]
     private(set) var props: [Prop: Sprite] = [:]
     func show(_ p: Prop, _ on: Bool) {
-        if on, props[p] == nil, let s = Self.propSpots[p] {
-            let name: String = { switch p { case .board: return "board"; case .radio: return "radio"; case .lantern: return "lantern" } }()
+        if on, props[p] == nil, let s = Self.spot(p) {
+            let name: String = { switch p { case .board: return "board"; case .radio: return "radio"; case .lantern: return "lantern"; case .decor(let i): return "o_\(i)" } }()
             let n = add(name, s.at, s.width)
+            if p == .decor(8) || p == .decor(15) { n.lit = true }
             if case .lantern(let i) = p { n.flip = i % 2 == 0 ? 1 : -1; n.lit = true }
             props[p] = n
             lit = -1

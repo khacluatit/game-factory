@@ -18,6 +18,7 @@ extension CampModel {
         stage3D.show(.board, camp.state.board != nil)
         stage3D.show(.radio, camp.radioOpen && ftu == .done)
         for i in 0..<5 { stage3D.show(.lantern(i), i < camp.lanterns) }
+        for i in 1..<Camp.decorCount { stage3D.show(.decor(i), ftu == .done && camp.hasDecor(i)) }
     }
 
     private func raiseBoard() {
@@ -111,6 +112,8 @@ extension CampModel {
         case .stars(let n): return T("Gom đủ \(n) sao", "Collect \(n) stars")
         case .board(let n): return T("Làm xong \(n) việc trinh sát", "Finish \(n) scout jobs")
         case .talk(let n): return T("Trò chuyện \(n) lần", "Have \(n) chats")
+        case .watch(let n): return T("Gác đêm qua \(n) đợt", "Hold \(n) waves on night watch")
+        case .tree(let n): return T("Mở \(n) nút Cây Lửa", "Unlock \(n) Fire Tree nodes")
         case .hero(let n): return T("Minh đạt cấp \(n)", "Get Minh to level \(n)")
         }
     }
@@ -130,6 +133,8 @@ extension CampModel {
         case .talk: if camp.state.talk != nil { openTalk() } else { say(T("Chờ ai đó muốn trò chuyện nhé", "Someone will want to chat soon")) }
         case .stage, .night, .tower, .fence, .people: map = true; panel = .stage(camp.frontier)
         case .stars, .hero: map = true
+        case .watch: panel = .night
+        case .tree: panel = .tree
         }
     }
 
@@ -149,6 +154,7 @@ extension CampModel {
         case .board: Sound.play("ui_open"); panel = .board
         case .radio: Sound.play("ui_open"); openRadio()
         case .lantern: Sound.play("gem", volume: 0.6)
+        case .decor(let i): Sound.play("pop"); say(decorName(i))
         }
     }
 
@@ -473,7 +479,7 @@ struct BoardSheet: View {
                 }
                 .frame(height: min(CGFloat(list.count) * 82 + 4, shortScreen ? 292 : 418))
             }
-            Text(c.boardRefill.map { T("Thêm 5 việc sau \(span(max(60, $0 - model.now)))", "5 more jobs in \(span(max(60, $0 - model.now)))") } ?? T("Bảng đang đầy. Việc cũ không mất.", "The board is full. Nothing expires."))
+            Text(c.boardRefill.map { T("Thêm 5 việc nữa sau \(span(max(60, $0 - model.now)))", "5 more jobs in \(span(max(60, $0 - model.now)))") } ?? T("Bảng đang đầy. Việc cũ không mất.", "The board is full. Nothing expires."))
                 .font(Theme.hand(18)).multilineTextAlignment(.center)
         }
     }

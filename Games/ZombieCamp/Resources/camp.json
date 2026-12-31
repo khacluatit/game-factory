@@ -192,7 +192,7 @@
      "runner": 1,
      "gap": 1.8,
      "extra": {
-      "blanket": 2
+      "blanket": 1
      }
     },
     {
@@ -202,10 +202,10 @@
     },
     {
      "shambler": 3,
-     "runner": 4,
+     "runner": 3,
      "gap": 1.6,
      "extra": {
-      "blanket": 2
+      "blanket": 1
      }
     }
    ]
@@ -250,7 +250,7 @@
     },
     {
      "shambler": 3,
-     "runner": 3,
+     "runner": 2,
      "gap": 1.7,
      "extra": {
       "blanket": 1
@@ -261,7 +261,7 @@
      "runner": 2,
      "gap": 1.6,
      "extra": {
-      "rider": 2
+      "rider": 1
      }
     }
    ]
@@ -290,14 +290,15 @@
      "gap": 1.8,
      "extra": {
       "market": 1
-     }
+     },
+     "hp": 0.85
     }
    ]
   },
   {
    "waves": [
     {
-     "shambler": 4,
+     "shambler": 3,
      "runner": 1,
      "gap": 1.8,
      "extra": {
@@ -305,7 +306,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.7,
      "extra": {
@@ -313,7 +314,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.5,
      "extra": {
@@ -326,7 +327,7 @@
   {
    "waves": [
     {
-     "shambler": 4,
+     "shambler": 3,
      "runner": 1,
      "gap": 1.8,
      "extra": {
@@ -334,7 +335,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.7,
      "extra": {
@@ -342,7 +343,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.5,
      "extra": {
@@ -355,7 +356,7 @@
   {
    "waves": [
     {
-     "shambler": 4,
+     "shambler": 3,
      "runner": 1,
      "gap": 1.8,
      "extra": {
@@ -363,7 +364,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.7,
      "pair": true,
@@ -372,7 +373,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.5,
      "extra": {
@@ -385,7 +386,7 @@
   {
    "waves": [
     {
-     "shambler": 4,
+     "shambler": 3,
      "runner": 1,
      "gap": 1.8,
      "extra": {
@@ -393,7 +394,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.7,
      "extra": {
@@ -401,7 +402,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.5,
      "extra": {
@@ -414,7 +415,7 @@
   {
    "waves": [
     {
-     "shambler": 4,
+     "shambler": 3,
      "runner": 1,
      "gap": 1.8,
      "extra": {
@@ -422,7 +423,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.7,
      "extra": {
@@ -430,20 +431,21 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 2,
      "gap": 1.6,
      "extra": {
       "gate": 1,
       "blanket": 1
-     }
+     },
+     "hp": 0.85
     }
    ]
   },
   {
    "waves": [
     {
-     "shambler": 4,
+     "shambler": 3,
      "runner": 1,
      "gap": 1.8,
      "extra": {
@@ -451,7 +453,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.7,
      "pair": true,
@@ -460,7 +462,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.5,
      "extra": {
@@ -473,7 +475,7 @@
   {
    "waves": [
     {
-     "shambler": 4,
+     "shambler": 3,
      "runner": 1,
      "gap": 1.8,
      "extra": {
@@ -481,7 +483,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.7,
      "extra": {
@@ -489,7 +491,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 4,
      "gap": 1.5,
      "extra": {
@@ -502,7 +504,7 @@
   {
    "waves": [
     {
-     "shambler": 4,
+     "shambler": 3,
      "runner": 1,
      "gap": 1.8,
      "extra": {
@@ -510,7 +512,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.7,
      "extra": {
@@ -518,7 +520,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 4,
      "gap": 1.5,
      "extra": {
@@ -531,7 +533,7 @@
   {
    "waves": [
     {
-     "shambler": 4,
+     "shambler": 3,
      "runner": 1,
      "gap": 1.8,
      "extra": {
@@ -539,7 +541,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.7,
      "pair": true,
@@ -548,7 +550,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 4,
      "gap": 1.5,
      "extra": {
@@ -561,7 +563,7 @@
   {
    "waves": [
     {
-     "shambler": 4,
+     "shambler": 3,
      "runner": 1,
      "gap": 1.8,
      "extra": {
@@ -569,7 +571,7 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 3,
      "gap": 1.7,
      "extra": {
@@ -577,13 +579,14 @@
      }
     },
     {
-     "shambler": 3,
+     "shambler": 2,
      "runner": 2,
      "gap": 1.6,
      "extra": {
       "market": 1,
       "gate": 1
-     }
+     },
+     "hp": 0.85
     }
    ]
   }

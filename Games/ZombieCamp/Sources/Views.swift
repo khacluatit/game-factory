@@ -101,9 +101,11 @@ struct PlayView: View {
                     Spacer()
                     Group { if !model.prologue { bottom } }.padding(.horizontal, 24).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 8 : 18)
                 }
+                if model.fighting, model.game.ally != nil { SkillButton().padding(.trailing, 14).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 84 : 96).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing) }
                 overlay
             }
         }
+        .animation(.easeOut(duration: 0.2), value: model.nightOver)
         .animation(.easeOut(duration: 0.2), value: model.selectedSlot)
         .animation(.easeOut(duration: 0.2), value: model.paused)
         .animation(.easeInOut(duration: 0.25), value: model.phase)
@@ -147,6 +149,7 @@ struct PlayView: View {
                     } else if (0..<4).contains(where: { model.game.canUpgrade($0) }) {
                         Tip(text: T("Chạm công trình để nâng cấp", "Tap a building to upgrade it"))
                     }
+                    NextWave(wave: n)
                     HStack(spacing: 14) {
                         if model.canBuildMore {
                             BigButton(title: T("Xây", "Build"), fill: Theme.white, height: 66) { model.openBuild() }.frame(maxWidth: 112)
@@ -156,7 +159,9 @@ struct PlayView: View {
                 }
             }
         case .wave:
-            if model.errand?.kind == .gather, !model.fireTip {
+            if model.bossWarn {
+                Tip(text: T("Trùm sắp ra đòn, tránh ra!", "The boss is about to strike, step back!"))
+            } else if model.errand?.kind == .gather, !model.fireTip {
                 Tip(text: T("Nhặt đủ đồ: \(model.game.pickups.filter { $0.taken }.count)/\(model.game.pickups.count)", "Grab it all: \(model.game.pickups.filter { $0.taken }.count)/\(model.game.pickups.count)"))
             } else if model.fireTip {
                 Tip(text: T("Lửa trại đang bị đánh!", "The campfire is under attack!"))
@@ -199,6 +204,8 @@ struct PlayView: View {
             VStack { Spacer(); sheet }.ignoresSafeArea(edges: .bottom).transition(.move(edge: .bottom))
         }
         if model.phase == .cards { CardsView().transition(.opacity) }
+        if case .draft = model.phase, !model.nightOver { DraftView().transition(.opacity) }
+        if model.nightOver { NightResult().transition(.move(edge: .bottom)) }
         if model.phase == .won, !model.prologue { if model.errand != nil { ErrandResult(won: true).transition(.move(edge: .bottom)) } else { ResultView(won: true).transition(.opacity) } }
         if case .cleared(let i) = model.phase { ClearBanner(wave: i).transition(.scale(scale: 0.6).combined(with: .opacity)) }
         if model.showLost { if model.errand != nil { ErrandResult(won: false).transition(.move(edge: .bottom)) } else { ResultView(won: false).transition(.opacity) } }
@@ -240,7 +247,7 @@ struct ClearBanner: View {
         VStack(spacing: 8) {
             Text(wave == model.balance.waves.count - 1 ? T("Giữ được trại rồi!", "The camp holds!") : T("Xong đợt \(wave + 1)!", "Wave \(wave + 1) clear!"))
                 .font(Theme.title(38)).lineLimit(1).minimumScaleFactor(0.6)
-            if wave < 2, let r = model.lastReward {
+            if wave < 2 || model.night != nil, let r = model.lastReward {
                 HStack(spacing: 18) {
                     gain("log", r.wood)
                     gain("gear", r.scrap)
@@ -287,7 +294,7 @@ struct HUD: View {
             if model.selectedSlot != nil { return T("Chọn ô xây", "Pick a spot") }
             let n = model.buildings.compactMap { $0 }.count
             return n == 0 ? T("Chuẩn bị", "Get ready") : T("Đã xây \(n)", "Built \(n)")
-        case .wave(let i): return T("Đợt \(i + 1)/\(model.balance.waves.count) · còn \(model.left)", "Wave \(i + 1)/\(model.balance.waves.count) · \(model.left) left")
+        case .wave(let i): return T("Đợt \(i + 1) · còn \(model.left)", "Wave \(i + 1) · \(model.left) left")
         case .cleared(let i): return T("Xong đợt \(i + 1)", "Wave \(i + 1) clear")
         case .rest(let i):
             if let s = model.selectedSlot { return model.buildings[s]?.alive == true ? T("Công trình", "Building") : T("Chọn ô xây", "Pick a spot") }
@@ -331,7 +338,7 @@ struct HUD: View {
             if case .wave(let i) = model.phase {
                 // Đang đánh: chỉ để số đợt ở giữa hai lối cho thoáng chỗ zombie xuất hiện
                 VStack(spacing: -5) {
-                    Text(T("Đợt \(i + 1)/\(model.balance.waves.count)", "Wave \(i + 1)/\(model.balance.waves.count)")).font(Theme.title(17))
+                    Text(T("Đợt \(i + 1)", "Wave \(i + 1)") + (model.night == nil ? "/\(model.balance.waves.count)" : "")).font(Theme.title(17))
                     Text(T("còn \(model.left)", "\(model.left) left")).font(Theme.title(17))
                 }
                 .foregroundColor(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
@@ -575,6 +582,7 @@ struct ResultView: View {
         let g = model.game
         let left = g.buildings[0] != nil || g.buildings[2] != nil
         let right = g.buildings[1] != nil || g.buildings[3] != nil
+        if model.stage >= 6, model.camp.camp.night.tree.count < 8 { return T("Gác đêm lấy Than hồng, thắp Cây Lửa", "Earn embers on night watch, grow the Fire Tree") }
         if !g.allCollected { return T("Gom hết đồ rồi hãy đánh", "Collect everything first") }
         if !left || !right { return T("Che cả hai lối", "Cover both paths") }
         if g.buildings.compactMap({ $0 }).allSatisfy({ $0.kind == .fence }) { return T("Thêm một Tháp", "Add a tower") }
@@ -720,7 +728,7 @@ struct PauseView: View {
                     sfxOff.toggle()
                     Sound.sfxOff = sfxOff
                 }
-                BigButton(title: T("Về trại", "Back to camp"), fill: Theme.white, height: 54, size: 20) { model.goHome() }
+                BigButton(title: model.night == nil ? T("Về trại", "Back to camp") : T("Nghỉ, nhận Than hồng", "Stop and keep embers"), fill: Theme.white, height: 54, size: 20) { if model.night == nil { model.goHome() } else { model.endNight() } }
             }
             .padding(.horizontal, 30).padding(.top, 20).padding(.bottom, 32)
             .panel(Theme.paper, radius: 28, line: 4)
