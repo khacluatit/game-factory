@@ -130,7 +130,7 @@ final class CampScene: SKScene {
         if model?.prologue == true || model?.night != nil {
             // Gác đêm sáng hơn đêm đầu để đánh lâu không mỏi mắt
             dark.color = .white
-            dark.colorBlendFactor = model?.night != nil ? 0.42 : 0
+            dark.colorBlendFactor = model?.night != nil ? 0.74 : 0
             dark.blendMode = .multiply
             dark.zPosition = 700
             stage.addChild(dark)

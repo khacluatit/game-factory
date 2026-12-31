@@ -194,7 +194,7 @@ struct NightButton: View {
                 Text(T("Gác đêm", "Night")).font(Theme.title(22))
                 Text(model.camp.night.best > 0 ? T("Kỷ lục \(model.camp.night.best)", "Best \(model.camp.night.best)") : T("Chơi ngay", "Play now")).font(Theme.hand(16))
             }
-            .foregroundColor(Theme.white).lineLimit(1).minimumScaleFactor(0.6)
+            .foregroundColor(Theme.white).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 7)
             .frame(maxWidth: .infinity).frame(height: 64).contentShape(Rectangle())
         }
         .buttonStyle(ChunkyStyle(fill: dusk))
@@ -424,11 +424,11 @@ struct NightResult: View {
                         Text(T("Than hồng", "embers")).font(Theme.hand(20)).lineLimit(1).fixedSize()
                     }
                     Spacer(minLength: 0)
-                    if !g.goods.isEmpty { VStack(alignment: .trailing, spacing: 3) { GoodsRow(goods: g.goods).scaleEffect(0.7).frame(width: 128) } }
                 }
                 .padding(.horizontal, 12).panel(radius: 18)
+                if !g.goods.isEmpty { GoodsRow(goods: g.goods).padding(.horizontal, 16).frame(height: 42).panel(radius: 14) }
                 if let f = g.find { FindRow(find: f) }
-                ForEach(g.rivals.suffix(g.find == nil ? 2 : 1), id: \.self) { l in
+                ForEach(g.rivals.suffix(g.find == nil && !shortScreen ? 2 : 1), id: \.self) { l in
                     HStack(spacing: 10) {
                         Image(portrait(l)).resizable().scaledToFit().frame(width: 44, height: 50)
                         Text(rivalLine(l)).font(Theme.hand(18)).fixedSize(horizontal: false, vertical: true)
