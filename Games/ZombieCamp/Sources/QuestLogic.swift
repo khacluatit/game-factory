@@ -164,7 +164,7 @@ extension Camp {
     func boardBattle(_ t: BoardTask) -> Balance {
         let f = min(frontier, config.stages.count - 1)
         var b = battle(f)
-        let easy = battle(f / 4)
+        let easy = battle(f / 3)
         b.shambler = easy.shambler
         b.runner = easy.runner
         let more = min(2, stagesWon / 7), rich = stagesWon >= 5
@@ -175,10 +175,10 @@ extension Camp {
         b.startWood = (b.tower.wood + b.fence.wood) * (rich ? 2 : 1)
         b.startScrap = (b.tower.scrap + b.fence.scrap) * (rich ? 2 : 1)
         switch t.kind {
-        case .clear: b.waves = [Balance.Wave(shambler: 6 + more, runner: 0, gap: 1.5)]
-        case .runners: b.waves = [Balance.Wave(shambler: 0, runner: 6 + more, gap: 1.6)]
-        case .patrol: b.waves = [Balance.Wave(shambler: 4 + more, runner: 2, gap: 1.6)]
-        case .guardTower: b.waves = [Balance.Wave(shambler: 4, runner: 2 + more, gap: 1.7)]
+        case .clear: b.waves = [Balance.Wave(shambler: (rich ? 9 : 6) + more, runner: 0, gap: 1.5)]
+        case .runners: b.waves = [Balance.Wave(shambler: 0, runner: (rich ? 9 : 6) + more, gap: 1.6)]
+        case .patrol: b.waves = [Balance.Wave(shambler: (rich ? 7 : 4) + more, runner: 2, gap: 1.6)]
+        case .guardTower: b.waves = [Balance.Wave(shambler: rich ? 6 : 4, runner: 2 + more, gap: 1.7)]
         case .gather:
             b.loot = true
             b.pickups = base.pickups.map { var p = $0; p.wood = min(p.wood, 10); p.scrap = min(p.scrap, 10); return p }
