@@ -10,7 +10,7 @@ final class CampScene: SKScene {
     private let glow = SKSpriteNode(texture: Art.glow)
     private let deep = Ink3D.active
     var is3D: Bool { deep != nil }
-    private let hero = Actor("hero", twin: Ink3D.active == nil ? nil : Body3D(.hero, model: Ink3D.suit ? "minhvip" : "minh", size: Ink3D.active?.size("minh", tall: heroTall) ?? 1))
+    private let hero = Actor("hero", twin: Ink3D.active == nil ? nil : Body3D(.hero, model: Ink3D.suit ? "minhvip" : "minh", size: Ink3D.active?.size("minh", tall: CampScene.heroTall) ?? 1))
     private var looks: [Int: (model: String, hp: Double)] = [:]
     /// Mọi thứ nằm trong đây để rung cả màn mà không lệch toạ độ chạm.
     private let stage = SKNode()
