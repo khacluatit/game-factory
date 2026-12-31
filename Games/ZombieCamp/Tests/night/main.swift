@@ -167,7 +167,7 @@ for p in bots {
             let st = min(20, 3 + d)
             c.edit { s in for i in 0..<st { s.stars[i] = 2 }; s.levels["fire"] = min(10, 2 + d / 3); s.levels["shop"] = min(8, d / 3); s.xp = (0..<st).map { config.xpBase + config.xpStep * $0 }.reduce(0, +) + d * 6; s.people = (0..<min(12, 3 + d / 2)).map { Person(id: $0, job: nil) } }
             for k in 0..<p.perDay {
-                c.edit { $0.night?.ally = (d + k) % min(12, 3 + d / 2); $0.night?.pick = $0.night!.tier }
+                c.edit { var n = $0.night!; n.ally = (d + k) % min(12, 3 + d / 2); n.pick = n.tier; $0.night = n }
                 let r = c.startNight(law: c.law(d), seed: UInt64(q * 100000 + d * 100 + k))
                 mins += play(r, p, seed: UInt64(q * 7 + d * 31 + k)) / 60; runs += 1
                 for x in r.combos { taken[x.rawValue, default: 0] += 1 }; picks += 1
