@@ -138,7 +138,7 @@ extension Camp {
             let id = (state.boardNext ?? 0) + 1
             state.boardNext = id
             // Xoay vòng cho các việc khác nhau
-            b.append(BoardTask(id: id, kind: kinds[id % kinds.count]))
+            b.append(BoardTask(id: id, kind: kinds[(id - 1) % kinds.count]))
         }
         state.board = b
     }

@@ -194,7 +194,8 @@ final class GameModel: ObservableObject {
             autoTimer -= dt
             if autoTimer <= 0 {
                 autoTimer = 0.4
-                if let e = game.mostDangerous { game.moveHero(to: beside(e.pos)) }
+                if game.balance.loot == true, let q = game.pickups.first(where: { !$0.taken }), (game.mostDangerous?.pos.y ?? 0) < 430 { game.moveHero(to: q.pos) }
+                else if let e = game.mostDangerous { game.moveHero(to: beside(e.pos)) }
             }
         }
         // Đêm đầu: đứng yên lâu thì nhân vật tự tới đánh, không ai bị kẹt
