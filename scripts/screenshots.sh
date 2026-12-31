@@ -74,6 +74,17 @@ if [[ -n "${SHOT_LIST:-}" ]]; then
     done
     sips -Z 640 "$DOUT"/*.jpg >/dev/null 2>&1 || true
     ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep "$GAME_NAME" | tail -3 || true
+    # App văng thì in lý do và các hàm đang chạy thành annotation
+    CR=$(ls -t ~/Library/Logs/DiagnosticReports/"$GAME_NAME"*.ips 2>/dev/null | head -1 || true)
+    if [[ -n "$CR" ]]; then python3 - "$CR" <<'PY' || true
+import json,sys
+t=open(sys.argv[1]).read().split("\n",1)[1];d=json.loads(t)
+im=[i.get("name","?") for i in d["usedImages"]]
+th=[x for x in d["threads"] if x.get("triggered")][0]
+fr=" < ".join(f'{im[f["imageIndex"]]}:{f.get("symbol","?")}:{f.get("sourceFile","")}:{f.get("sourceLine","")}' for f in th["frames"][:28])
+print("::error title=APP VANG::"+str(d.get("exception"))+" "+str(d.get("asi"))[:500]+" || "+fr[:3000])
+PY
+    fi
   fi
   # SHOT_VIDEO="wave": quay 14 giây để soi hoạt ảnh (chỉ để kiểm tra, không nộp App Store)
   if [[ -n "${SHOT_VIDEO:-}" ]]; then
