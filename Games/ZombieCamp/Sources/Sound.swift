@@ -186,7 +186,7 @@ enum Sound {
     }
 
     private static var loops: [String: Loop] = [:]
-    private static let lengths: [String: Double] = ["m_night": 41.143, "m_camp": 60, "m_battle": 43.52, "amb_fire": 12.5, "amb_night": 16.5, "amb_day": 16.5]
+    private static let lengths: [String: Double] = ["m_night": 41.143, "m_camp": 60, "m_battle": 43.52, "amb_fire": 12.5, "amb_night": 16.5, "amb_day": 16.5, "amb_woods": 16.5]
     private static var track: Track?
     private static var trackVolume: Float = 0
     private static var ambience: [String: Float] = [:]
@@ -217,9 +217,9 @@ enum Sound {
     }
 
     /// Âm lượng từng lớp tiếng nền, 0 là tắt.
-    static func ambient(fire: Float = 0, night: Float = 0, day: Float = 0, over: Double = 1.5) {
+    static func ambient(fire: Float = 0, night: Float = 0, day: Float = 0, woods: Float = 0, over: Double = 1.5) {
         prepare()
-        ambience = ["amb_fire": fire, "amb_night": night, "amb_day": day]
+        ambience = ["amb_fire": fire, "amb_night": night, "amb_day": day, "amb_woods": woods]
         refresh(over: over)
     }
 

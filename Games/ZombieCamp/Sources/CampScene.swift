@@ -81,6 +81,7 @@ final class CampScene: SKScene {
         guard slotNodes.isEmpty, let g = model?.game else { return }
         Art.preload()
         addChild(stage)
+        ground.texture = SKTexture(imageNamed: "ground_\(model?.wild ?? 1)")
         ground.anchorPoint = .zero
         ground.zPosition = -10
         stage.addChild(ground)
@@ -134,9 +135,75 @@ final class CampScene: SKScene {
             dark.zPosition = 700
             stage.addChild(dark)
         }
+        dressWild()
         layout()
         syncBuildings()
         syncPhase()
+    }
+
+    // MARK: - Cảnh ngoài trại
+
+    /// Vật cảnh theo chương: tên, chỗ đứng, cỡ. Chỉ để nhìn, không cản đường.
+    private static let wilds: [[(String, Double, Double, CGFloat)]] = [
+        [("w_claw", 12, 236, 1.15), ("w_eyes", 380, 262, 0.8), ("w_face", 384, 398, 1.1), ("w_thorn", 6, 372, 0.8), ("w_stump", 14, 506, 0.8), ("w_sign", 195, 292, 0.7), ("w_log", 384, 500, 0.75), ("w_crows", 196, 470, 0.62), ("w_claw", 382, 806, 1.1), ("w_eyes", 8, 800, 0.85)],
+        [("w_bus", 4, 262, 1.2), ("w_car", 386, 250, 1), ("w_lamp", 376, 390, 0.95), ("w_house", 0, 420, 1.1), ("w_sign", 195, 300, 0.7), ("w_tires", 386, 506, 0.75), ("w_eyes", 8, 526, 0.7), ("w_barb", 196, 466, 0.62), ("w_tent", 384, 812, 1), ("w_car", 6, 806, 1)],
+        [("w_tires", 10, 236, 1), ("w_barb", 382, 250, 0.9), ("w_house", 388, 396, 1.15), ("w_bus", 2, 398, 1.15), ("w_tires", 196, 300, 0.62), ("w_lamp", 12, 520, 0.8), ("w_car", 386, 512, 0.85), ("w_sign", 196, 466, 0.66), ("w_eyes", 384, 806, 0.9), ("w_barb", 8, 806, 0.95)],
+        [("w_face", 8, 250, 1.2), ("w_claw", 382, 250, 1.2), ("w_eyes", 6, 392, 0.85), ("w_crows", 380, 384, 0.85), ("w_thorn", 196, 304, 0.62), ("w_claw", 8, 520, 0.95), ("w_eyes", 386, 512, 0.8), ("w_log", 196, 468, 0.58), ("w_face", 384, 812, 1.1), ("w_thorn", 6, 806, 1)],
+    ]
+    private var wildNodes: [(SKSpriteNode, Double, Double, CGFloat)] = []
+    private var mists: [SKSpriteNode] = []
+    private let edge = SKSpriteNode(texture: Art.edge)
+
+    private func dressWild() {
+        let k = (model?.wild ?? 1) - 1, still = UIAccessibility.isReduceMotionEnabled
+        for (i, w) in Self.wilds[k].enumerated() {
+            let n = SKSpriteNode(imageNamed: w.0)
+            n.anchorPoint = CGPoint(x: 0.5, y: 0.06)
+            n.color = UIColor(red: 0.2, green: 0.22, blue: 0.32, alpha: 1)
+            n.colorBlendFactor = w.0 == "w_eyes" ? 0 : 0.22
+            wildNodes.append((n, w.1, w.2, w.3))
+            stage.addChild(n)
+            guard !still else { continue }
+            if w.0 == "w_eyes" {
+                // Bụi rình: thỉnh thoảng rung lên rồi im
+                n.run(.repeatForever(.sequence([.wait(forDuration: 3.5 + Double(i) * 0.7, withRange: 3), .rotate(toAngle: 0.05, duration: 0.06), .rotate(toAngle: -0.05, duration: 0.09), .rotate(toAngle: 0.03, duration: 0.07), .rotate(toAngle: 0, duration: 0.08)])))
+            } else if ["w_claw", "w_face", "w_thorn"].contains(w.0) {
+                n.run(.repeatForever(.sequence([.rotate(toAngle: 0.018, duration: 1.7 + Double(i) * 0.13), .rotate(toAngle: -0.018, duration: 1.9)])))
+            }
+        }
+        for i in 0..<4 {
+            let m = SKSpriteNode(texture: Art.mist)
+            m.alpha = i == 0 ? 0.5 : 0.34
+            m.zPosition = i == 0 ? 236 : 9
+            if k == 3 { m.color = UIColor(red: 0.75, green: 0.85, blue: 1, alpha: 1); m.colorBlendFactor = 0.5 }
+            mists.append(m)
+            stage.addChild(m)
+        }
+        edge.zPosition = 235
+        stage.addChild(edge)
+    }
+
+    private func layoutWild() {
+        for (n, x, y, s) in wildNodes {
+            let f: CGFloat = x > 300 ? -1 : 1
+            let o = n.texture?.size() ?? .zero
+            n.size = CGSize(width: o.width * s * unit, height: o.height * s * unit)
+            n.xScale = f * abs(n.xScale)
+            place(n, Vec(x: x, y: y))
+        }
+        for (i, m) in mists.enumerated() {
+            m.removeAction(forKey: "drift")
+            m.size = CGSize(width: size.width * 1.5, height: (i == 0 ? 170 : 130) * unit)
+            let y = [150.0, 262, 372, 500][i], a = point(Vec(x: i % 2 == 0 ? 90 : 300, y: y)), b = point(Vec(x: i % 2 == 0 ? 300 : 90, y: y + 14))
+            m.position = a
+            guard !UIAccessibility.isReduceMotionEnabled else { continue }
+            let t = 11.0 + Double(i) * 2.5, go = SKAction.move(to: b, duration: t), back = SKAction.move(to: a, duration: t)
+            go.timingMode = .easeInEaseOut
+            back.timingMode = .easeInEaseOut
+            m.run(.repeatForever(.sequence([go, back])), withKey: "drift")
+        }
+        edge.size = CGSize(width: size.width + 24, height: size.height + 24)
+        edge.position = CGPoint(x: size.width / 2, y: size.height / 2)
     }
 
     /// Đêm đầu tiên: phủ tối, chỉ sáng quanh lửa.
@@ -157,6 +224,7 @@ final class CampScene: SKScene {
         // Dư mỗi mép 10 điểm để khi rung không hở nền
         ground.size = CGSize(width: size.width + 20, height: size.height + 20)
         ground.position = CGPoint(x: -10, y: -10)
+        layoutWild()
         for (i, n) in slotNodes.enumerated() {
             setup(n, n.name == "on" ? "slot_on" : "slot", foot: 0.5)
             n.position = point(GameLogic.slots[i])

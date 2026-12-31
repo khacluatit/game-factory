@@ -46,6 +46,32 @@ enum Art {
         }
     }
 
+    /// Dải sương mỏng.
+    static var mist: SKTexture {
+        draw("fx_mist", CGSize(width: 256, height: 96)) { c in
+            for (x, y, r, a) in [(60.0, 52.0, 58.0, 0.5), (128, 44, 70, 0.6), (200, 54, 54, 0.5), (96, 60, 46, 0.4), (164, 58, 50, 0.4)] as [(CGFloat, CGFloat, CGFloat, CGFloat)] {
+                let k = [UIColor(red: 0.86, green: 0.89, blue: 0.88, alpha: a).cgColor, UIColor(red: 0.86, green: 0.89, blue: 0.88, alpha: 0).cgColor] as CFArray
+                guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: k, locations: [0, 1]) else { continue }
+                c.saveGState()
+                c.translateBy(x: x, y: y)
+                c.scaleBy(x: 1, y: 0.62)
+                c.drawRadialGradient(g, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: r, options: [])
+                c.restoreGState()
+            }
+        }
+    }
+
+    /// Viền tối quanh màn, giữa trong suốt.
+    static var edge: SKTexture {
+        draw("fx_edge", CGSize(width: 195, height: 422)) { c in
+            let k = [UIColor(red: 0.07, green: 0.09, blue: 0.16, alpha: 0).cgColor, UIColor(red: 0.07, green: 0.09, blue: 0.16, alpha: 0.12).cgColor, UIColor(red: 0.07, green: 0.09, blue: 0.16, alpha: 0.62).cgColor] as CFArray
+            guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: k, locations: [0.45, 0.72, 1]) else { return }
+            c.translateBy(x: 97.5, y: 240)
+            c.scaleBy(x: 1, y: 1.9)
+            c.drawRadialGradient(g, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 150, options: [.drawsAfterEndLocation])
+        }
+    }
+
     static let ink = UIColor(red: 0.169, green: 0.204, blue: 0.259, alpha: 1)
 
     /// Cụm bụi vẽ tay.

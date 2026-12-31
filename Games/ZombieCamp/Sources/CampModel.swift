@@ -90,6 +90,8 @@ final class CampModel: ObservableObject {
         if hammer > 0, camp.state.upgrading != nil, atCamp, panel == nil { hammer -= 1; if let u = camp.state.upgrading { stage3D.dust(CampStage.spots[u.place]!.at); stage3D.bounce(u.place) }; Sound.play("mend", volume: 0.6) }
         if atCamp, ftu == .done, panel == nil, camp.scoutBack(now) { returnScout() }
         questBeat()
+        // Ngoài hàng rào thỉnh thoảng có động tĩnh; trong trại vẫn yên
+        if atCamp, ftu == .done, panel == nil, Int(now) % 19 == 0 { Sound.play(Bool.random() ? "crow" : "rustle", volume: 0.5); stage3D.stir() }
         pulse()
         if Self.demo, Int(now) % 2 == 0 { demoStep() }
     }

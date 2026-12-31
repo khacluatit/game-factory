@@ -185,12 +185,16 @@ final class CampStage: NSObject, ObservableObject {
 
     private func buildGround() {
         let n = 72, span = 116.0
-        var v: [SCNVector3] = [], t: [CGPoint] = [], normal: [SCNVector3] = [], idx: [Int32] = []
+        var tone: [Float] = [], v: [SCNVector3] = [], t: [CGPoint] = [], normal: [SCNVector3] = [], idx: [Int32] = []
         for j in 0...n {
             for i in 0...n {
                 let x = (Double(i) / Double(n) - 0.5) * span, z = (Double(j) / Double(n) - 0.5) * span - 8, e = 0.4
                 v.append(SCNVector3(x, Self.height(x, z), z))
                 t.append(CGPoint(x: x / 8.4, y: z / 8.4))
+                // Trong trại cỏ tươi; qua hàng rào thì héo dần thành đất chết
+                let q = min(1, max(0, (Self.edge(x, z) - 0.98) / 0.42)), dead = SIMD3(0.6, 0.55, 0.62)
+                let c = SIMD3(1.0, 1, 1) + (dead - SIMD3(1, 1, 1)) * (q * q * (3 - 2 * q))
+                tone += [Float(c.x), Float(c.y), Float(c.z)]
                 let dx = (Self.height(x + e, z) - Self.height(x - e, z)) / (2 * e), dz = (Self.height(x, z + e) - Self.height(x, z - e)) / (2 * e)
                 let l = (dx * dx + dz * dz + 1).squareRoot()
                 normal.append(SCNVector3(-dx / l, 1 / l, -dz / l))
@@ -200,7 +204,8 @@ final class CampStage: NSObject, ObservableObject {
                 }
             }
         }
-        let g = SCNGeometry(sources: [SCNGeometrySource(vertices: v), SCNGeometrySource(normals: normal), SCNGeometrySource(textureCoordinates: t)],
+        let g = SCNGeometry(sources: [SCNGeometrySource(vertices: v), SCNGeometrySource(normals: normal), SCNGeometrySource(textureCoordinates: t),
+                                      SCNGeometrySource(data: tone.withUnsafeBufferPointer { Data(buffer: $0) }, semantic: .color, vectorCount: v.count, usesFloatComponents: true, componentsPerVector: 3, bytesPerComponent: 4, dataOffset: 0, dataStride: 12)],
                             elements: [SCNGeometryElement(indices: idx, primitiveType: .triangles)])
         let m = SCNMaterial()
         m.lightingModel = .lambert
@@ -297,13 +302,89 @@ final class CampStage: NSObject, ObservableObject {
         for x in [-7.9, 7.9] { add("tower", SIMD2(x, -8.3), 3.1) }
         for i in -3...3 { add("fence", SIMD2(Double(i) * 2.35, -10.3 + Double(abs(i)) * 0.22), 2.5) }
         for x in [-6.6, -4.4, 4.4, 6.6] { add("fence", SIMD2(x, 10.2 - abs(x) * 0.13), 2.4) }
+        // Xác xe, nhà hoang, rào gai, mắt rình: đặt trước, cây mọc quanh
+        for (name, x, z, w) in [("w_bus", -5.2, -13.3, 4.4), ("w_house", 5.4, -14.2, 4.6), ("w_car", 0.6, -12.7, 3.1), ("w_eyes", -9.6, -10.4, 2.3), ("w_eyes", 9.5, -11.2, 2.1), ("w_crows", 2.9, -12.1, 1.7), ("w_sign", -2.2, -12, 1.5),
+                                ("w_thorn", -9.3, -5.6, 2.3), ("w_face", 10.3, -6.4, 3.4), ("w_claw", -10.6, -1.8, 3.6), ("w_eyes", 9.9, 1.6, 2.1), ("w_stump", -9.9, 3.2, 2), ("w_barb", 9.4, 6, 2.6), ("w_claw", 10.8, 9.2, 3.4), ("w_eyes", -9.4, 7.6, 2.1),
+                                ("w_sign", 3.6, 12.6, 1.6), ("w_barb", -4.4, 12.4, 2.6), ("w_tent", 7.4, 12.6, 2.9), ("w_tires", -7.8, 13, 2.1), ("w_lamp", -2.6, 14.6, 2), ("w_log", 5.2, 15, 2.4)] {
+            let s = add(name, SIMD2(x, z), w)
+            s.dim = name == "w_eyes" ? 1 : 0.86
+            if name == "w_eyes" { s.lit = true; watchers.append(s) }
+        }
         var seed = SeededRandom(seed: 21), n = 0
         for _ in 0..<900 where n < 76 {
             let x = Double.random(in: -24...24, using: &seed), z = Double.random(in: -34...14.5, using: &seed), e = Self.edge(x, z)
             if e < 1.13 || (abs(x) < 3 && z > 8) { continue }
             if sprites.contains(where: { abs($0.at.x - x) < 1.9 && abs($0.at.y - z) < 1.6 }) { continue }
-            add("tree", SIMD2(x, z), Double.random(in: 2.6...4.1, using: &seed), shadow: e < 2.2)
+            let big = Double.random(in: 2.6...4.1, using: &seed), roll = Int.random(in: 0..<10, using: &seed)
+            // Càng xa càng nhiều cây sống; sát hàng rào là rừng chết
+            let name = e > 2 && roll < 6 ? "tree" : roll < 5 ? "w_claw" : roll < 7 ? "w_face" : roll < 8 ? "w_thorn" : "tree"
+            let s = add(name, SIMD2(x, z), name == "w_thorn" ? 2.4 : name == "tree" ? big : big * 1.12, shadow: e < 2.2)
+            s.dim = name == "tree" ? 0.6 : 0.82
+            if n % 2 == 1 { s.flip = -1; s.root.scale.x = -1 }
             n += 1
+        }
+        buildMist()
+        buildLurkers()
+    }
+
+    // MARK: - Ngoài hàng rào
+
+    private var mists: [(node: SCNNode, x: Double, z: Double, phase: Double)] = []
+    private static let mistImage: UIImage = {
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 256, height: 96), format: f).image { c in c.cgContext.draw(Art.mist.cgImage(), in: CGRect(x: 0, y: 0, width: 256, height: 96)) }
+    }()
+    private func buildMist() {
+        for (i, p) in [(-9.0, -13.2, 13.0), (6, -14.6, 15), (-2, -17.5, 18), (-13, -3, 11), (13, 0, 11), (-10, 12.6, 10), (10.5, 13.4, 10)].enumerated() {
+            let g = SCNPlane(width: CGFloat(p.2), height: CGFloat(p.2 * 0.32)), m = SCNMaterial()
+            m.lightingModel = .constant
+            m.diffuse.contents = Self.mistImage
+            m.writesToDepthBuffer = false
+            m.readsFromDepthBuffer = false
+            g.materials = [m]
+            let n = SCNNode(geometry: g)
+            n.eulerAngles.x = Float(-0.93)
+            n.renderingOrder = 1000 + Int((p.1 + 60) * 20) + 30
+            scene.rootNode.addChildNode(n)
+            mists.append((n, p.0, p.1, Double(i) * 1.7))
+        }
+    }
+
+    /// Bóng zombie lảng vảng sau hàng rào, không bao giờ vào trại.
+    private struct Lurker { let s: Sprite; let from, to: Double; let speed: Double; var dir: Double; var wait = 0.0 }
+    private var lurkers: [Lurker] = []
+    private func buildLurkers() {
+        for (i, p) in [(-9.0, 1.0, -13.4), (2, 10, -14.4), (-5, 6, -16.6), (-15, -11, -5.5), (11, 15, -3)].enumerated() {
+            let s = add("sham_walk1", SIMD2(i % 2 == 0 ? p.0 : p.1, p.2), 2.7, shadow: false)
+            s.dim = 0.4
+            lurkers.append(Lurker(s: s, from: p.0, to: p.1, speed: 0.32 + 0.07 * Double(i), dir: i % 2 == 0 ? 1 : -1))
+        }
+    }
+
+    /// Bụi mắt vàng sát hàng rào rung lên khi có tiếng động.
+    func stir() { for s in watchers { s.bounce = 1 } }
+    private var watchers: [Sprite] = []
+
+    private func wild(_ dt: Double) {
+        for m in mists {
+            let q = still ? 0 : sin(clock * 0.16 + m.phase) * 2.6
+            m.node.position = SCNVector3(m.x + q, Self.height(m.x, m.z) + 1.1, m.z)
+            m.node.opacity = CGFloat(0.62 - 0.26 * night)
+        }
+        guard !still else { return }
+        for i in lurkers.indices {
+            let s = lurkers[i].s
+            if lurkers[i].wait > 0 { lurkers[i].wait -= dt; continue }
+            let x = s.at.x + lurkers[i].dir * lurkers[i].speed * dt
+            if x < lurkers[i].from || x > lurkers[i].to { lurkers[i].dir *= -1; lurkers[i].wait = Double.random(in: 1.5...5) }
+            move(s, to: SIMD2(min(max(x, lurkers[i].from), lurkers[i].to), s.at.y))
+            s.show(Self.picture("sham_walk\(Int(clock * 3.2 + Double(i) * 2) % 6 + 1)"))
+            s.root.scale.x = Float(lurkers[i].dir)
+        }
+        for s in watchers {
+            s.bounce = max(0, s.bounce - dt * 1.4)
+            s.root.scale = SCNVector3(s.flip * (1 - sin((1 - s.bounce) * 22) * s.bounce * 0.09), 1 + sin((1 - s.bounce) * 22) * s.bounce * 0.07, 1)
         }
     }
 
@@ -377,7 +458,7 @@ final class CampStage: NSObject, ObservableObject {
             ambient.intensity = CGFloat(640 * (1 - n) + 250 * n)
             sun.color = color(SIMD3(1, 0.93, 0.78), SIMD3(0.56, 0.68, 1), n)
             sun.intensity = CGFloat(470 * (1 - n) + 90 * n)
-            let sky = color(SIMD3(0.81, 0.88, 0.69), SIMD3(0.075, 0.105, 0.19), n)
+            let sky = color(SIMD3(0.6, 0.62, 0.6), SIMD3(0.05, 0.07, 0.13), n)
             scene.background.contents = sky
             scene.fogColor = sky
             for s in sprites {
@@ -780,8 +861,8 @@ final class CampStage: NSObject, ObservableObject {
         camera.eulerAngles = SCNVector3(-a, 0, 0)
         // Tranh luôn song song với mặt kính máy quay: đúng tỉ lệ gốc ở mọi chỗ, mọi mức zoom
         for s in sprites { s.root.eulerAngles.x = Float(-a) }
-        scene.fogStartDistance = CGFloat(d + 9)
-        scene.fogEndDistance = CGFloat(d + 46)
+        scene.fogStartDistance = CGFloat(d + 7)
+        scene.fogEndDistance = CGFloat(d + 36)
     }
 
     /// Điểm trên màn hình của một vị trí trong trại, tính bằng đúng phép chiếu của camera.
@@ -912,6 +993,7 @@ final class CampStage: NSObject, ObservableObject {
             s.root.scale = SCNVector3(s.flip * (1 - q), 1 + q + br, 1)
         }
         for s in shades { s.root.scale = SCNVector3(s.flip, 1, 1) }
+        wild(dt)
         light()
     }
 

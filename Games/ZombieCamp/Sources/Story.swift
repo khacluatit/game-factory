@@ -125,7 +125,7 @@ extension CampModel {
         let n = isNight
         stage3D.setNight(n ? 1 : 0, over: 0)
         Sound.music(.camp, volume: n ? 0.24 : 0.34)
-        Sound.ambient(fire: n ? 0.6 : 0.22, night: n ? 0.7 : 0, day: n ? 0 : 0.6)
+        Sound.ambient(fire: n ? 0.6 : 0.22, night: n ? 0.6 : 0, day: n ? 0 : 0.45, woods: n ? 0.35 : 0.2)
     }
 
     private func play(_ s: Ftu) {

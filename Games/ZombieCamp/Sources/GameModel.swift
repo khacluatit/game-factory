@@ -215,7 +215,7 @@ final class GameModel: ObservableObject {
         // Ở trại thì CampModel lo nhạc
         if atHome { if camp.atCamp, camp.ftu > .dawn { camp.mood() }; return }
         let dark = prologue || night != nil
-        Sound.ambient(fire: 0.3, night: dark ? 0.4 : 0, day: dark ? 0 : 0.25)
+        Sound.ambient(fire: 0.3, night: dark ? 0.35 : 0, woods: 0.6)
         if nightOver { Sound.music(.win, volume: 0.42, over: 0.3); return }
         switch game.phase {
         case .draft: Sound.music(.night, volume: 0.32)
@@ -235,6 +235,13 @@ final class GameModel: ObservableObject {
         }
         stars = game.stars
         win = camp.won(stage, stars: stars)
+    }
+
+    /// Cảnh ngoài trại: 1 rừng chết, 2 ngoại ô, 3 khu công nghiệp, 4 vành đai lạnh. Gác đêm mỗi lượt một cảnh.
+    var wild: Int {
+        if prologue { return 1 }
+        if night != nil { return camp.camp.night.runs % 4 + 1 }
+        return min(3, (errand == nil ? stage : camp.camp.frontier) / 5) + 1
     }
 
     var nextStage: Int? {
@@ -348,7 +355,7 @@ final class GameModel: ObservableObject {
             fireTipLeft = 1.5
         case .phase(let p):
             updateMusic()
-            if case .wave = p { Sound.play("wave") }
+            if case .wave = p { Sound.play("wave"); Sound.play(Bool.random() ? "crow" : "rustle", volume: 0.8) }
             switch p {
             case .wave(0): fightTip = errand == nil && camp.camp.state.stars[0] == 0; fightTipLeft = 7
             case .wave(1): fightTip = false; if night == nil { runnerTip = true; runnerTipLeft = 5 }
