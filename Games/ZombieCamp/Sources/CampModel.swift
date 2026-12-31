@@ -322,6 +322,7 @@ final class CampModel: ObservableObject {
         case "place": panel = .place(.wood)
         case "fire": panel = .place(.fire)
         case "people": panel = .people
+        case "settings": panel = .settings
         case "daily": panel = .daily
         case "map": map = true
         case "stage": map = true; panel = .stage(7)

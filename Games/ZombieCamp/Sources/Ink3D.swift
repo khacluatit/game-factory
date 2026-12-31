@@ -45,7 +45,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
     private(set) var clock: Float = 0
 
     private struct Joint { let parent: Int; let at: SIMD3<Float> }
-    private struct Model { let joints: [Joint]; let vertices: MTLBuffer; let indices: MTLBuffer; let count: Int }
+    private struct Model { let joints: [Joint]; let vertices: MTLBuffer; let indices: MTLBuffer; let count: Int; let top: Float }
     private struct Uni { var vp: simd_float4x4; var cam, fire, shake, misc: SIMD4<Float> }
     private struct Ins {
         var j: (simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4)
@@ -151,7 +151,17 @@ final class Ink3D: NSObject, MTKViewDelegate {
             }
             guard let m = made else { return false }
             o += nv * 44 + ni * 4
-            models[name] = Model(joints: joints, vertices: m.0, indices: m.1, count: ni)
+            // Đỉnh cao nhất nhìn từ máy quay khi đứng thẳng, để quy ra chiều cao trên màn hình
+            var base: [SIMD3<Float>] = []
+            for j in joints { base.append((j.parent >= 0 ? base[j.parent] : .zero) + j.at) }
+            let raw = m.0.contents(), ca = cos(Self.tilt), sa = sin(Self.tilt)
+            var top: Float = 0.1
+            for i in 0..<nv {
+                let q = raw + i * 44, b = base[Int(q.load(fromByteOffset: 42, as: UInt8.self))]
+                let y = q.load(fromByteOffset: 4, as: Float.self) + b.y, z = q.load(fromByteOffset: 8, as: Float.self) + b.z
+                top = max(top, y * ca - z * sa)
+            }
+            models[name] = Model(joints: joints, vertices: m.0, indices: m.1, count: ni, top: top)
         }
         return true
     }
@@ -164,13 +174,16 @@ final class Ink3D: NSObject, MTKViewDelegate {
         return t
     }
 
+    /// Hệ số phóng để khối cao đúng `points` điểm trên màn rộng 390.
+    func size(_ model: String, tall points: CGFloat) -> Float { Float(points) / (Self.grain * (models[model]?.top ?? 2)) }
+
     func reset() { things = []; cards = []; decals = []; actors = []; target = nil; night = 0; fire = 1; shake = SIMD4(1, 1, 0, 0) }
 
     // MARK: - Máy quay
 
-    private static let tilt: Float = 0.6, lens: Float = 11 * .pi / 180
+    private static let tilt: Float = 0.6, lens: Float = 7 * .pi / 180, grain: Float = 40
     /// Một đơn vị trong cảnh dài bao nhiêu điểm ở giữa màn.
-    private var unit: Float { 40 * Float(min(size.width / 390, size.height / 844 * 1.08)) }
+    private var unit: Float { Self.grain * Float(min(size.width / 390, size.height / 844 * 1.08)) }
     private(set) var size = CGSize(width: 390, height: 844)
     private var far: Float { Float(size.height) / (2 * unit * tan(Self.lens)) }
     private var eye: SIMD3<Float> { SIMD3(0, sin(Self.tilt), cos(Self.tilt)) * far }
@@ -187,7 +200,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
     }
 
     private var sight: simd_float4x4 {
-        let near = max(1, far - 26), end = far + 45, ys = 1 / tan(Self.lens), xs = ys / Float(size.width / size.height), z = end / (near - end)
+        let near = max(1, far - 30), end = far + 50, ys = 1 / tan(Self.lens), xs = ys / Float(size.width / size.height), z = end / (near - end)
         let p = simd_float4x4(columns: (SIMD4(xs, 0, 0, 0), SIMD4(0, ys, 0, 0), SIMD4(0, 0, z, -1), SIMD4(0, 0, z * near, 0)))
         let f = simd_normalize(eye), r = SIMD3<Float>(1, 0, 0), u = Self.up, e = eye
         let v = simd_float4x4(columns: (SIMD4(r.x, u.x, f.x, 0), SIMD4(r.y, u.y, f.y, 0), SIMD4(r.z, u.z, f.z, 0), SIMD4(-dot(r, e), -dot(u, e), -dot(f, e), 1)))
@@ -337,7 +350,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
         guard let e = cmd.makeRenderCommandEncoder(descriptor: pass) else { cmd.commit(); return }
         let h = land(fireAt)
         var u = Uni(vp: sight, cam: SIMD4(eye, night), fire: SIMD4(h.x, 1.3, h.y, power), shake: shake,
-                    misc: SIMD4(clock, Float(size.width), Float(size.height), 0.062))
+                    misc: SIMD4(clock, Float(size.width), Float(size.height), 0.052))
         e.setVertexBytes(&u, length: MemoryLayout<Uni>.stride, index: 2)
         e.setFragmentBytes(&u, length: MemoryLayout<Uni>.stride, index: 2)
         e.setFragmentSamplerState(wrap, index: 0)

@@ -6,7 +6,7 @@ struct HomeView: View {
 
     var body: some View {
         ZStack {
-            Backdrop(name: "home_bg", alignment: .bottom, shift: 44)
+            Backdrop(name: "home_bg", alignment: .bottom, shift: 44, lift: shortScreen ? 0.16 : 0)
             VStack(spacing: 0) {
                 Spacer().frame(height: 26)
                 VStack(spacing: -54) {
@@ -68,6 +68,8 @@ struct Backdrop: View {
     var alignment: Alignment = .center
     /// Dời tranh sang phải (điểm) để nhân vật bên trái không bị cắt trên máy dài.
     var shift: CGFloat = 0
+    /// Phóng nhẹ rồi kéo tranh lên, để nhân vật không bị bảng kết quả che trên máy thấp.
+    var lift: CGFloat = 0
     var body: some View {
         GeometryReader { g in
             // Tranh 2:3; chỉ dời trong phần thừa hai bên để không hở nền
@@ -75,6 +77,7 @@ struct Backdrop: View {
             Image(name).resizable().scaledToFill()
                 .offset(x: min(shift, spare))
                 .frame(width: g.size.width, height: g.size.height, alignment: alignment)
+                .scaleEffect(1 + lift, anchor: .bottom)
                 .clipped()
         }
         .ignoresSafeArea()
@@ -595,7 +598,7 @@ struct ResultView: View {
 
     var body: some View {
         ZStack {
-            Backdrop(name: won ? "win_bg" : "lose_bg", alignment: .bottom, shift: won ? 34 : 0)
+            Backdrop(name: won ? "win_bg" : "lose_bg", alignment: .bottom, shift: won ? 34 : 0, lift: shortScreen ? 0.22 : 0)
             if won { SunSweep() }
             VStack(spacing: 0) {
                 VStack(spacing: 0) {

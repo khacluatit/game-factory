@@ -121,7 +121,7 @@ struct CampView: View {
         Button { Sound.play("ui_open"); action() } label: {
             VStack(spacing: -1) {
                 Image(image).resizable().scaledToFit().frame(height: 36)
-                Text(name).font(Theme.title(14)).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 5)
+                Text(name).font(Theme.title(13)).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 7)
             }
             .frame(width: 70, height: 64).contentShape(Rectangle())
         }
@@ -202,7 +202,7 @@ struct CampLabels: View {
                     PlaceTag(place: p).scaleEffect(k).position(shift(stage.project(s.at), 15))
                     if stock(p) >= 1 {
                         HarvestBubble(place: p, have: stock(p)).scaleEffect(k)
-                            .position(shift(stage.places[p].map { stage.top($0) } ?? stage.project(s.at, up: 3), -14))
+                            .position(clear(shift(stage.places[p].map { stage.top($0) } ?? stage.project(s.at, up: 3), -14)))
                     }
                 }
             }
@@ -210,7 +210,7 @@ struct CampLabels: View {
                 Rise(text: "+\(g.amount)").id(g.id).position(shift(stage.project(s.at, up: 3.4), -24))
             }
             if let t = model.target, let s = CampStage.spots[t] {
-                Hand().position(shift(stage.project(s.at, up: t == .fire ? 1.5 : model.ftu == .gather ? 3.6 : 1.4), 34, 26))
+                Hand().position(shift(stage.project(s.at, up: t == .fire ? 2.9 : model.ftu == .gather ? 3.6 : 2.5), 34, 26))
             }
             ForEach(stage.flies) { f in
                 FlyView(fly: f) {
@@ -220,6 +220,12 @@ struct CampLabels: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    /// Máy thấp: bóng đồ không chui xuống dưới hai hàng số liệu ở trên cùng.
+    private func clear(_ p: CGPoint) -> CGPoint {
+        let line: CGFloat = 138
+        return shortScreen && model.ftu == .done && p.y < line && p.y > line - 60 ? CGPoint(x: p.x, y: line) : p
     }
 
     private func stock(_ p: Place) -> Int {
@@ -998,6 +1004,19 @@ struct StageMap: View {
     }
 }
 
+/// Hình zombie cùng một cỡ: khung hoạt ảnh có lề trống hai bên nên phải cắt vào giữa.
+struct FoeIcon: View {
+    let image: String
+    let size: CGFloat
+    var body: some View {
+        if image.hasSuffix("_walk1") {
+            Image(image).resizable().scaledToFill().frame(width: size, height: size).clipped()
+        } else {
+            Image(image).resizable().scaledToFit().frame(width: size, height: size)
+        }
+    }
+}
+
 struct StageSheet: View {
     @EnvironmentObject var model: CampModel
     @EnvironmentObject var game: GameModel
@@ -1007,14 +1026,28 @@ struct StageSheet: View {
         let c = model.camp, stars = c.state.stars[stage], w = c.config.stages[stage].waves
         let slow = w.map { $0.shambler }.reduce(0, +), fast = w.map { $0.runner }.reduce(0, +)
         Sheet(title: T("Ải \(stage + 1)", "Stage \(stage + 1)"), close: { model.panel = nil }) {
-            HStack(spacing: 10) {
-                count("sham", slow, T("chậm", "slow"))
-                count("run", fast, T("nhanh", "fast"))
-                ForEach(EnemyKind.allCases.filter { k in w.contains { ($0.extra?[k.rawValue] ?? 0) > 0 } }, id: \.self) { k in
-                    Image(k.rawValue + "_walk1").resizable().scaledToFit().frame(width: 38, height: 44).accessibilityLabel(k.name)
+            let more = EnemyKind.allCases.compactMap { k -> (EnemyKind, Int)? in
+                let n = w.map { $0.extra?[k.rawValue] ?? 0 }.reduce(0, +)
+                return n > 0 ? (k, n) : nil
+            }
+            // Ít loại thì có chữ, nhiều loại thì chỉ hình và số, đông quá thì sao xuống dòng
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    count("sham", slow, T("chậm", "slow"))
+                    count("run", fast, T("nhanh", "fast"))
+                    ForEach(more, id: \.0) { foe($0.0.picture, $0.1, 44).accessibilityLabel("\($0.1) \($0.0.name)") }
+                    Spacer(minLength: 0)
+                    StarRow(count: stars, size: 24)
                 }
-                Spacer(minLength: 0)
-                StarRow(count: stars, size: 24)
+                HStack(spacing: 8) {
+                    foes(slow, fast, more, 38)
+                    Spacer(minLength: 0)
+                    StarRow(count: stars, size: 20)
+                }
+                VStack(spacing: 6) {
+                    HStack(spacing: 8) { foes(slow, fast, more, 38) }
+                    StarRow(count: stars, size: 24)
+                }
             }
             if let t = trait(w) { Text(t).font(Theme.title(18)).foregroundColor(Theme.danger).lineLimit(1).minimumScaleFactor(0.7) }
             HStack(spacing: 10) {
@@ -1050,6 +1083,18 @@ struct StageSheet: View {
         if w.contains(where: { $0.shambler == 0 && $0.runner > 0 }) { return T("Có một đợt toàn zombie chạy nhanh!", "One wave is all runners!") }
         if w.contains(where: { $0.group != nil }) { return T("Đợt cuối đông, chia làm hai nhóm!", "A big last wave, in two packs!") }
         return nil
+    }
+
+    @ViewBuilder private func foes(_ slow: Int, _ fast: Int, _ more: [(EnemyKind, Int)], _ size: CGFloat) -> some View {
+        if slow > 0 { foe("sham", slow, size) }
+        if fast > 0 { foe("run", fast, size) }
+        ForEach(more, id: \.0) { foe($0.0.picture, $0.1, size) }
+    }
+    private func foe(_ image: String, _ n: Int, _ size: CGFloat) -> some View {
+        HStack(spacing: 3) {
+            FoeIcon(image: image, size: size)
+            Text("\(n)").font(Theme.title(19)).lineLimit(1).fixedSize()
+        }
     }
 
     @ViewBuilder private func count(_ image: String, _ n: Int, _ name: String) -> some View {

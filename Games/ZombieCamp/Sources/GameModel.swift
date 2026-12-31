@@ -506,8 +506,8 @@ final class GameModel: ObservableObject {
     // MARK: - Dựng sẵn màn hình để chụp
 
     private func setShot(_ name: String) {
-        if ["home", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night", "board", "book", "chapter", "talk", "radio", "night", "tree", "cook", "album"].contains(name) || name.hasPrefix("ftu") { return }
-        stage = name == "loot" || name == "prep" ? 0 : 7
+        if ["home", "settings", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night", "board", "book", "chapter", "talk", "radio", "night", "tree", "cook", "album"].contains(name) || name.hasPrefix("ftu") { return }
+        stage = name == "sizes" || name == "loot" || name == "prep" ? 0 : 7
         balance = camp.camp.battle(stage)
         game = GameLogic(balance: balance, seed: 7)
         atHome = false
@@ -523,6 +523,7 @@ final class GameModel: ObservableObject {
         if ["draft", "watch", "boss", "endnight"].contains(name) { nightStage(name); return }
         if name == "errand" { errand = camp.camp.state.board?.first; game = GameLogic(balance: camp.camp.boardBattle(errand!), seed: 7); balance = game.balance; _ = game.build(.tower, at: 2); _ = game.build(.fence, at: 1); run { $0 == .won }; finishStage(); return }
         if name == "prep" { return }
+        if name == "sizes" { game.collectAllNow(); game.setAlly(AllyBook.make(3, bond: 1)); _ = game.build(.tower, at: 2); _ = game.build(.fence, at: 1); finishStage(); return }
         if name == "loot" {
             for i in 0..<4 { game.moveHero(to: game.pickups[i].pos); for _ in 0..<120 { game.step(0.05) } }
             _ = game.build(.tower, at: 2)
@@ -545,7 +546,7 @@ final class GameModel: ObservableObject {
         run { p in
             switch name {
             case "rest", "manage": if case .rest = p { return true } else { return false }
-            case "wave": return p == .wave(1)
+            case "wave", "pause": return p == .wave(1)
             case "clear": return p == .cleared(0)
             case "cards": return p == .cards
             case "win": return p == .won
@@ -553,6 +554,7 @@ final class GameModel: ObservableObject {
             }
         }
         if name == "wave" { autopilot = true }
+        if name == "pause" { paused = true }
         if name == "manage" { _ = game.upgrade(2); selectedSlot = 3 }
         if name == "clear" { lastReward = balance.rewards.first }
         finishStage()
