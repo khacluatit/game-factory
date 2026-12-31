@@ -408,7 +408,7 @@ struct NextWave: View {
         }
     }
     @ViewBuilder private func item(_ k: EnemyKind, _ n: Int) -> some View {
-        if n > 0 { HStack(spacing: 1) { Image(k.picture).resizable().scaledToFit().frame(width: 34, height: 34); Text("\(n)").font(Theme.title(16)) }.accessibilityLabel("\(n) \(k.name)") }
+        if n > 0 { HStack(spacing: 1) { FoeIcon(image: k.picture, size: 34); Text("\(n)").font(Theme.title(16)) }.accessibilityLabel("\(n) \(k.name)") }
     }
 }
 
@@ -434,7 +434,7 @@ struct NightResult: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 12).panel(radius: 18)
+                .padding(.horizontal, 12).padding(.vertical, 8).panel(radius: 18)
                 if !g.goods.isEmpty { GoodsRow(goods: g.goods).padding(.horizontal, 16).frame(height: 42).panel(radius: 14) }
                 if let f = g.find { FindRow(find: f) }
                 ForEach(g.rivals.suffix(g.find == nil && !shortScreen ? 2 : 1), id: \.self) { l in

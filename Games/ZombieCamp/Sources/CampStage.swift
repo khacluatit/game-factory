@@ -29,7 +29,7 @@ final class CampStage: NSObject, ObservableObject {
     /// Từ hệ 390 × 844 của bản 2D sang mặt đất.
     static func ground(_ x: Double, _ y: Double) -> SIMD2<Double> { SIMD2((x - 195) / 27, (y - 490) / 23) }
     static let spots: [Place: (at: SIMD2<Double>, width: Double)] = [
-        .wood: (ground(98, 318), 5.1), .iron: (ground(292, 318), 5.1), .fire: (ground(195, 452), 4.7),
+        .wood: (ground(98, 318), 5.1), .iron: (ground(292, 318), 5.1), .fire: (ground(195, 452), 3.7),
         .kitchen: (ground(88, 580), 4.8), .shop: (ground(302, 580), 4.8), .tent: (ground(195, 672), 5),
     ]
     static let fire = ground(195, 452)
@@ -483,12 +483,12 @@ final class CampStage: NSObject, ObservableObject {
         }
         let g = CGFloat((3 + 3.6 * n) * (0.35 + 0.65 * min(1.3, power)) * flick * (1 + flare))
         glow?.scale = SCNVector3(g, g, 1)
-        glow?.position = SCNVector3(Self.fire.x, 1.5, Self.fire.y + 0.3)
+        glow?.position = SCNVector3(Self.fire.x, 1.25, Self.fire.y + 0.3)
         glow?.opacity = CGFloat(min(1, 0.25 + 0.4 * n + flare * 0.4))
         for (i, s) in sparks.enumerated() {
             let p = still ? Double(i) / 14 : (Double(i) / 14 + t * 0.36).truncatingRemainder(dividingBy: 1), a = Double(i) * 2.4
             let r = 0.45 * (1 + flare * 3) * (0.4 + p)
-            s.position = SCNVector3(Self.fire.x + sin(a + p * 5) * r, 1.0 + p * (2.6 + flare * 3), Self.fire.y + 0.3)
+            s.position = SCNVector3(Self.fire.x + sin(a + p * 5) * r, 0.8 + p * (2.2 + flare * 3), Self.fire.y + 0.3)
             let q = CGFloat(0.34 * (1 - p) + 0.05) * CGFloat(min(1, 0.3 + power))
             s.scale = SCNVector3(q, q, 1)
             s.opacity = CGFloat((1 - p) * (0.45 + 0.55 * n)) * (flame > 2 ? 1 : 0)
@@ -673,7 +673,7 @@ final class CampStage: NSObject, ObservableObject {
         return propSpots[p]
     }
     static let propSpots: [Prop: (at: SIMD2<Double>, width: Double)] = [
-        .board: (SIMD2(-5.7, -2), 2.7), .radio: (SIMD2(5.8, -2), 2.1),
+        .board: (SIMD2(-5.7, -2), 2.5), .radio: (SIMD2(5.8, -2), 1.75),
         .lantern(0): (SIMD2(-3, -4.3), 2), .lantern(1): (SIMD2(3, -4.3), 2), .lantern(2): (SIMD2(-6.7, 0.9), 1.9), .lantern(3): (SIMD2(6.7, 0.9), 1.9), .lantern(4): (SIMD2(0, -9.4), 2.1),
     ]
     private(set) var props: [Prop: Sprite] = [:]

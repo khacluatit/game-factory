@@ -506,7 +506,7 @@ final class GameModel: ObservableObject {
     // MARK: - Dựng sẵn màn hình để chụp
 
     private func setShot(_ name: String) {
-        if ["home", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night", "board", "book", "chapter", "talk", "radio", "night", "tree", "cook", "album"].contains(name) || name.hasPrefix("ftu") { return }
+        if ["home", "settings", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night", "board", "book", "chapter", "talk", "radio", "night", "tree", "cook", "album"].contains(name) || name.hasPrefix("ftu") { return }
         stage = name == "sizes" || name == "loot" || name == "prep" ? 0 : 7
         balance = camp.camp.battle(stage)
         game = GameLogic(balance: balance, seed: 7)
@@ -546,7 +546,7 @@ final class GameModel: ObservableObject {
         run { p in
             switch name {
             case "rest", "manage": if case .rest = p { return true } else { return false }
-            case "wave": return p == .wave(1)
+            case "wave", "pause": return p == .wave(1)
             case "clear": return p == .cleared(0)
             case "cards": return p == .cards
             case "win": return p == .won
@@ -554,6 +554,7 @@ final class GameModel: ObservableObject {
             }
         }
         if name == "wave" { autopilot = true }
+        if name == "pause" { paused = true }
         if name == "manage" { _ = game.upgrade(2); selectedSlot = 3 }
         if name == "clear" { lastReward = balance.rewards.first }
         finishStage()

@@ -58,7 +58,7 @@ final class CampScene: SKScene {
 
     /// Cỡ hiển thị so với tranh gốc (điểm ở màn rộng 390). Hai tư thế của một nhân vật dùng chung hệ số nên không bị phình.
     private static let art: [String: CGFloat] = [
-        "tower": 1.1, "tower_hurt": 1.1, "fence": 0.88, "fence_hurt": 0.86, "rubble": 0.86,
+        "tower": 1.05, "tower_hurt": 1.05, "fence": 0.88, "fence_hurt": 0.86, "rubble": 0.86,
         "fire_burn1": 1.0, "logs": 1.1, "gear": 0.3, "log": 0.42, "wood": 0.62, "wreck": 0.94, "slot": 0.88, "slot_on": 0.88, "boom": 0.42, "badge2": 0.72,
     ]
 
@@ -368,8 +368,9 @@ final class CampScene: SKScene {
             guard let n = n, let l = looks[i] else { continue }
             let hurt: Float = Float(max(0, 0.8 - l.hp)), left: Float = GameLogic.slots[i].x < 195 ? 1 : -1
             let bent: Float = l.model == "rubble" ? 0 : hurt * 0.12 * left, dull: Float = l.model == "rubble" ? 0.1 : hurt * 0.45
-            let tall = SIMD3<Float>(Float(n.xScale), Float(n.yScale), Float(n.xScale))
-            let s: Float = d.size(l.model, tall: l.model == "tower" ? 122 : l.model == "fence" ? 60 : 36)
+            let slim: Float = l.model == "fence" ? 0.84 : 1
+            let tall = SIMD3<Float>(Float(n.xScale) * slim, Float(n.yScale), Float(n.xScale))
+            let s: Float = d.size(l.model, tall: l.model == "tower" ? 117 : l.model == "fence" ? 60 : 36)
             things.append(Ink3D.Thing(model: l.model, at: d.land(n.position), yaw: l.model == "tower" ? left * 0.3 : 0,
                                       scale: tall * s, lean: Float(n.zRotation) + bent, dim: dull))
         }
@@ -393,8 +394,8 @@ final class CampScene: SKScene {
         let high = Self.tall[kind] ?? 80
         switch kind {
         case .shambler: return Body3D(.walker, model: "lude\(id % 2)", size: d.size("lude\(id % 2)", tall: high * 1.06))
-        case .runner: return Body3D(.runner, model: "runner", size: d.size("runner", tall: high))
-        case .gate: return Body3D(.boss, model: "gate", size: d.size("gate", tall: high))
+        case .runner: return Body3D(.runner, model: "runner", size: d.size("runner", tall: high * 1.1))
+        case .gate: return Body3D(.boss, model: "gate", size: d.size("gate", tall: high * 0.92))
         default: return Body3D(.paper, model: "", size: 1)
         }
     }
@@ -571,7 +572,8 @@ final class CampScene: SKScene {
             bars[i] = nil
             if b.alive {
                 let bar = makeBar(hp)
-                bar.position = CGPoint(x: n.position.x, y: n.position.y - 36 * unit)
+                // Ô trước: thanh máu nằm sát chân để không đè lên mái Tháp phía sau
+                bar.position = CGPoint(x: n.position.x, y: n.position.y - (b.kind == .fence ? 27 : 36) * unit)
                 bar.zPosition = 300
                 stage.addChild(bar)
                 bars[i] = bar
