@@ -199,6 +199,7 @@ struct NightButton: View {
         }
         .buttonStyle(ChunkyStyle(fill: dusk))
         .overlay(alignment: .topTrailing) { if model.nightDot { Dot().offset(x: 5, y: -5) } }
+        .overlay(alignment: .bottomTrailing) { if model.camp.night.runs == 0, model.panel == nil, !model.scene, !model.camp.bookReady { Hand().offset(x: 4, y: 30) } }
     }
 }
 
@@ -468,10 +469,10 @@ struct TreeSheet: View {
         let c = model.camp, st = c.treeState(pick)
         Sheet(title: T("Cây Lửa", "Fire Tree"), close: { model.panel = nil }) {
             HStack { Text(T("Mạnh lên mãi mãi, cả khi đi ải.", "Permanent power, in stages too.")).font(Theme.hand(18)); Spacer(); Ember(n: c.night.embers, size: 22) }
-            HStack { Spacer(); node(24); Spacer() }.padding(.bottom, shortScreen ? -34 : -40)
             HStack(alignment: .bottom, spacing: 6) {
                 ForEach(0..<5, id: \.self) { b in
                     VStack(spacing: shortScreen ? 4 : 7) {
+                        if b == 4 { node(24) }
                         ForEach(FireTree.branches[b].reversed(), id: \.self) { node($0) }
                         Text(TreeText.branch[b]).font(Theme.title(14))
                     }

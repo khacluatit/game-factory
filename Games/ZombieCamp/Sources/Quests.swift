@@ -479,6 +479,7 @@ struct BoardSheet: View {
                 }
                 .frame(height: min(CGFloat(list.count) * 82 + 4, shortScreen ? 292 : 418))
             }
+            if c.jobShare < 1 { Text(T("Hôm nay làm nhiều rồi, quà còn \(Int(c.jobShare * 100))%. Mai lại đủ!", "Busy day! Rewards are at \(Int(c.jobShare * 100))% until tomorrow.")).font(Theme.title(15)) }
             Text(c.boardRefill.map { T("Thêm 5 việc nữa sau \(span(max(60, $0 - model.now)))", "5 more jobs in \(span(max(60, $0 - model.now)))") } ?? T("Bảng đang đầy. Việc cũ không mất.", "The board is full. Nothing expires."))
                 .font(Theme.hand(18)).multilineTextAlignment(.center)
         }
@@ -490,7 +491,7 @@ struct BoardSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(t.kind.name).font(Theme.title(18)).lineLimit(1).minimumScaleFactor(0.65)
                 Text(t.kind.goal).font(Theme.hand(16)).lineLimit(1).minimumScaleFactor(0.65)
-                GoodsRow(goods: model.camp.boardGoods(t.kind)).scaleEffect(0.72, anchor: .leading).frame(height: 20)
+                GoodsRow(goods: model.camp.boardGoods(t.kind).times(model.camp.jobShare)).scaleEffect(0.72, anchor: .leading).frame(height: 20)
             }
             Spacer(minLength: 0)
             Button { Sound.play("ui_main"); model.start(t) } label: {

@@ -121,7 +121,7 @@ struct CampView: View {
         Button { Sound.play("ui_open"); action() } label: {
             VStack(spacing: -1) {
                 Image(image).resizable().scaledToFit().frame(height: 36)
-                Text(name).font(Theme.title(14)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(name).font(Theme.title(14)).lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 5)
             }
             .frame(width: 70, height: 64).contentShape(Rectangle())
         }

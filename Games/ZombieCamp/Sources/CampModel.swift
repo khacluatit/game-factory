@@ -326,7 +326,7 @@ final class CampModel: ObservableObject {
         case "back": report = Camp.ScoutReport(goods: Goods(wood: 40, iron: 20, food: 20), clue: true, first: true); panel = .scoutBack
         case "mystery": camp.edit { $0.mystery = 7 }; map = true
         case "board", "errand", "talk", "radio", "book", "chapter", "camp": questShot(name)
-        case "night", "tree", "cook", "album", "draft", "watch", "boss", "nightend": nightShot(name)
+        case "night", "tree", "cook", "album", "draft", "watch", "boss", "endnight": nightShot(name)
         case "away":
             away = AwayReport(hours: 7.4, made: Goods(wood: 185, iron: 74, food: 62), finished: .tent, level: 3)
             panel = .away

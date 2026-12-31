@@ -500,7 +500,7 @@ final class GameModel: ObservableObject {
             finishStage()
             return
         }
-        if ["draft", "watch", "boss", "nightend"].contains(name) { nightStage(name); return }
+        if ["draft", "watch", "boss", "endnight"].contains(name) { nightStage(name); return }
         if name == "errand" { errand = camp.camp.state.board?.first; game = GameLogic(balance: camp.camp.boardBattle(errand!), seed: 7); balance = game.balance; _ = game.build(.tower, at: 2); _ = game.build(.fence, at: 1); run { $0 == .won }; finishStage(); return }
         if name == "prep" { return }
         if name == "loot" {
@@ -544,18 +544,18 @@ final class GameModel: ObservableObject {
         r.cheat([.heavy, .heavy, .quick, .tower, .tower, .fire, .wall])
         _ = game.build(.tower, at: 2)
         _ = game.build(.fence, at: 1)
-        let until = name == "boss" ? 4 : name == "watch" ? 6 : name == "nightend" ? 8 : 2
+        let until = name == "boss" ? 4 : name == "watch" ? 6 : name == "endnight" ? 8 : 2
         game.startWave()
         var t = 0.0
         for _ in 0..<60_000 {
             if case .wave(let i) = game.phase, i == until {
-                if name == "boss", let b = game.enemies.first(where: { $0.kind.boss }), b.pos.y > 300 { break }
+                if name == "boss", let b = game.enemies.first(where: { $0.kind.boss }), b.pos.y > 215 { break }
                 if name != "boss", game.enemies.count > 4 { break }
             }
             switch game.phase {
-            case .draft(let i): r.deal(); if name == "draft", i == until { finishStage(); return }; r.pick(r.offer[0]); game.gain(wood: 60, scrap: 40)
+            case .draft(let i): r.deal(); if name == "draft", i == until { finishStage(); return }; r.pick(r.offer[0])
             case .rest: for s in [2, 3, 0, 1] { _ = game.build(s > 1 ? .tower : .fence, at: s); _ = game.repair(s); _ = game.upgrade(s) }; game.startWave()
-            case .lost: _ = game.drainEvents(); if name == "nightend" { endNight() }; sync(); return
+            case .lost: _ = game.drainEvents(); if name == "endnight" { endNight() }; sync(); return
             default:
                 t -= 0.05
                 if t <= 0 { t = 0.3; if let e = game.mostDangerous { game.moveHero(to: beside(e.pos)) }; _ = game.useSkill() }
@@ -563,7 +563,7 @@ final class GameModel: ObservableObject {
             }
         }
         finishStage()
-        if name == "nightend" { endNight() } else { autopilot = true }
+        if name == "endnight" { endNight() } else { autopilot = true }
     }
 
     /// Chạy nhanh luật chơi tới giai đoạn cần chụp.

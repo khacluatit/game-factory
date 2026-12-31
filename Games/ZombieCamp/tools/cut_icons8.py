@@ -13,7 +13,7 @@ S=[('sheet_cards.png',6,4,9,['k_'+k for k in K],1),
 for f,c,r,d,N,k in S:
     if not (H/'art'/f).exists():continue
     # chia theo ô: gộp mọi mảnh có tâm trong ô
-    L=ns['cells'](f,c,r,d);print(f,len(L));assert len(L)==len(N)
+    L=ns["cells"](f,c,r,d);print(f,len(L));assert len(L)==len(N)
     for m,n in zip(L,N):
         x0,x1,y0,y1=ns['box'](m);t=m[max(0,y0-3):y1+3,max(0,x0-3):x1+3]
         ns['save'](n,cv2.resize(t,None,fx=k,fy=k,interpolation=cv2.INTER_AREA) if k!=1 else t)
