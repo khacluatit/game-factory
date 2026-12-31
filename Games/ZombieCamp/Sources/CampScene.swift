@@ -8,7 +8,10 @@ final class CampScene: SKScene {
     private let ground = SKSpriteNode(imageNamed: "ground")
     private let fire = SKSpriteNode(texture: Art.texture("fire_burn1"))
     private let glow = SKSpriteNode(texture: Art.glow)
-    private let hero = Actor("hero")
+    private let deep = Ink3D.active
+    var is3D: Bool { deep != nil }
+    private let hero = Actor("hero", twin: Ink3D.active == nil ? nil : Body3D(.hero, model: Ink3D.suit ? "minhvip" : "minh", size: 1.08))
+    private var looks: [Int: (model: String, hp: Double)] = [:]
     /// Mọi thứ nằm trong đây để rung cả màn mà không lệch toạ độ chạm.
     private let stage = SKNode()
     private let target = SKShapeNode(circleOfRadius: 15)
@@ -38,7 +41,7 @@ final class CampScene: SKScene {
         super.init(size: size)
         scaleMode = .resizeFill
         anchorPoint = .zero
-        backgroundColor = UIColor(red: 0.812, green: 0.89, blue: 0.651, alpha: 1)
+        backgroundColor = deep != nil ? .clear : UIColor(red: 0.812, green: 0.89, blue: 0.651, alpha: 1)
     }
 
     required init?(coder aDecoder: NSCoder) { fatalError() }
@@ -68,7 +71,10 @@ final class CampScene: SKScene {
         n.size = CGSize(width: t.size().width * k, height: t.size().height * k)
         n.anchorPoint = CGPoint(x: 0.5, y: foot)
         n.xScale = flip
+        // Bản 3D: giữ nút để chạy hoạt ảnh, còn hình thì lớp dưới vẽ
+        if deep != nil, Self.solid.contains(name) { n.texture = nil; n.color = .clear; n.colorBlendFactor = 0 }
     }
+    private static let solid: Set<String> = ["tower", "tower_hurt", "fence", "fence_hurt", "rubble", "wood", "wreck", "slot", "slot_on"]
 
     /// Cỡ nhân vật so với tranh gốc.
     private static let actorScale: [EnemyKind: CGFloat] = [.shambler: 0.88, .runner: 0.8, .blanket: 0.9, .sneezer: 0.82, .stilts: 1.02, .rider: 0.9, .gate: 1.55, .market: 1.6]
@@ -80,6 +86,16 @@ final class CampScene: SKScene {
     override func didMove(to view: SKView) {
         guard slotNodes.isEmpty, let g = model?.game else { return }
         Art.preload()
+        if let d = deep {
+            d.reset()
+            d.owner = self
+            d.backdrop = "ground_\(model?.wild ?? 1)"
+            d.night = model?.prologue == true ? 1 : model?.night != nil ? 0.85 : 0
+            d.actors = [hero]
+            ground.isHidden = true
+            fire.isHidden = true
+            glow.isHidden = true
+        }
         addChild(stage)
         ground.texture = SKTexture(imageNamed: "ground_\(model?.wild ?? 1)")
         ground.anchorPoint = .zero
@@ -123,12 +139,12 @@ final class CampScene: SKScene {
         glow.blendMode = .add
         glow.zPosition = 3
         stage.addChild(glow)
-        target.strokeColor = UIColor(red: 1, green: 0.992, blue: 0.961, alpha: 1)
+        target.strokeColor = deep != nil ? .clear : UIColor(red: 1, green: 0.992, blue: 0.961, alpha: 1)
         target.lineWidth = 5
         target.isHidden = true
         target.zPosition = 2
         stage.addChild(target)
-        if model?.prologue == true || model?.night != nil {
+        if deep == nil, model?.prologue == true || model?.night != nil {
             // Gác đêm sáng hơn đêm đầu để đánh lâu không mỏi mắt
             if model?.night != nil { dark.texture = Art.nightSoft }
             dark.blendMode = .multiply
@@ -161,6 +177,8 @@ final class CampScene: SKScene {
             n.anchorPoint = CGPoint(x: 0.5, y: 0.06)
             n.color = UIColor(red: 0.2, green: 0.22, blue: 0.32, alpha: 1)
             n.colorBlendFactor = w.0 == "w_eyes" ? 0 : 0.22
+            n.isHidden = deep != nil
+            if deep != nil { n.name = w.0 }
             wildNodes.append((n, w.1, w.2, w.3))
             stage.addChild(n)
             guard !still else { continue }
@@ -173,7 +191,7 @@ final class CampScene: SKScene {
         }
         for i in 0..<4 {
             let m = SKSpriteNode(texture: Art.mist)
-            m.alpha = i == 0 ? 0.5 : 0.34
+            m.alpha = (i == 0 ? 0.5 : 0.34) * (deep == nil ? 1 : 0.6)
             m.zPosition = i == 0 ? 236 : 9
             if k == 3 { m.color = UIColor(red: 0.75, green: 0.85, blue: 1, alpha: 1); m.colorBlendFactor = 0.5 }
             mists.append(m)
@@ -307,12 +325,57 @@ final class CampScene: SKScene {
             let want = m.selectedSlot == i
             if (n.name == "on") != want {
                 n.name = want ? "on" : nil
-                n.texture = SKTexture(imageNamed: want ? "slot_on" : "slot")
+                if deep == nil { n.texture = SKTexture(imageNamed: want ? "slot_on" : "slot") }
             }
         }
         let showArrows = g.phase == .prep && g.standing > 0 && g.allCollected && m.selectedSlot == nil
         for a in arrows where a.isHidden == showArrows { a.isHidden = !showArrows }
         syncBuildings()
+        sync3D(g, dt)
+    }
+
+    /// Chuyển trạng thái của màn 2D sang lớp khối bên dưới rồi vẽ.
+    private func sync3D(_ g: GameLogic, _ dt: CGFloat) {
+        guard let d = deep, d.owner === self else { return }
+        d.fit(size)
+        d.fireAt = point(GameLogic.fire)
+        d.fire = fireOut ? 0 : Float(max(0.12, g.fireHP / g.balance.fireHP))
+        d.target = target.isHidden ? nil : (target.position, 15 * target.xScale)
+        let k = stage.xScale, p = stage.position
+        d.shake = SIMD4(Float(k), Float(k), Float(2 * p.x / size.width + k - 1), Float(2 * p.y / size.height + k - 1))
+        d.decals = slotNodes.compactMap { n in n.isHidden ? nil : Ink3D.Decal(image: n.name == "on" ? "slot_on" : "slot", center: n.position, size: CGSize(width: abs(n.size.width), height: abs(n.size.height)), alpha: Float(n.alpha)) }
+        var things: [Ink3D.Thing] = []
+        for (i, n) in buildNodes.enumerated() {
+            guard let n = n, let l = looks[i] else { continue }
+            let hurt = Float(max(0, 0.8 - l.hp)), left: Float = GameLogic.slots[i].x < 195 ? 1 : -1
+            let s: Float = l.model == "tower" ? 0.94 : l.model == "fence" ? 1.12 : 0.95
+            things.append(Ink3D.Thing(model: l.model, at: d.land(n.position), yaw: l.model == "tower" ? left * 0.3 : 0,
+                                      scale: SIMD3(Float(n.xScale), Float(n.yScale), Float(n.xScale)) * s,
+                                      lean: Float(n.zRotation) + (l.model == "rubble" ? 0 : hurt * 0.12 * left), dim: l.model == "rubble" ? 0.1 : hurt * 0.45))
+        }
+        for (i, n) in pickupNodes.enumerated() where !n.isHidden && n.alpha > 0.2 && !g.pickups[i].taken || n.hasActions() {
+            let wood = g.pickups[i].info.kind == "wood", s = Float(abs(n.xScale)) * (wood ? 1.15 : 1)
+            things.append(Ink3D.Thing(model: wood ? "wood" : "wreck", at: d.land(n.position), yaw: wood ? 0.75 : g.pickups[i].pos.x < 195 ? 2.5 : 0.65, scale: SIMD3(repeating: n.isHidden ? 0 : s)))
+        }
+        d.things = things
+        var cards = wildNodes.map { w -> Ink3D.Card in
+            let n = w.0
+            return Ink3D.Card(image: n.name ?? "", foot: n.position, size: CGSize(width: abs(n.size.width), height: abs(n.size.height)), flip: n.xScale < 0, turn: n.zRotation, dim: 0.8, shadow: n.name != "w_eyes")
+        }
+        if let f = friend, let n = f.name { cards.append(Ink3D.Card(image: n, foot: f.position, size: CGSize(width: abs(f.size.width), height: abs(f.size.height)), flip: f.xScale < 0, turn: f.zRotation)) }
+        d.cards = cards
+        d.render(Float(dt))
+    }
+
+    /// Thân 3D cho từng loại; loại chưa dựng khối thì tạm đứng bằng tranh.
+    private func twin(_ e: Enemy) -> Body3D? {
+        guard deep != nil else { return nil }
+        switch e.kind {
+        case .shambler: return Body3D(.walker, model: "lude\(e.id % 2)", size: 1.12)
+        case .runner: return Body3D(.runner, model: "runner", size: 1.12)
+        case .gate: return Body3D(.boss, model: "gate", size: 1.72)
+        default: return Body3D(.paper, model: "", size: 1)
+        }
     }
 
     private func drawHero(_ g: GameLogic, _ dt: CGFloat) {
@@ -355,6 +418,10 @@ final class CampScene: SKScene {
             let spec = g.info(e.kind)
             // Đánh: lấy đà trước đòn, đập, rồi cúi theo đà
             var pose: String?
+            if e.attacking, let d = deep, let b = n.twin {
+                let near = ([GameLogic.fire, g.heroPos] + g.buildings.compactMap { b in b.flatMap { $0.alive ? GameLogic.slots[$0.slot] : nil } }).min { $0.distance(to: e.pos) < $1.distance(to: e.pos) }
+                if let q = near { b.look(at: d.land(point(q))) }
+            }
             if e.attacking {
                 let since = spec.interval - e.cooldown
                 if e.cooldown <= spec.windup * 0.45 { pose = "atk2" }
@@ -393,7 +460,7 @@ final class CampScene: SKScene {
             if smokeTimer <= 0 { smokeTimer = 0.45; smoke(at: CGPoint(x: fire.position.x, y: fire.position.y + 26 * unit)) }
             return
         }
-        fire.texture = Art.texture("fire_burn\(Int(fireClock * 7.5) % 4 + 1)")
+        if deep == nil { fire.texture = Art.texture("fire_burn\(Int(fireClock * 7.5) % 4 + 1)") }
         let r = CGFloat(g.fireHP / g.balance.fireHP)
         let low = r < 0.35
         let flick = 0.86 + 0.1 * sin(fireClock * 9) + 0.06 * sin(fireClock * 23)
@@ -413,7 +480,8 @@ final class CampScene: SKScene {
     }
 
     private func spawnNode(_ e: Enemy) -> Actor {
-        let n = Actor(Self.actorName[e.kind] ?? e.kind.rawValue)
+        let n = Actor(Self.actorName[e.kind] ?? e.kind.rawValue, twin: twin(e))
+        deep?.actors.append(n)
         n.layout(scale: (Self.actorScale[e.kind] ?? 0.8) * unit)
         n.face(e.lane == 1 ? -1 : 1)
         // Đất đội lên rồi zombie trồi khỏi mặt đất
@@ -438,6 +506,7 @@ final class CampScene: SKScene {
             shownRatio[i] = ratio
             let hp = b.hp / b.maxHP
             let base = b.kind == .tower ? "tower" : "fence"
+            looks[i] = (b.alive ? base : "rubble", b.alive ? hp : 1)
             let name = !b.alive ? "rubble" : hp <= 0.5 ? base + "_hurt" : base
             let n = buildNodes[i] ?? {
                 let n = SKSpriteNode(imageNamed: name)
@@ -460,7 +529,7 @@ final class CampScene: SKScene {
                 badges[i] = s
             }
             // Vết nứt hiện rõ dần theo máu
-            if b.alive, hp < 0.8 {
+            if b.alive, hp < 0.8, deep == nil {
                 let c = cracks[i] ?? {
                     let c = SKSpriteNode(imageNamed: "fx_crack")
                     cracks[i] = c
@@ -536,6 +605,7 @@ final class CampScene: SKScene {
             case .towerShot(let i, let id, let at): shoot(from: i, enemy: id, to: at)
             case .heroSwing(let at):
                 hero.face(at.x < g.heroPos.x ? -1 : 1)
+                if let d = deep { hero.twin?.look(at: d.land(point(at))) }
                 hero.play([("atk1", 0.08), ("atk2", 0.08), ("atk3", 0.12), ("atk4", 0.18)])
                 hero.bump(-1.8)
                 // Vung gậy: chỉ một vệt mảnh theo tay
@@ -638,6 +708,8 @@ final class CampScene: SKScene {
             s.size = CGSize(width: 46 * unit, height: 14 * unit)
             s.zPosition = -0.5
             n.addChild(s)
+            n.name = a.look == 0 ? "tu_walk2" : "p_\(a.look)"
+            n.isHidden = deep != nil
             stage.addChild(n)
             friend = n
             return n

@@ -91,7 +91,8 @@ struct PlayView: View {
         GeometryReader { geo in
             let full = CGSize(width: geo.size.width, height: geo.size.height + geo.safeAreaInsets.top + geo.safeAreaInsets.bottom)
             ZStack {
-                SpriteView(scene: model.scene, options: [.ignoresSiblingOrder])
+                if model.scene.is3D { Ink3DView().ignoresSafeArea() }
+                SpriteView(scene: model.scene, options: model.scene.is3D ? [.ignoresSiblingOrder, .allowsTransparency] : [.ignoresSiblingOrder])
                     .id(ObjectIdentifier(model.scene))
                     .ignoresSafeArea()
                 if model.prologue { PrologueLayer(full: full, top: geo.safeAreaInsets.top) }
@@ -103,6 +104,7 @@ struct PlayView: View {
                 }
                 if model.fighting, model.game.ally != nil { SkillButton().padding(.trailing, 14).padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 84 : 96).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing) }
                 overlay
+                if Ink3D.on, Ink3D.shared == nil { Text("3D: " + Ink3D.fault).font(.system(size: 10)).padding(6).background(Color.white).allowsHitTesting(false) }
             }
         }
         .animation(.easeOut(duration: 0.2), value: model.nightOver)
@@ -708,6 +710,19 @@ struct WinStars: View {
     }
 }
 
+/// Đổi hình trận đánh giữa tranh 2D và khối 3D; luật và tiến trình không đổi.
+struct InkButton: View {
+    var then: () -> Void = {}
+    @State private var on = Ink3D.on
+    var body: some View {
+        BigButton(title: on ? T("Hình trận đánh: 3D (thử)", "Battle look: 3D (test)") : T("Hình trận đánh: 2D", "Battle look: 2D"), fill: on ? Theme.yellow : Theme.white, height: 54, size: 20) {
+            on.toggle()
+            Ink3D.on = on
+            then()
+        }
+    }
+}
+
 struct PauseView: View {
     @EnvironmentObject var model: GameModel
     @State private var musicOff = Sound.musicOff
@@ -728,6 +743,7 @@ struct PauseView: View {
                     sfxOff.toggle()
                     Sound.sfxOff = sfxOff
                 }
+                InkButton { model.restyle() }
                 BigButton(title: model.night == nil ? T("Về trại", "Back to camp") : T("Nghỉ, nhận Than hồng", "Stop and keep embers"), fill: Theme.white, height: 54, size: 20) { if model.night == nil { model.goHome() } else { model.endNight() } }
             }
             .padding(.horizontal, 30).padding(.top, 20).padding(.bottom, 32)

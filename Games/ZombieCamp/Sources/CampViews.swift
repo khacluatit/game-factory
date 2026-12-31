@@ -882,6 +882,7 @@ struct SettingsSheet: View {
     @EnvironmentObject var game: GameModel
     @State private var musicOff = Sound.musicOff
     @State private var sfxOff = Sound.sfxOff
+    @State private var suit = Ink3D.suit
     var body: some View {
         Sheet(title: T("Cài đặt", "Settings"), close: { model.panel = nil }) {
             BigButton(title: musicOff ? T("Nhạc: Tắt", "Music: Off") : T("Nhạc: Bật", "Music: On"), fill: Theme.white, height: 54, size: 21) {
@@ -891,6 +892,11 @@ struct SettingsSheet: View {
             BigButton(title: sfxOff ? T("Tiếng động: Tắt", "Sounds: Off") : T("Tiếng động: Bật", "Sounds: On"), fill: Theme.white, height: 54, size: 21) {
                 sfxOff.toggle()
                 Sound.sfxOff = sfxOff
+            }
+            InkButton()
+            BigButton(title: suit ? T("Áo Minh khi 3D: Người Giữ Lửa", "Minh's 3D outfit: Fire Keeper") : T("Áo Minh khi 3D: Thường", "Minh's 3D outfit: Normal"), fill: Theme.white, height: 54, size: 20) {
+                suit.toggle()
+                Ink3D.suit = suit
             }
             Text(T("Trại được lưu trên máy này. Xóa app là mất trại.", "Your camp is saved on this phone. Deleting the app deletes it."))
                 .font(Theme.hand(19)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)

@@ -55,7 +55,7 @@ if [[ -n "${SHOT_LIST:-}" ]]; then
     i=1
     for s in $SHOT_LIST; do
       echo "$(date +%T) $s"
-      lim 90 xcrun simctl launch "$UDID" "$BUNDLE_ID" -shot "$s" -AppleLanguages "($lang)" -AppleLocale "$lang" >/dev/null || { echo "::warning::không mở được $s"; i=$((i+1)); continue; }
+      lim 90 xcrun simctl launch "$UDID" "$BUNDLE_ID" -shot "$s" ${SHOT_ARGS:-} -AppleLanguages "($lang)" -AppleLocale "$lang" >/dev/null || { echo "::warning::không mở được $s"; i=$((i+1)); continue; }
       sleep "${SHOT_WAIT:-10}"
       lim 90 xcrun simctl io "$UDID" screenshot "$LOUT/$(printf %02d $i)_${s}.png" || echo "::warning::không chụp được $s"
       lim 30 xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true

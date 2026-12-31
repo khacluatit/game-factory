@@ -202,6 +202,14 @@ final class GameModel: ObservableObject {
         updateMusic()
     }
 
+    /// Dựng lại màn đánh sau khi đổi kiểu hình; trận vẫn tiếp tục từ chỗ cũ.
+    func restyle() {
+        guard !atHome else { return }
+        objectWillChange.send()
+        scene = CampScene.make()
+        scene.model = self
+    }
+
     func goHome() {
         cut { [self] in
             paused = false

@@ -197,14 +197,26 @@ final class Actor {
     private var once: [(name: String, until: CGFloat)] = []
     private var onceTime: CGFloat = 0
 
-    init(_ base: String) {
+    /// Thân 3D đi kèm; có nó thì tranh ẩn đi, chỉ còn giữ nhịp và thanh máu.
+    let twin: Body3D?
+    var clip: String { shown.isEmpty ? "walk1" : shown }
+    var pace: CGFloat { stride }
+    var shove: CGVector { push }
+    var spring: CGFloat { max(-0.28, min(0.28, squash)) }
+    var tone: Mood { feel }
+    var side: CGFloat { facing }
+    var image: String { twin?.down.map { "\(base)_down\(min(4, Int($0 / 0.1) + 1))" } ?? "\(base)_\(clip)" }
+
+    init(_ base: String, twin: Body3D? = nil) {
         self.base = base
+        self.twin = twin
         body = SKSpriteNode(texture: Art.texture(base + "_walk1"))
         shade.zPosition = -0.5
         root.addChild(shade)
         root.addChild(holder)
         holder.addChild(body)
         body.anchorPoint = CGPoint(x: 0.5, y: 0)
+        if twin != nil { body.isHidden = true; shade.isHidden = true }
     }
 
     /// Thanh máu chỉ hiện khi vừa trúng đòn, tự ẩn sau 1,5 giây.
@@ -323,6 +335,7 @@ final class Actor {
     /// Loé trắng khi trúng đòn.
     func flash() {
         guard feel == .none else { return }
+        twin?.flash = 0.8
         body.removeAction(forKey: "flash")
         body.colorBlendFactor = 0
         body.run(.sequence([.colorize(with: .white, colorBlendFactor: 0.75, duration: 0.03),
@@ -331,6 +344,7 @@ final class Actor {
 
     /// Gục xuống bốn khung, nằm một nhịp rồi mờ dần. Tự gỡ khỏi cảnh.
     func fall(dx: CGFloat = 0, up: CGFloat = 0) {
+        twin?.down = 0
         bar?.root.removeFromParent()
         body.removeAllActions()
         body.colorBlendFactor = 0
