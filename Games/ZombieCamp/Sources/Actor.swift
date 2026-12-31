@@ -17,6 +17,7 @@ enum Art {
         for a in ["sham", "run"] {
             all += frames(a + "_walk", 6) + frames(a + "_atk", 4) + frames(a + "_hurt", 1) + frames(a + "_down", 4)
         }
+        all += ["fx_swing", "fx_impact", "fx_ko", "fx_muzzle", "fx_pebble", "fx_rise", "fx_soul", "fx_smoke", "fx_planks"].map { texture($0) }
         all += frames("hero_walk", 6) + frames("hero_idle", 2) + frames("hero_atk", 4) + frames("fire_burn", 4)
         SKTexture.preload(all) {}
     }
@@ -280,7 +281,7 @@ final class Actor {
     }
 
     /// Gục xuống bốn khung, nằm một nhịp rồi mờ dần. Tự gỡ khỏi cảnh.
-    func fall() {
+    func fall(dx: CGFloat = 0, up: CGFloat = 0) {
         bar?.root.removeFromParent()
         body.removeAllActions()
         body.colorBlendFactor = 0
@@ -288,6 +289,15 @@ final class Actor {
         holder.setScale(1)
         holder.xScale = facing
         holder.run(.move(to: .zero, duration: 0.12))
+        // Văng ra một đoạn theo hướng đòn
+        root.removeAllActions()
+        root.alpha = 1
+        root.yScale = 1
+        root.run(.moveBy(x: dx, y: 0, duration: 0.3))
+        let a = SKAction.moveBy(x: 0, y: up, duration: 0.13), b = SKAction.moveBy(x: 0, y: -up, duration: 0.17)
+        a.timingMode = .easeOut
+        b.timingMode = .easeIn
+        body.run(.sequence([a, b]))
         var seq: [SKAction] = []
         for i in 1...4 {
             seq.append(.setTexture(Art.texture("\(base)_down\(i)")))

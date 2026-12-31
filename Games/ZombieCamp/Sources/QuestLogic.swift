@@ -98,16 +98,8 @@ extension Camp {
 
     // MARK: - Đồ trang trí, có theo việc đã làm
 
-    enum Decor: Int, CaseIterable { case lantern1, robot, lantern2, lantern3, lantern4 }
-    var decor: [Decor] {
-        var a: [Decor] = []
-        if bookChapter > 0 { a.append(.lantern1) }
-        if bookChapter > 1 { a.append(.robot) }
-        if bookChapter > 2 { a.append(.lantern2) }
-        if bookChapter > 3 { a.append(.lantern3) }
-        if boardLevel >= 4 { a.append(.lantern4) }
-        return a
-    }
+    /// Số cây đèn lồng Hội An: mỗi chương sổ tay một cây, Bảng trinh sát cấp 4 thêm một cây.
+    var lanterns: Int { min(5, bookChapter + (boardLevel >= 4 ? 1 : 0)) }
 
     // MARK: - Bảng trinh sát
 
@@ -134,6 +126,8 @@ extension Camp {
         guard state.board == nil else { return }
         state.board = []
         state.boardAt = now
+        // Vài phút sau mới có người nhờ chuyện đầu tiên
+        state.talkAt = now + 100
         addBoard(Self.boardBatch)
     }
 

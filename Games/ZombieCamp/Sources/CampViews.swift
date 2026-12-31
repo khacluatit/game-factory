@@ -35,6 +35,7 @@ struct CampView: View {
                         .simultaneousGesture(SpatialTapGesture().onEnded { model.tap($0.location) })
                         .accessibilityHidden(true)
                     CampLabels(stage: model.stage3D)
+                    if model.ftu == .done, !model.scene { PropLabels(stage: model.stage3D) }
                 }
                 .frame(width: full.width, height: full.height)
                 .offset(y: -geo.safeAreaInsets.top)
@@ -91,6 +92,12 @@ struct CampView: View {
                 case .scout:
                     BigButton(title: T("Tiễn Bác Anton", "See him off"), height: 68, size: 28) { model.panel = .scout }
                         .frame(maxWidth: 270).overlay(alignment: .bottomTrailing) { Hand().offset(x: 6, y: 34) }
+                case .assign:
+                    // Không bắt buộc: Sổ tay sẽ nhắc lại
+                    Button { Sound.play("ui_tap"); model.step(.stage1) } label: {
+                        Text(T("Để sau", "Later")).font(Theme.title(18)).foregroundColor(Theme.ink).padding(.horizontal, 18).frame(height: 40).panel(radius: 14).frame(height: 46).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 default: EmptyView()
                 }
             }
@@ -100,17 +107,7 @@ struct CampView: View {
 
     private var normal: some View {
         VStack(spacing: 12) {
-            Button { model.followGoal() } label: {
-                HStack(spacing: 8) {
-                    Text(T("Tiếp theo", "Next")).font(Theme.title(15)).foregroundColor(Theme.ink)
-                        .padding(.horizontal, 8).frame(height: 26).panel(Theme.yellow, radius: 10, line: 2)
-                    Text(model.goalText).font(Theme.hand(20)).foregroundColor(Theme.ink).lineLimit(1).minimumScaleFactor(0.6)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right").font(.system(size: 14, weight: .heavy)).foregroundColor(Theme.ink)
-                }
-                .padding(.horizontal, 12).frame(height: 46).panel(radius: 16).contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
+            BookStrip()
             HStack(spacing: 12) {
                 side("i_gift", T("Hằng ngày", "Daily"), dot: model.dailyDot) { model.panel = .daily }
                 BigButton(title: T("Đi ải \(model.camp.frontier + 1)", "Stage \(model.camp.frontier + 1)"), height: 64, size: 27) { Sound.play("map"); model.map = true }
@@ -120,7 +117,7 @@ struct CampView: View {
     }
 
     private func side(_ image: String, _ name: String, dot: Bool, _ action: @escaping () -> Void) -> some View {
-        Button { Sound.play("tap"); action() } label: {
+        Button { Sound.play("ui_open"); action() } label: {
             VStack(spacing: -1) {
                 Image(image).resizable().scaledToFit().frame(height: 36)
                 Text(name).font(Theme.title(14)).lineLimit(1).minimumScaleFactor(0.7)
@@ -138,7 +135,7 @@ struct SkipButton: View {
     var body: some View {
         HStack {
             Spacer()
-            Button { Sound.play("tap"); action() } label: {
+            Button { Sound.play("ui_tap"); action() } label: {
                 Text(T("Bỏ qua", "Skip")).font(Theme.hand(21)).foregroundColor(Theme.white).underline().frame(minWidth: 64, minHeight: 44)
                     .shadow(color: .black.opacity(0.7), radius: 2)
             }
@@ -269,7 +266,7 @@ struct CampHUD: View {
                     CampStock(icon: "i_food", value: c.state.goods.food, name: foodName)
                 }
                 Spacer(minLength: 0)
-                Button { Sound.play("tap"); model.panel = .settings } label: {
+                Button { Sound.play("ui_open"); model.panel = .settings } label: {
                     Image(systemName: "gearshape.fill").font(.system(size: 20, weight: .bold)).foregroundColor(Theme.ink)
                         .frame(width: 44, height: 42).panel(radius: 15)
                 }
@@ -307,7 +304,7 @@ struct ScoutChip: View {
     var body: some View {
         let c = model.camp
         if c.canScout || c.scoutAway {
-            Button { Sound.play("tap"); if c.canScout { model.panel = .scout } } label: {
+            Button { Sound.play("ui_tap"); if c.canScout { model.panel = .scout } } label: {
                 HStack(spacing: 5) {
                     Image(c.canScout ? "fx_map" : "i_time").resizable().scaledToFit().frame(width: 26, height: 26)
                     Text(c.canScout ? T("Trinh sát", "Scout") : clock((c.state.scoutEnd ?? 0) - model.now)).font(Theme.title(14)).monospacedDigit().lineLimit(1).fixedSize()
@@ -468,7 +465,7 @@ struct Sheet<Content: View>: View {
                 HStack {
                     Text(title).font(Theme.title(26)).lineLimit(1).minimumScaleFactor(0.6)
                     Spacer()
-                    Button { Sound.play("tap"); close() } label: {
+                    Button { Sound.play("ui_close"); close() } label: {
                         Text(T("Đóng", "Close")).font(Theme.hand(21)).underline().frame(minWidth: 52, minHeight: 44)
                     }
                 }
@@ -502,6 +499,11 @@ struct CampPanels: View {
             case .scoutBack: ScoutBackSheet().transition(.move(edge: .bottom))
             case .notify: NotifySheet().transition(.move(edge: .bottom))
             case .chest: ChestSheet().transition(.move(edge: .bottom))
+            case .board: BoardSheet().transition(.move(edge: .bottom))
+            case .book: BookSheet().transition(.move(edge: .bottom))
+            case .chapter: ChapterSheet().transition(.move(edge: .bottom))
+            case .talk: TalkSheet().transition(.move(edge: .bottom))
+            case .radio: RadioSheet().transition(.move(edge: .bottom))
             case nil: EmptyView()
             }
         }
@@ -848,7 +850,7 @@ struct NotifySheet: View {
             Text(T("Chỉ báo đúng việc này, không nhắc chơi, không quảng cáo.", "Only this one thing. No reminders to play, no ads."))
                 .font(Theme.hand(21)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             BigButton(title: T("Báo cho tôi", "Tell me"), height: 58, size: 25) { model.answerNotify(true) }
-            Button { Sound.play("tap"); model.answerNotify(false) } label: { Text(T("Không cần", "No thanks")).font(Theme.title(20)).underline().frame(minWidth: 120, minHeight: 44) }
+            Button { Sound.play("ui_tap"); model.answerNotify(false) } label: { Text(T("Không cần", "No thanks")).font(Theme.title(20)).underline().frame(minWidth: 120, minHeight: 44) }
         }
     }
 }
@@ -919,7 +921,7 @@ struct StageMap: View {
             }
             .background(Backdrop(name: "camp_bg").blur(radius: 2).overlay(Theme.paper.opacity(0.25)).ignoresSafeArea())
             HStack {
-                Button { Sound.play("tap"); model.map = false } label: {
+                Button { Sound.play("ui_tap"); model.map = false } label: {
                     Text(T("Về trại", "Camp")).font(Theme.title(20)).foregroundColor(Theme.ink).padding(.horizontal, 16).frame(height: 46).panel(radius: 16)
                 }
                 .buttonStyle(.plain)
@@ -956,7 +958,7 @@ struct StageMap: View {
             }
             if let m = camp.state.mystery, m / 5 == c {
                 let n = Self.nodes[m % 5]
-                Button { Sound.play(camp.chestReady ? "reward" : "tap"); model.panel = .chest } label: {
+                Button { Sound.play(camp.chestReady ? "reward" : "ui_tap"); model.panel = .chest } label: {
                     Image(camp.chestReady ? "fx_chest" : "fx_steps").resizable().scaledToFit().frame(width: 58, height: 52).frame(width: 70, height: 64).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -970,7 +972,7 @@ struct StageMap: View {
 
     private func node(_ s: Int) -> some View {
         let camp = model.camp, stars = camp.state.stars[s], can = camp.canPlay(s), here = s == camp.frontier && can && stars == 0
-        return Button { Sound.play("tap"); model.panel = .stage(s) } label: {
+        return Button { Sound.play("ui_open"); model.panel = .stage(s) } label: {
             VStack(spacing: -4) {
                 Text("\(s + 1)").font(Theme.title(here ? 32 : 26)).foregroundColor(Theme.ink)
                     .frame(width: here ? 78 : 62, height: here ? 70 : 56)
@@ -1000,6 +1002,7 @@ struct StageSheet: View {
                 Spacer(minLength: 0)
                 StarRow(count: stars, size: 30)
             }
+            if let t = trait(w) { Text(t).font(Theme.title(18)).foregroundColor(Theme.danger).lineLimit(1).minimumScaleFactor(0.7) }
             HStack(spacing: 10) {
                 Text(stars == 0 ? T("Thưởng", "Reward") : T("Đánh lại", "Replay")).font(Theme.hand(20))
                 Spacer(minLength: 0)
@@ -1022,6 +1025,14 @@ struct StageSheet: View {
                     .font(Theme.hand(22)).padding(.vertical, 8)
             }
         }
+    }
+
+    /// Điều riêng của ải, báo trước để người chơi chuẩn bị.
+    private func trait(_ w: [Balance.Wave]) -> String? {
+        if w.contains(where: { $0.pair == true }) { return T("Zombie ra cùng lúc cả hai đường!", "They come down both paths at once!") }
+        if w.contains(where: { $0.shambler == 0 && $0.runner > 0 }) { return T("Có một đợt toàn zombie chạy nhanh!", "One wave is all runners!") }
+        if w.contains(where: { $0.group != nil }) { return T("Đợt cuối đông, chia làm hai nhóm!", "A big last wave, in two packs!") }
+        return nil
     }
 
     @ViewBuilder private func count(_ image: String, _ n: Int, _ name: String) -> some View {

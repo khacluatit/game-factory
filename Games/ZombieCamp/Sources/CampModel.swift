@@ -3,7 +3,7 @@ import SwiftUI
 /// Trại lâu dài: giữ dữ liệu, đồng hồ, lưu trên máy và những gì giao diện trại cần.
 @MainActor
 final class CampModel: ObservableObject {
-    enum Panel: Equatable { case place(Place), people, daily, stage(Int), away, settings, scout, scoutBack, notify, chest }
+    enum Panel: Equatable { case place(Place), people, daily, stage(Int), away, settings, scout, scoutBack, notify, chest, board, book, chapter, talk, radio }
     struct Toast: Equatable { var text: String; var id = UUID() }
 
     let camp: Camp
@@ -26,6 +26,13 @@ final class CampModel: ObservableObject {
     /// GameModel gắn vào để kịch bản mở được trận.
     var startPrologue: () -> Void = {}
     var playStage: (Int) -> Void = { _ in }
+    var playTask: (BoardTask) -> Void = { _ in }
+    /// Người đang trò chuyện và câu chuyện thứ mấy.
+    @Published var talking: Talk?
+    /// Trang truyện đang xem trong rương chương.
+    @Published var page = 0
+    var chapterGain = Goods()
+    var demoTasks = 0
     private var timer: Timer?
     private static let key = "camp.v1"
 
@@ -79,8 +86,9 @@ final class CampModel: ObservableObject {
             finished(p, r.level)
             save()
         }
-        if hammer > 0, camp.state.upgrading != nil, atCamp, panel == nil { hammer -= 1; if let u = camp.state.upgrading { stage3D.dust(CampStage.spots[u.place]!.at); stage3D.bounce(u.place) }; Sound.play("hammer", volume: 0.5) }
+        if hammer > 0, camp.state.upgrading != nil, atCamp, panel == nil { hammer -= 1; if let u = camp.state.upgrading { stage3D.dust(CampStage.spots[u.place]!.at); stage3D.bounce(u.place) }; Sound.play("mend", volume: 0.6) }
         if atCamp, ftu == .done, panel == nil, camp.scoutBack(now) { returnScout() }
+        questBeat()
         pulse()
         if Self.demo, Int(now) % 2 == 0 { demoStep() }
     }
@@ -93,7 +101,7 @@ final class CampModel: ObservableObject {
         return f.string(from: Date())
     }
 
-    private func save() {
+    func save() {
         guard shot == nil, let d = try? JSONEncoder().encode(camp.state) else { return }
         UserDefaults.standard.set(d, forKey: Self.key)
     }
@@ -135,6 +143,7 @@ final class CampModel: ObservableObject {
     /// Ghép trạng thái trại vào cảnh 3D.
     func refreshStage(first: Bool = false) {
         for p in Place.allCases where p != born { stage3D.show(p, visible: shows(p), level: camp.level(p)) }
+        refreshProps()
         let list = ftu < .dawn ? [] : camp.state.people.filter { !($0.id == 0 && camp.scoutAway && !stage3D.isLeaving(0)) }
         let known = Set(stage3D.people.keys)
         stage3D.sync(list, arrive: false)
@@ -174,7 +183,7 @@ final class CampModel: ObservableObject {
         case .gift: claimGift()
         case .map: beatN = 1; map = true
         case .scout: if !camp.scoutAway { sendScout() }
-        case .done: break
+        case .done: demoQuest()
         default: if let t = target { tap(t) }
         }
     }
@@ -220,18 +229,18 @@ final class CampModel: ObservableObject {
         Sound.midHaptic()
         if fresh {
             stage3D.focus(p, k: 0.6)
-            Sound.play("hammer")
+            Sound.play("mend")
             after(0.75) { [self] in
                 refreshStage()
                 stage3D.pop(p)
-                Sound.play("built", volume: 1)
+                Sound.play("build")
                 Sound.midHaptic()
                 say(T("Đã dựng \(p.name)!", "\(p.name) is up!"))
             }
             after(2.3) { [self] in stage3D.shoot(over: 1.2) }
         } else {
             hammer = 6
-            Sound.play("hammer")
+            Sound.play("mend")
             stage3D.bounce(p)
             stage3D.dust(CampStage.spots[p]!.at)
         }
@@ -242,11 +251,11 @@ final class CampModel: ObservableObject {
 
     func assign(_ id: Int, _ p: Place?) {
         guard camp.assign(id, to: p) else { return }
-        Sound.play("tap")
+        Sound.play("ui_tap")
         changed()
     }
 
-    func claim(_ t: DailyTask) { if camp.claim(t) { Sound.play("reward"); Sound.tapHaptic(); changed() } }
+    func claim(_ t: DailyTask) { if camp.claim(t) { Sound.play("task"); Sound.tapHaptic(); changed() } }
     func claimBonus() { if camp.claimBonus() { Sound.play("unlock"); Sound.winHaptic(); changed() } }
     func claimGift() { if camp.claimGift() { Sound.play("unlock"); Sound.winHaptic(); changed() } }
 
@@ -273,7 +282,7 @@ final class CampModel: ObservableObject {
     }
 
     func followGoal() {
-        Sound.play("tap")
+        Sound.play("ui_tap")
         switch camp.goal {
         case .build(let p), .upgrade(let p), .wait(let p): panel = .place(p)
         case .fireFor: panel = .place(.fire)
@@ -312,6 +321,7 @@ final class CampModel: ObservableObject {
         case "scout": panel = .scout
         case "back": report = Camp.ScoutReport(goods: Goods(wood: 40, iron: 20, food: 20), clue: true, first: true); panel = .scoutBack
         case "mystery": camp.edit { $0.mystery = 7 }; map = true
+        case "board", "errand", "talk", "radio", "book", "chapter", "camp": questShot(name)
         case "away":
             away = AwayReport(hours: 7.4, made: Goods(wood: 185, iron: 74, food: 62), finished: .tent, level: 3)
             panel = .away

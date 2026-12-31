@@ -128,7 +128,7 @@ struct BigButton: View {
     let action: () -> Void
     var body: some View {
         Button {
-            Sound.play("tap")
+            Sound.play("ui_main")
             action()
         } label: {
             Text(title).font(Theme.title(size)).lineLimit(1).minimumScaleFactor(0.6)

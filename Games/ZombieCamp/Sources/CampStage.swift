@@ -519,6 +519,8 @@ final class CampStage: NSObject, ObservableObject {
     /// Chỉ dùng khi chụp: đặt sẵn một người ở một chỗ.
     func put(_ id: Int, _ p: SIMD2<Double>) { if let w = people[id] { move(w.sprite, to: p); w.path = []; w.rest = 99; w.done = nil } }
 
+    func free(_ id: Int) { people[id]?.rest = 1 }
+
     private func walk(_ w: Walker, _ dt: Double) {
         if w.poseLeft > 0 { w.poseLeft -= dt; if w.poseLeft <= 0 { w.pose = nil } }
         var going = false
@@ -580,6 +582,69 @@ final class CampStage: NSObject, ObservableObject {
         w.sprite.root.position.y = Float(Self.height(w.sprite.at.x, w.sprite.at.y) + w.sprite.lift)
     }
 
+    // MARK: - Bảng trinh sát, radio, đèn lồng
+
+    enum Prop: Hashable { case board, radio, lantern(Int) }
+    static let propSpots: [Prop: (at: SIMD2<Double>, width: Double)] = [
+        .board: (SIMD2(-5.7, -2), 2.7), .radio: (SIMD2(5.8, -2), 2.1),
+        .lantern(0): (SIMD2(-3, -4.3), 2), .lantern(1): (SIMD2(3, -4.3), 2), .lantern(2): (SIMD2(-6.7, 0.9), 1.9), .lantern(3): (SIMD2(6.7, 0.9), 1.9), .lantern(4): (SIMD2(0, -9.4), 2.1),
+    ]
+    private(set) var props: [Prop: Sprite] = [:]
+    func show(_ p: Prop, _ on: Bool) {
+        if on, props[p] == nil, let s = Self.propSpots[p] {
+            let name: String = { switch p { case .board: return "board"; case .radio: return "radio"; case .lantern: return "lantern" } }()
+            let n = add(name, s.at, s.width)
+            if case .lantern(let i) = p { n.flip = i % 2 == 0 ? 1 : -1; n.lit = true }
+            props[p] = n
+            lit = -1
+        } else if !on, let s = props[p] {
+            remove(s)
+            props[p] = nil
+        }
+    }
+    func bounce(_ p: Prop) { props[p]?.bounce = 1 }
+
+    /// Vòng sáng ấm lan trên mặt đất, khi lửa lên cấp hoặc có chuyện vui.
+    private struct Ring { let n: SCNNode; let wide: Double; var age = 0.0 }
+    private var rings: [Ring] = []
+    private static let ringImage: UIImage = {
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 256, height: 256), format: f).image { c in
+            let k = [UIColor(red: 1, green: 0.8, blue: 0.4, alpha: 0), UIColor(red: 1, green: 0.75, blue: 0.35, alpha: 0.12), UIColor(red: 1, green: 0.86, blue: 0.5, alpha: 0.85), UIColor(red: 1, green: 0.7, blue: 0.3, alpha: 0)].map { $0.cgColor }
+            if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: k as CFArray, locations: [0.35, 0.7, 0.88, 1]) {
+                c.cgContext.drawRadialGradient(g, startCenter: CGPoint(x: 128, y: 128), startRadius: 0, endCenter: CGPoint(x: 128, y: 128), endRadius: 128, options: [])
+            }
+        }
+    }()
+    func ring(_ at: SIMD2<Double>, wide: Double, delay: Double = 0) {
+        let g = SCNPlane(width: 1, height: 1), m = SCNMaterial()
+        m.lightingModel = .constant
+        m.diffuse.contents = Self.ringImage
+        m.writesToDepthBuffer = false
+        m.readsFromDepthBuffer = false
+        g.materials = [m]
+        let n = SCNNode(geometry: g)
+        n.eulerAngles.x = -.pi / 2
+        n.position = SCNVector3(at.x, 0.05, at.y)
+        n.renderingOrder = 5
+        n.opacity = 0
+        scene.rootNode.addChildNode(n)
+        rings.append(Ring(n: n, wide: wide, age: -delay))
+    }
+
+    /// Cả trại reo mừng.
+    func cheer(_ seconds: Double = 1.6) {
+        for (id, w) in people where w.done == nil && id != Self.minh {
+            w.sprite.bounce = 1
+            pose(id, id == 0 ? "tu_wow" : "wave", seconds + Double(abs(id) % 3) * 0.2)
+        }
+        people[Self.minh]?.sprite.bounce = 1
+    }
+
+    /// Một lần bật tranh hiệu ứng trong trại (tim, đốm sáng...).
+    func show(effect name: String, at p: SIMD2<Double>, size: Double, rise: Double, life: Double) { effect(name, p, size: size, grow: 1.5, rise: rise, life: life, bright: true) }
+
     // MARK: - Công trình
 
     /// Hiện hoặc ẩn; nơi chưa mở thì xám.
@@ -615,6 +680,7 @@ final class CampStage: NSObject, ObservableObject {
             let x = (Double(i) - 1.5) * wide * 0.27
             effect("fx_dust", at + SIMD2(x, 0.3), size: 1.5, grow: 2, rise: 0.5, drift: x * 0.4, life: 0.7)
         }
+        effect("fx_smoke", at + SIMD2(0, 0.25), size: wide * 0.5, grow: 2, rise: 0.4, life: 0.9)
         effect("fx_wood", at + SIMD2(0, 0.2), size: 1.6, grow: 2.2, rise: 1.6, life: 0.55)
         effect("fx_shine", at + SIMD2(0, 0.1), size: 2.4, grow: 2.2, rise: 1.4, life: 0.8, bright: true)
     }
@@ -724,7 +790,7 @@ final class CampStage: NSObject, ObservableObject {
     /// Một đơn vị trong trại dài bao nhiêu điểm trên màn hình, ở vị trí `p`.
     func scale(at p: SIMD2<Double>) -> Double { Double(project(p + SIMD2(1, 0)).x - project(p).x) }
 
-    enum Hit { case place(Place), person(Int) }
+    enum Hit { case place(Place), person(Int), prop(Prop) }
     func hit(_ q: CGPoint) -> Hit? {
         var best: (Double, Hit)?
         func test(_ s: Sprite, _ h: Hit, pad: Double) {
@@ -734,6 +800,7 @@ final class CampStage: NSObject, ObservableObject {
         }
         for (p, s) in places { test(s, .place(p), pad: 4) }
         for (i, w) in people { test(w.sprite, .person(i), pad: 6) }
+        for (p, s) in props { test(s, .prop(p), pad: 8) }
         return best?.1
     }
 
@@ -803,6 +870,20 @@ final class CampStage: NSObject, ObservableObject {
             e.s.root.scale = SCNVector3(g, g, 1)
             e.s.root.opacity = CGFloat(1 - t * t)
             if t >= 1 { remove(e.s); effects.remove(at: i) }
+        }
+        for i in rings.indices.reversed() {
+            rings[i].age += dt / 1.1
+            let r = rings[i]
+            guard r.age > 0 else { continue }
+            let t = min(1, r.age), q = 1 - (1 - t) * (1 - t), w = Float(1 + (r.wide - 1) * q)
+            r.n.scale = SCNVector3(w, w, 1)
+            r.n.opacity = CGFloat(1 - t * t)
+            if t >= 1 { r.n.removeFromParentNode(); rings.remove(at: i) }
+        }
+        for s in props.values {
+            s.bounce = max(0, s.bounce - dt * 1.9)
+            let q = sin((1 - s.bounce) * 13) * s.bounce * 0.12
+            s.root.scale = SCNVector3(s.flip * (1 - q), 1 + q, 1)
         }
         for p in Array(born.keys) {
             born[p]! += dt / 0.42

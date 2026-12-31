@@ -32,7 +32,13 @@ enum Sound {
     private static var lastTime: [String: TimeInterval] = [:]
     private static var ready = false
     /// Tiếng báo nguy được chen ngang khi đã đủ 8 tiếng.
-    private static let urgent: Set<String> = ["fire_hurt", "crash", "fire_burst", "lose", "unlock"]
+    private static let urgent: Set<String> = ["fire_hurt", "collapse", "fire_burst", "lose", "unlock", "ko", "upgrade", "star3", "chest"]
+    /// Nhạc hiệu đúng tông với nhạc nền nên không đổi cao độ.
+    private static let tuned: Set<String> = ["reward", "star1", "star2", "star3", "unlock", "upgrade", "task", "lose", "gem", "dawn", "chest", "cheer", "radio"]
+    /// Khoảnh khắc lớn: nhạc nền nhỏ lại chừng này giây.
+    private static let big: [String: Double] = ["unlock": 1.4, "upgrade": 1.6, "star3": 1.6, "chest": 1.8, "lose": 2, "collapse": 0.8, "fire_burst": 1.2, "radio": 2.5]
+    /// Mức chung của tiếng động so với nhạc.
+    private static let level: Float = 0.85
 
     static func prepare() {
         guard !ready else { return }
@@ -70,7 +76,7 @@ enum Sound {
     private static func takes(_ name: String) -> [AVAudioPCMBuffer] {
         if let b = buffers[name] { return b }
         var out: [AVAudioPCMBuffer] = []
-        for i in 1...3 {
+        for i in 1...4 {
             guard let url = Bundle.main.url(forResource: "\(name)_\(i)", withExtension: "wav"),
                   let file = try? AVAudioFile(forReading: url),
                   let b = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: AVAudioFrameCount(file.length)),
@@ -82,7 +88,7 @@ enum Sound {
     }
 
     /// Mỗi lần kêu đổi biến thể và cao độ một chút. `shift`: nâng cao độ thêm (nhặt liên tiếp thì cao dần).
-    static func play(_ name: String, volume: Float = 0.8, shift: Float = 0) {
+    static func play(_ name: String, volume: Float = 1, shift: Float = 0) {
         guard !sfxOff, !mute else { return }
         prepare()
         guard engine.isRunning else { return }
@@ -96,10 +102,11 @@ enum Sound {
         guard let v = voices.first(where: { $0.until <= now }) ?? voices.filter({ $0.rank <= rank && rank > 0 }).min(by: { $0.until < $1.until }) else { return }
         lastTake[name] = k
         lastTime[name] = now
-        let b = all[k], rate = max(0.5, min(2, Float.random(in: 0.94...1.06) + shift))
+        let b = all[k], rate = max(0.5, min(2, tuned.contains(name) ? 1 : Float.random(in: 0.95...1.05) + shift))
         v.player.stop()
         v.speed.rate = rate
-        v.player.volume = volume
+        v.player.volume = volume * level
+        if let s = big[name] { duck(s) }
         v.player.scheduleBuffer(b, at: nil)
         v.player.play()
         v.rank = rank

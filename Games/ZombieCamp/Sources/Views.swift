@@ -119,6 +119,8 @@ struct PlayView: View {
                 VStack(spacing: 14) {
                     if hasBuilding && !model.allCollected {
                         Tip(text: guiding != nil ? T("Đừng bỏ quên chiến lợi phẩm!", "Don't leave the loot behind!") : T("Còn đồ chưa gom! Đi theo mũi tên.", "There is loot left! Follow the arrow."))
+                    } else if let k = model.errand?.kind {
+                        Tip(text: k.goal)
                     } else if hasBuilding {
                         Tip(text: T("Zombie sẽ đến từ hai lối này", "Zombies come down both paths"))
                     } else if model.allCollected {
@@ -154,7 +156,9 @@ struct PlayView: View {
                 }
             }
         case .wave:
-            if model.fireTip {
+            if model.errand?.kind == .gather, !model.fireTip {
+                Tip(text: T("Nhặt đủ đồ: \(model.game.pickups.filter { $0.taken }.count)/\(model.game.pickups.count)", "Grab it all: \(model.game.pickups.filter { $0.taken }.count)/\(model.game.pickups.count)"))
+            } else if model.fireTip {
                 Tip(text: T("Lửa trại đang bị đánh!", "The campfire is under attack!"))
             } else if model.runnerTip {
                 Tip(text: T("Coi chừng zombie chạy nhanh!", "Watch out for fast runners!"))
@@ -172,7 +176,7 @@ struct PlayView: View {
                     let p = GameLogic.slots[i]
                     let hurt = b.hp < b.maxHP
                     let ok = (hurt && model.wood >= model.balance.repairWood) || model.game.canUpgrade(i)
-                    Button { Sound.play("tap"); model.selectedSlot = i } label: {
+                    Button { Sound.play("ui_tap"); model.selectedSlot = i } label: {
                         Text(hurt && b.level == 1 ? T("Sửa · Nâng cấp", "Fix · Upgrade") : hurt ? T("Sửa", "Fix") : T("Nâng cấp", "Upgrade"))
                             .font(Theme.title(16)).foregroundColor(Theme.ink).lineLimit(1).minimumScaleFactor(0.7)
                             .padding(.horizontal, 8)
@@ -195,9 +199,9 @@ struct PlayView: View {
             VStack { Spacer(); sheet }.ignoresSafeArea(edges: .bottom).transition(.move(edge: .bottom))
         }
         if model.phase == .cards { CardsView().transition(.opacity) }
-        if model.phase == .won, !model.prologue { ResultView(won: true).transition(.opacity) }
+        if model.phase == .won, !model.prologue { if model.errand != nil { ErrandResult(won: true).transition(.move(edge: .bottom)) } else { ResultView(won: true).transition(.opacity) } }
         if case .cleared(let i) = model.phase { ClearBanner(wave: i).transition(.scale(scale: 0.6).combined(with: .opacity)) }
-        if model.showLost { ResultView(won: false).transition(.opacity) }
+        if model.showLost { if model.errand != nil { ErrandResult(won: false).transition(.move(edge: .bottom)) } else { ResultView(won: false).transition(.opacity) } }
         if model.paused { PauseView().transition(.opacity) }
     }
 }
@@ -315,7 +319,7 @@ struct HUD: View {
                 .panel()
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(T("Máu lửa trại \(model.fireHP)", "Campfire health \(model.fireHP)"))
-                Button { Sound.play("tap"); model.paused = true } label: {
+                Button { Sound.play("ui_open"); model.paused = true } label: {
                     HStack(spacing: 6) {
                         Capsule().frame(width: 6, height: 20)
                         Capsule().frame(width: 6, height: 20)
@@ -403,7 +407,7 @@ struct BuildSheet: View {
             HStack {
                 Text(T("Xây gì ở ô này?", "Build what here?")).font(Theme.title(24))
                 Spacer()
-                Button { Sound.play("tap"); model.selectedSlot = nil } label: {
+                Button { Sound.play("ui_tap"); model.selectedSlot = nil } label: {
                     Text(T("Đóng", "Close")).font(Theme.hand(21)).underline().frame(minWidth: 52, minHeight: 44)
                 }
             }
@@ -468,7 +472,7 @@ struct ManageSheet: View {
                 Text((b.kind == .tower ? T("Tháp", "Tower") : T("Hàng rào", "Fence")) + T(" · cấp \(b.level)", " · level \(b.level)")).font(Theme.title(24))
                 Text(T("Máu \(Int(b.hp.rounded(.up)))/\(Int(b.maxHP))", "Health \(Int(b.hp.rounded(.up)))/\(Int(b.maxHP))")).font(Theme.hand(20))
                 Spacer(minLength: 0)
-                Button { Sound.play("tap"); model.selectedSlot = nil } label: {
+                Button { Sound.play("ui_tap"); model.selectedSlot = nil } label: {
                     Text(T("Đóng", "Close")).font(Theme.hand(21)).underline().frame(minWidth: 52, minHeight: 44)
                 }
             }
@@ -557,6 +561,7 @@ struct CardsView: View {
 
 struct ResultView: View {
     @EnvironmentObject var model: GameModel
+    @State private var got = false
     let won: Bool
 
     private var winLine: String {
@@ -580,6 +585,7 @@ struct ResultView: View {
     var body: some View {
         ZStack {
             Backdrop(name: won ? "win_bg" : "lose_bg", alignment: .bottom, shift: won ? 34 : 0)
+            if won { SunSweep() }
             VStack(spacing: 0) {
                 VStack(spacing: 0) {
                     Text(won ? T("Giữ được trại!", "Camp saved!") : T("Lửa trại đã tắt!", "The fire went out!")).font(Theme.title(42)).lineLimit(1).minimumScaleFactor(0.6)
@@ -597,7 +603,13 @@ struct ResultView: View {
                         HStack {
                             Text(T("Nhận được", "You got")).font(Theme.hand(21))
                             Spacer(minLength: 8)
-                            GoodsRow(goods: model.win.goods)
+                            GoodsRow(goods: model.win.goods).scaleEffect(got ? 1 : 0.2, anchor: .trailing).opacity(got ? 1 : 0)
+                        }
+                        .onAppear {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6 + 0.35 * Double(model.stars)) {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.55)) { got = true }
+                                Sound.play("reward")
+                            }
                         }
                         row(T("Kinh nghiệm", "Experience"), "+\(model.win.xp)")
                         if model.stars < 3 {
@@ -619,7 +631,7 @@ struct ResultView: View {
                 } else {
                     BigButton(title: T("Thử lại", "Try again")) { model.newGame() }.frame(maxWidth: 320)
                 }
-                if !won || model.camp.ftu == .done { Button { Sound.play("tap"); if won, model.nextStage == nil { model.newGame() } else { model.goHome() } } label: {
+                if !won || model.camp.ftu == .done { Button { Sound.play("ui_tap"); if won, model.nextStage == nil { model.newGame() } else { model.goHome() } } label: {
                     Text(won && model.nextStage == nil ? T("Đánh lại", "Play again") : won ? T("Về trại", "Back to camp") : T("Về trại nâng cấp", "Back to camp to upgrade")).font(Theme.title(20)).underline().frame(minWidth: 120, minHeight: 44)
                 }
                 .foregroundColor(won ? Theme.ink : Theme.white)
@@ -640,6 +652,21 @@ struct ResultView: View {
     }
 }
 
+/// Nắng quét ngang màn thắng một lần.
+struct SunSweep: View {
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var on = false
+    var body: some View {
+        GeometryReader { g in
+            LinearGradient(colors: [.clear, Theme.yellow.opacity(0.55), .white.opacity(0.7), Theme.yellow.opacity(0.55), .clear], startPoint: .leading, endPoint: .trailing)
+                .frame(width: g.size.width * 0.9, height: g.size.height * 1.5).rotationEffect(.degrees(18))
+                .position(x: on ? g.size.width * 1.9 : -g.size.width * 0.9, y: g.size.height / 2)
+        }
+        .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
+        .onAppear { if !still { withAnimation(.easeInOut(duration: 1.3)) { on = true } } }
+    }
+}
+
 /// Ba sao lần lượt bật ra.
 struct WinStars: View {
     let count: Int
@@ -649,6 +676,9 @@ struct WinStars: View {
             ForEach(0..<3, id: \.self) { i in
                 ZStack {
                     Image("star_off").resizable().scaledToFit()
+                    // Tia sáng bật ra lúc sao đóng xuống
+                    Image("fx_shine").resizable().scaledToFit().scaleEffect(i < shown ? 1.9 : 0.4).opacity(i < shown ? 0 : 0.95)
+                        .opacity(i <= shown ? 1 : 0).animation(.easeOut(duration: 0.5), value: shown)
                     Image("star_on").resizable().scaledToFit()
                         .scaleEffect(i < shown ? 1 : 2.4)
                         .opacity(i < shown ? 1 : 0)
@@ -663,7 +693,7 @@ struct WinStars: View {
             for i in 0..<max(0, count) {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + Double(i) * 0.35) {
                     withAnimation(.easeIn(duration: 0.14)) { shown = i + 1 }
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { Sound.play("star", volume: 1, shift: Float(i) * 0.09); Sound.midHaptic() }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { Sound.play("star\(i + 1)"); Sound.midHaptic() }
                 }
             }
         }

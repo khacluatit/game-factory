@@ -16,6 +16,7 @@ final class CampScene: SKScene {
     private var buildNodes: [SKSpriteNode?] = [nil, nil, nil, nil]
     private var badges: [Int: SKSpriteNode] = [:]
     private var bars: [SKNode?] = [nil, nil, nil, nil]
+    private var cracks: [SKSpriteNode?] = [nil, nil, nil, nil]
     private var shownRatio: [Double] = [-1, -1, -1, -1]
     private var pickupNodes: [SKSpriteNode] = []
     private var arrowNodes: [SKSpriteNode] = []
@@ -210,7 +211,7 @@ final class CampScene: SKScene {
         drawFire(g, dt)
         // Đã xây mà còn đồ, hoặc chỉ còn một hai đống: chỉ chỗ cho người chơi
         let loot = g.pickups.filter { !$0.taken }.count
-        let point = g.phase == .prep && loot > 0 && (loot <= 2 || g.standing > 0)
+        let point = loot > 0 && (g.balance.loot == true || (g.phase == .prep && (loot <= 2 || g.standing > 0)))
         for (i, a) in arrowNodes.enumerated() {
             a.isHidden = !point || g.pickups[i].taken
             let p = pickupNodes[i].position
@@ -261,6 +262,7 @@ final class CampScene: SKScene {
             if stepDust > 41 {
                 stepDust = 0
                 puff(at: CGPoint(x: hero.root.position.x, y: hero.root.position.y + 2), z: hero.root.zPosition - 0.6, scale: 0.55)
+                Sound.play("step", volume: 0.35)
             }
         }
     }
@@ -294,8 +296,11 @@ final class CampScene: SKScene {
             enemyNodes[id] = nil
             lastPos[id] = nil
             n.root.zPosition = max(4, n.root.zPosition - 8)
-            n.fall()
-            let p = n.root.position, z = n.root.zPosition
+            let away: CGFloat = n.root.position.x < hero.root.position.x ? -1 : 1
+            n.fall(dx: away * 26 * unit, up: 30 * unit)
+            let p = CGPoint(x: n.root.position.x + away * 26 * unit, y: n.root.position.y), z = n.root.zPosition
+            // Tan thành đốm sáng và lá
+            fx("fx_soul", at: CGPoint(x: p.x, y: p.y + 30 * unit), z: 230, from: 0.55, to: 1.15, life: 0.9, rise: 52, wait: 1.05)
             run(.sequence([.wait(forDuration: 0.32), .run { [weak self] in
                 self?.puff(at: CGPoint(x: p.x - 16, y: p.y), z: z + 0.5, scale: 0.8)
                 self?.puff(at: CGPoint(x: p.x + 18, y: p.y), z: z + 0.5, scale: 0.7)
@@ -335,8 +340,14 @@ final class CampScene: SKScene {
         let n = Actor(e.kind == .runner ? "run" : "sham")
         n.layout(scale: (Self.actorScale[e.kind] ?? 0.8) * unit)
         n.face(e.lane == 1 ? -1 : 1)
+        // Đất đội lên rồi zombie trồi khỏi mặt đất
         n.root.alpha = 0
-        n.root.run(.fadeIn(withDuration: 0.25))
+        n.root.yScale = 0.12
+        let up = SKAction.scaleY(to: 1, duration: 0.3)
+        up.timingMode = .easeOut
+        n.root.run(.sequence([.wait(forDuration: 0.12), .group([.fadeIn(withDuration: 0.08), up])]))
+        let q = point(e.pos)
+        fx("fx_rise", at: CGPoint(x: q.x, y: q.y + 10 * unit), z: 11 + CGFloat(e.pos.y) / 10, from: 0.4, to: 1.05, life: 0.75)
         enemyNodes[e.id] = n
         stage.addChild(n.root)
         return n
@@ -371,6 +382,22 @@ final class CampScene: SKScene {
                 s.zPosition = n.zPosition + 1
                 stage.addChild(s)
                 badges[i] = s
+            }
+            // Vết nứt hiện rõ dần theo máu
+            if b.alive, hp < 0.8 {
+                let c = cracks[i] ?? {
+                    let c = SKSpriteNode(imageNamed: "fx_crack")
+                    cracks[i] = c
+                    stage.addChild(c)
+                    return c
+                }()
+                setup(c, "fx_crack", foot: 0.5)
+                c.position = CGPoint(x: n.position.x, y: n.position.y + (b.kind == .tower ? 16 : 6) * unit)
+                c.zPosition = n.zPosition + 0.4
+                c.alpha = CGFloat(min(0.95, 0.25 + (0.8 - hp) * 1.1))
+            } else {
+                cracks[i]?.removeFromParent()
+                cracks[i] = nil
             }
             bars[i]?.removeFromParent()
             bars[i] = nil
@@ -423,6 +450,7 @@ final class CampScene: SKScene {
                                      .group([.scaleX(to: 0.94, duration: 0.11), .scaleY(to: 1.14, duration: 0.11)]), .scale(to: 1, duration: 0.12)]))
                     for dx in [-32, 0, 32] as [CGFloat] { puff(at: CGPoint(x: n.position.x + dx * unit, y: n.position.y - 14 * unit), z: n.zPosition + 3, scale: 1) }
                     for _ in 0..<7 { ember(at: CGPoint(x: n.position.x, y: n.position.y + 30 * unit)) }
+                    fx("fx_shine", at: CGPoint(x: n.position.x, y: n.position.y + 26 * unit), z: n.zPosition - 0.5, from: 0.5, to: 1.5, life: 0.6)
                     if let b = badges[i] {
                         b.setScale(0.1)
                         b.run(.sequence([.wait(forDuration: 0.12), .scale(to: 1.7, duration: 0.14), .scale(to: 1, duration: 0.16)]))
@@ -434,11 +462,15 @@ final class CampScene: SKScene {
                 hero.face(at.x < g.heroPos.x ? -1 : 1)
                 hero.play([("atk1", 0.08), ("atk2", 0.08), ("atk3", 0.12), ("atk4", 0.18)])
                 hero.bump(-1.8)
+                // Vung gậy: chỉ một vệt mảnh theo tay
+                let side: CGFloat = at.x < g.heroPos.x ? -1 : 1, h = hero.root.position
+                fx("fx_swing", at: CGPoint(x: h.x + side * 26 * unit, y: h.y + 40 * unit), z: hero.root.zPosition + 1, from: 0.75, to: 1.05, life: 0.18, angle: side * -0.35, mirror: side < 0, wait: 0.13)
             case .heroHit(let id, let at):
                 hero.bump(2.4)
                 let dir: CGFloat = at.x < g.heroPos.x ? -1 : 1
                 enemyNodes[id]?.knock(dx: dir * 170 * unit, dy: 120 * unit)
-                spark(at: hitPoint(at), scale: 1.15)
+                let hp = hitPoint(at)
+                fx("fx_impact", at: CGPoint(x: hp.x + dir * 20 * unit, y: hp.y), z: 201, from: 0.55, to: 1.1, life: 0.2, mirror: dir < 0)
                 shake(1.6, 0.12)
             case .enemyHit(let id, let damage):
                 guard let n = enemyNodes[id] else { break }
@@ -451,7 +483,15 @@ final class CampScene: SKScene {
                 }
                 let p = n.root.position
                 number("\(damage)", at: CGPoint(x: p.x, y: p.y + 84 * unit))
-            case .buildingHit(let i): jolt(buildNodes[i])
+            case .buildingHit(let i):
+                jolt(buildNodes[i])
+                let p = self.point(GameLogic.slots[i])
+                for s in [-1, 1] as [CGFloat] {
+                    let n = SKSpriteNode(texture: Art.plank)
+                    n.setScale(.random(in: 0.35...0.55) * unit)
+                    n.zPosition = 240
+                    toss(n, from: CGPoint(x: p.x + s * 8, y: p.y + 24 * unit), dx: s * .random(in: 14...34) * unit, up: .random(in: 12...26) * unit, down: 20 * unit, time: 0.4)
+                }
             case .buildingDown(let i): collapse(i)
             case .fireHit:
                 jolt(fire)
@@ -459,7 +499,14 @@ final class CampScene: SKScene {
                 let c = CGPoint(x: fire.position.x, y: fire.position.y + 24 * unit)
                 for _ in 0..<5 { ember(at: c) }
             case .phase: syncPhase()
-            case .enemyDown, .reward, .spawned: break
+            case .enemyDown(let id):
+                // Chỉ khi hạ gục mới nổ lớn
+                guard let n = enemyNodes[id] else { break }
+                let p = CGPoint(x: n.root.position.x, y: n.root.position.y + 40 * unit)
+                fx("fx_ko", at: p, z: 205, from: 0.45, to: 1.25, life: 0.34, angle: .random(in: -0.3...0.3))
+                for _ in 0..<5 { ember(at: p) }
+                shake(3, 0.16)
+            case .reward, .spawned: break
             }
         }
     }
@@ -529,15 +576,20 @@ final class CampScene: SKScene {
         toss(n, from: p, dx: .random(in: -46...46), up: .random(in: 26...58), down: 26, time: 0.55)
     }
 
-    private func spark(at p: CGPoint, scale: CGFloat) {
-        let n = SKSpriteNode(imageNamed: "boom")
-        setup(n, "boom", foot: 0.5)
+    /// Một tranh hiệu ứng: bật ra thật nhanh, giữ một nhịp rồi tan.
+    private func fx(_ name: String, at p: CGPoint, z: CGFloat, from a: CGFloat, to b: CGFloat, life: TimeInterval, angle: CGFloat = 0, mirror: Bool = false, rise: CGFloat = 0, wait: TimeInterval = 0) {
+        let n = SKSpriteNode(texture: Art.texture(name)), s: CGFloat = mirror ? -1 : 1
         n.position = p
-        n.zPosition = 201
-        n.zRotation = .random(in: -0.6...0.6)
-        n.setScale(0.4 * scale)
+        n.zPosition = z
+        n.zRotation = angle
+        n.xScale = a * unit * s
+        n.yScale = a * unit
+        n.alpha = 0
         stage.addChild(n)
-        n.run(.sequence([.scale(to: 1.25 * scale, duration: 0.07), .group([.scale(to: 0.9 * scale, duration: 0.14), .fadeOut(withDuration: 0.14)]), .removeFromParent()]))
+        let pop = SKAction.group([.scaleX(to: b * unit * s, duration: life * 0.35), .scaleY(to: b * unit, duration: life * 0.35)])
+        pop.timingMode = .easeOut
+        n.run(.sequence([.wait(forDuration: wait), .fadeAlpha(to: 1, duration: 0.001),
+                         .group([pop, .moveBy(x: 0, y: rise * unit, duration: life), .sequence([.wait(forDuration: life * 0.5), .fadeOut(withDuration: life * 0.5)])]), .removeFromParent()]))
     }
 
     private func number(_ text: String, at p: CGPoint) {
@@ -630,7 +682,9 @@ final class CampScene: SKScene {
             toss(n, from: CGPoint(x: p.x + dx * 0.3, y: p.y + .random(in: 8...50) * unit), dx: dx, up: .random(in: 30...74) * unit, down: .random(in: 20...52) * unit, time: .random(in: 0.5...0.75))
         }
         for dx in [-30, 0, 30] as [CGFloat] { puff(at: CGPoint(x: p.x + dx * unit, y: p.y), z: 239, scale: 1.5) }
-        shake(4, 0.24)
+        fx("fx_planks", at: CGPoint(x: p.x, y: p.y + 34 * unit), z: 241, from: 0.4, to: 1.5, life: 0.45)
+        fx("fx_smoke", at: CGPoint(x: p.x, y: p.y + 22 * unit), z: 238, from: 0.5, to: 1.5, life: 1.1, rise: 16)
+        shake(7, 0.32)
     }
 
     func showTarget(_ v: Vec) {
@@ -656,7 +710,7 @@ final class CampScene: SKScene {
             n.run(.sequence([.group([.moveBy(x: -dir.dx * 5, y: -dir.dy * 5, duration: 0.04), .scaleY(to: 0.94, duration: 0.04)]),
                              .group([.move(to: base, duration: 0.14), .scaleY(to: 1, duration: 0.14)])]), withKey: "recoil")
         }
-        spark(at: CGPoint(x: a.x + dir.dx * 12, y: a.y + dir.dy * 12), scale: 0.5)
+        fx("fx_muzzle", at: CGPoint(x: a.x + dir.dx * 20 * unit, y: a.y + dir.dy * 20 * unit), z: 199, from: 0.5, to: 0.95, life: 0.13, angle: atan2(dir.dy, dir.dx))
         let time = max(0.05, Double(len / unit) / 1500)
         for j in 0..<4 {
             let s = SKSpriteNode(texture: Art.pellet)
@@ -667,7 +721,10 @@ final class CampScene: SKScene {
             stage.addChild(s)
             s.run(.sequence([.wait(forDuration: Double(j) * 0.014), .move(to: b, duration: time), .removeFromParent()]))
         }
-        run(.sequence([.wait(forDuration: time), .run { [weak self] in self?.spark(at: b, scale: 0.8) }]))
+        run(.sequence([.wait(forDuration: time), .run { [weak self] in
+            self?.fx("fx_pebble", at: b, z: 201, from: 0.35, to: 0.8, life: 0.28)
+            Sound.play("pebble", volume: 0.6)
+        }]))
     }
 
     private func floatText(_ text: String, at v: Vec, color: UIColor) {

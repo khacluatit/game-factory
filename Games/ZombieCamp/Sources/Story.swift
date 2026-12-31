@@ -84,7 +84,6 @@ extension CampModel {
     func finishFtu() {
         setFtu(.done)
         refreshStage()
-        say(T("Trại sẽ tiếp tục phát triển!", "Your camp keeps growing!"))
     }
 
     /// Bỏ qua phần mở đầu: vào trại ngay, có đủ nút.
@@ -197,7 +196,7 @@ extension CampModel {
             Sound.ambient(fire: 0.6, night: 0.7)
             after(0.7) { Sound.play("groan_far", volume: 1) }
             after(1.2) { [self] in stage3D.setFlame(7) }
-            after(1.7) { Sound.play("groan", volume: 0.7) }
+            after(1.7) { Sound.play("zgroan") }
             after(3.1) { [self] in
                 guard ftu == .fire else { return }
                 setFtu(.fight)
@@ -207,6 +206,7 @@ extension CampModel {
         }
     }
 
+    /// Bình minh 5 giây; chạm là bỏ qua.
     private func dawn() {
         setScene(true)
         refreshStage()
@@ -215,32 +215,38 @@ extension CampModel {
         stage3D.setNight(1, over: 0)
         stage3D.shoot(x: 0, z: -1.4, k: 0.46, over: 0)
         Sound.ambient(fire: 0.4, night: 0.4)
-        after(0.7) { [self] in
+        after(0.3) { [self] in
             guard ftu == .dawn else { return }
-            stage3D.setNight(0, over: 4)
-            stage3D.shoot(over: 4.6)
+            stage3D.setNight(0, over: 2)
+            stage3D.shoot(over: 2.6)
+            stage3D.ring(CampStage.fire, wide: 30, delay: 0.3)
             Sound.play("dawn", volume: 0.9)
             Sound.music(.win, volume: 0.5, over: 0.6)
-            Sound.ambient(fire: 0.22, day: 0.6, over: 4)
+            Sound.ambient(fire: 0.22, day: 0.6, over: 3)
         }
-        after(2.2) { [self] in if ftu == .dawn { setLogo(true) } }
-        after(5) { [self] in
+        after(0.9) { [self] in if ftu == .dawn { setLogo(true) } }
+        after(1.3) { [self] in
             guard ftu == .dawn else { return }
             for p in camp.state.people { stage3D.arrive(p.id) }
             Sound.play("run_steps", volume: 0.6)
         }
-        after(8.2) { [self] in
+        after(3.7) { [self] in
             guard ftu == .dawn else { return }
             Sound.play("tu_hello", volume: 1)
             setLogo(false)
             say(T("Chúng ta sống sót rồi!", "We made it!"))
         }
-        after(10.8) { [self] in
-            guard ftu == .dawn else { return }
-            setScene(false)
-            Sound.music(.camp, volume: 0.34, over: 3)
-            step(.gather)
-        }
+        after(5) { [self] in endDawn() }
+    }
+
+    func endDawn() {
+        guard ftu == .dawn, scene else { return }
+        setLogo(false)
+        stage3D.setNight(0, over: 0.4)
+        for p in camp.state.people { stage3D.put(p.id, SIMD2(1.9, 1.2)); stage3D.free(p.id) }
+        setScene(false)
+        Sound.music(.camp, volume: 0.34, over: 3)
+        step(.gather)
     }
 
     /// Lửa lên cấp 2: vòng sáng lan, Bãi sắt hiện ra.
@@ -280,14 +286,17 @@ extension CampModel {
 
     /// Một công trình vừa nâng xong.
     func finished(_ p: Place, _ level: Int) {
-        Sound.duck(1.4)
         Sound.winHaptic()
         if atCamp {
             let s = CampStage.spots[p]!
             refreshStage()
             stage3D.bounce(p)
             stage3D.burst(s.at, wide: s.width)
-            if p == .fire { stage3D.setFlame(7, flare: 1); stage3D.rumble(0.12); Sound.play("fire_burst", volume: 0.9) }
+            // Vòng sáng lan trên đất, người trong trại reo
+            stage3D.ring(s.at, wide: p == .fire ? 26 : 11)
+            if p == .fire { stage3D.setFlame(7, flare: 1); stage3D.ring(s.at, wide: 18, delay: 0.25); stage3D.rumble(0.12); Sound.play("fire_burst", volume: 0.9) }
+            stage3D.cheer()
+            after(0.45) { Sound.play("cheer", volume: 0.8) }
         }
         Sound.play("upgrade", volume: 1)
         say(T("\(p.name) lên cấp \(level)!", "\(p.name) is now level \(level)!"))
@@ -297,11 +306,13 @@ extension CampModel {
     // MARK: - Chạm trong trại
 
     func tap(_ q: CGPoint) {
+        if scene, ftu == .dawn { endDawn(); return }
         guard !scene else { return }
         if ftu == .fire { feed(); return }
         switch stage3D.hit(q) {
         case .place(let p): tap(p)
         case .person(let i): tapPerson(i)
+        case .prop(let p): tapProp(p)
         case nil: break
         }
     }
@@ -333,29 +344,31 @@ extension CampModel {
         // Lửa vừa lên cấp, đang chờ sang bước kế: không mở bảng nữa kẻo che mất lời nhắc
         case .upgrade where camp.level(.fire) > 1: stage3D.bounce(p)
         default:
-            Sound.play("tap")
+            Sound.play("ui_tap")
             stage3D.bounce(p)
             panel = .place(p)
         }
     }
 
     private func tapPerson(_ i: Int) {
-        guard let p = camp.state.people.first(where: { $0.id == i }) else { stage3D.people[i]?.sprite.bounce = 1; Sound.play("tap"); return }
+        guard let p = camp.state.people.first(where: { $0.id == i }) else { stage3D.people[i]?.sprite.bounce = 1; Sound.play("ui_tap"); return }
         stage3D.people[i]?.sprite.bounce = 1
+        if ftu == .done, camp.state.talk?.person == i { openTalk(); return }
         if i == 0 {
-            if ftu == .scout { Sound.play("tap"); panel = .scout; return }
+            if ftu == .scout { Sound.play("ui_tap"); panel = .scout; return }
             if ftu == .done, camp.canScout { Sound.play("tu_point"); panel = .scout; return }
             stage3D.pose(0, "tu_wave", 1.6)
             Sound.play("tu_happy", volume: 0.7)
         } else if ftu == .done {
             stage3D.pose(i, "wave", 1.2)
-            Sound.play("tap")
+            Sound.play("ui_tap")
             say(p.job == nil ? T("\(p.name) đang rảnh", "\(p.name) is idle") : "\(p.name) · \(p.job!.name)")
         }
     }
 
     private func wrong() {
         stage3D.pose(0, "tu_point", 1.4)
+        Sound.play("ui_no", volume: 0.7)
         Sound.play("tu_point", volume: 0.7)
     }
 
@@ -399,7 +412,7 @@ extension CampModel {
     func openChest() {
         let g = camp.chestGoods
         guard camp.openChest() else { return }
-        Sound.play("unlock", volume: 1)
+        Sound.play("chest")
         Sound.winHaptic()
         persist()
         panel = nil

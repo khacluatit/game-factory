@@ -26,6 +26,10 @@ final class GameModel: ObservableObject {
     let camp: CampModel
     /// Ải đang đánh, từ 0.
     @Published private(set) var stage = 0
+    /// Việc trên Bảng trinh sát đang làm; nil là đánh ải.
+    @Published private(set) var errand: BoardTask?
+    private(set) var errandOK = false
+    private(set) var errandGain = Camp.BoardReport()
     /// Chụp ảnh App Store / kiểm tra: mở app với -shot <tên>.
     let shot: String?
     /// Kết quả lượt vừa thắng.
@@ -59,6 +63,7 @@ final class GameModel: ObservableObject {
         sync()
         if let s = shot { Sound.silence(); setShot(s) }
         camp.startPrologue = { [weak self] in self?.startPrologue() }
+        camp.playTask = { [weak self] t in self?.play(task: t) }
         camp.playStage = { [weak self] n in self?.play(stage: n) }
     }
 
@@ -95,15 +100,21 @@ final class GameModel: ObservableObject {
         atHome = true
     }
 
+    func play(task t: BoardTask) {
+        errand = t
+        newGame()
+    }
+
     func play(stage n: Int) {
+        errand = nil
         stage = n
         newGame()
     }
 
     /// Vào trận của ải hiện tại với sức mạnh của trại lúc này.
     func newGame() {
-        if atHome { cut { [self] in begin(camp.camp.battle(stage), losses: camp.camp.state.losses[stage], prologue: false) } }
-        else { begin(camp.camp.battle(stage), losses: camp.camp.state.losses[stage], prologue: false) }
+        let go = { [self] in begin(errand.map { camp.camp.boardBattle($0) } ?? camp.camp.battle(stage), losses: errand == nil ? camp.camp.state.losses[stage] : 0, prologue: false) }
+        if atHome { cut(go) } else { go() }
     }
 
     private func begin(_ b: Balance, losses: Int, prologue p: Bool) {
@@ -127,6 +138,8 @@ final class GameModel: ObservableObject {
         showLost = false
         lostDelay = 0
         atHome = false
+        errandOK = false
+        if let t = errand, !p { BoardTask.setUp(game, t.kind); _ = game.drainEvents() }
         sync()
         updateMusic()
     }
@@ -154,6 +167,11 @@ final class GameModel: ObservableObject {
     }
 
     private func recordWin() {
+        if let t = errand {
+            errandOK = BoardTask.ok(game, t.kind)
+            if errandOK, let r = camp.finishErrand(t.id) { errandGain = r }
+            return
+        }
         stars = game.stars
         win = camp.won(stage, stars: stars)
     }
@@ -239,22 +257,22 @@ final class GameModel: ObservableObject {
         switch e {
         case .collected(_, let w, let s):
             if w > 0 { Sound.play("wood") }
-            if s > 0 { Sound.play("iron", volume: 0.7) }
+            if s > 0 { Sound.play("iron") }
             Sound.tapHaptic()
         case .built:
-            Sound.play("hammer", volume: 0.7)
-            Sound.play("built", volume: 1)
+            Sound.play("build")
             Sound.midHaptic()
+            if case .built(let s) = e, let b = game.buildings[s], !prologue || b.kind == .tower { camp.noteBuilt(b.kind) }
             if prologue { DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in if self?.prologue == true { self?.startWave() } } }
-        case .repaired: Sound.play("hammer"); Sound.tapHaptic()
-        case .towerShot: Sound.play("shot", volume: 0.45)
-        case .heroHit: Sound.play("hit", volume: 0.8); Sound.midHaptic(); if !UIAccessibility.isReduceMotionEnabled { freeze = 0.05 }
+        case .repaired: Sound.play("mend"); Sound.tapHaptic()
+        case .towerShot: Sound.play("shot", volume: 0.7)
+        case .heroHit: Sound.play("hit"); Sound.midHaptic(); if !UIAccessibility.isReduceMotionEnabled { freeze = 0.05 }
         case .reward(let w, let s): lastReward = Balance.Reward(wood: w, scrap: s); Sound.play("reward")
-        case .enemyDown: Sound.play("defeat", volume: 0.65); if game.enemiesLeft == 0, !UIAccessibility.isReduceMotionEnabled { slow = 0.45; scene.punch() }
-        case .spawned: Sound.play("groan", volume: 0.35)
+        case .enemyDown: Sound.play("ko"); Sound.midHaptic(); if !UIAccessibility.isReduceMotionEnabled { freeze = 0.075; if game.enemiesLeft == 0 { slow = 0.45; scene.punch() } }
+        case .spawned: Sound.play("rise", volume: 0.8); if game.enemies.count % 3 == 1 { Sound.play("zgroan", volume: 0.6) }
         case .upgraded: Sound.play("upgrade"); Sound.midHaptic()
-        case .buildingHit: Sound.play("thud", volume: 0.5)
-        case .buildingDown: Sound.play("crash", volume: 1); Sound.hurtHaptic()
+        case .buildingHit: Sound.play("bhit", volume: 0.8)
+        case .buildingDown: Sound.play("collapse"); Sound.hurtHaptic()
         case .fireHit:
             Sound.play("fire_hurt")
             Sound.hurtHaptic()
@@ -262,16 +280,18 @@ final class GameModel: ObservableObject {
             fireTipLeft = 1.5
         case .phase(let p):
             updateMusic()
+            if case .wave = p { Sound.play("wave") }
             switch p {
-            case .wave(0): fightTip = camp.camp.state.stars[0] == 0; fightTipLeft = 7
+            case .wave(0): fightTip = errand == nil && camp.camp.state.stars[0] == 0; fightTipLeft = 7
             case .wave(1): fightTip = false; runnerTip = true; runnerTipLeft = 5
-            case .cleared: Sound.play("unlock", volume: 0.7)
+            case .cleared: Sound.play("task")
             case .won:
                 if prologue { endPrologue() } else { recordWin(); Sound.winHaptic() }
-            case .lost: camp.lost(stage); Sound.play("lose", volume: 1); lostDelay = 1.6; Sound.hurtHaptic()
+            case .lost: if errand == nil { camp.lost(stage) }; Sound.play("lose", volume: 1); lostDelay = 1.6; Sound.hurtHaptic()
             default: break
             }
-        case .enemyHit, .heroSwing: break
+        case .heroSwing: Sound.play("swing", volume: 0.8)
+        case .enemyHit: break
         }
     }
 
@@ -318,14 +338,14 @@ final class GameModel: ObservableObject {
             if let s = GameLogic.slots.indices.first(where: { k in
                 game.canBuild(at: k) && abs(GameLogic.slots[k].x - p.x) < 50 && abs(GameLogic.slots[k].y - p.y) < 36
             }) {
-                Sound.play("tap")
+                Sound.play("ui_tap")
                 selectedSlot = s
                 return
             }
             if selectedSlot == nil, let s = GameLogic.slots.indices.first(where: { k in
                 manageable(k) && abs(GameLogic.slots[k].x - p.x) < 46 && p.y < GameLogic.slots[k].y + 36 && p.y > GameLogic.slots[k].y - (buildings[k]?.kind == .tower ? 88 : 44)
             }) {
-                Sound.play("tap")
+                Sound.play("ui_tap")
                 selectedSlot = s
                 return
             }
@@ -393,7 +413,7 @@ final class GameModel: ObservableObject {
     // MARK: - Dựng sẵn màn hình để chụp
 
     private func setShot(_ name: String) {
-        if ["home", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night"].contains(name) || name.hasPrefix("ftu") { return }
+        if ["home", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night", "board", "book", "chapter", "talk", "radio"].contains(name) || name.hasPrefix("ftu") { return }
         stage = name == "loot" || name == "prep" ? 0 : 7
         balance = camp.camp.battle(stage)
         game = GameLogic(balance: balance, seed: 7)
@@ -407,6 +427,7 @@ final class GameModel: ObservableObject {
             finishStage()
             return
         }
+        if name == "errand" { errand = camp.camp.state.board?.first; game = GameLogic(balance: camp.camp.boardBattle(errand!), seed: 7); balance = game.balance; _ = game.build(.tower, at: 2); _ = game.build(.fence, at: 1); run { $0 == .won }; finishStage(); return }
         if name == "prep" { return }
         if name == "loot" {
             for i in 0..<4 { game.moveHero(to: game.pickups[i].pos); for _ in 0..<120 { game.step(0.05) } }
