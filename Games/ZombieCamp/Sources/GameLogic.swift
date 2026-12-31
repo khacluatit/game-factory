@@ -82,8 +82,8 @@ enum EnemyKind: String, CaseIterable, Codable {
         case .sneezer: return (0.8, 0.9, 0.7, 2.2)
         case .stilts: return (1.1, 1.25, 1.0, 1.5)
         case .rider: return (1.5, 1.7, 1.2, 1.6)
-        case .gate: return (13, 0.6, 2.2, 1.9)
-        case .market: return (18, 0.7, 1.8, 1.8)
+        case .gate: return (8.5, 0.6, 1.6, 2)
+        case .market: return (12.5, 0.7, 1.4, 1.9)
         }
     }
 }
@@ -608,7 +608,7 @@ final class GameLogic {
             spinTimer -= dt
             if spinTimer <= 0 {
                 spinTimer = 0.45
-                for i in enemies.indices where enemies[i].hp > 0 && enemies[i].pos.distance(to: heroPos) <= balance.hero.range * mods.heroRange { wound(i, heroDamage * 0.35) }
+                for i in enemies.indices where enemies[i].hp > 0 && enemies[i].pos.distance(to: heroPos) <= balance.hero.range * mods.heroRange { wound(i, heroDamage * 0.6) }
             }
         }
     }
@@ -643,12 +643,12 @@ final class GameLogic {
             events.append(.bossSlam(enemy: e.id, at: at))
             for k in buildings.indices {
                 guard var b = buildings[k], b.alive, Self.slots[k].distance(to: at) < (e.kind == .gate ? 125 : 60) else { continue }
-                b.hp = max(0, b.hp - power * 1.8 * (1 - mods.armor))
+                b.hp = max(0, b.hp - power * 1.6 * (1 - mods.armor))
                 buildings[k] = b
                 events.append(b.alive ? .buildingHit(slot: k) : .buildingDown(slot: k))
             }
             if heroPos.distance(to: at) < 110 { heroSlow = 2.5 }
-            if e.pos.distance(to: Self.fire) < 130 { fireHP -= power * 1.2 * (1 - mods.fireGuard); events.append(.fireHit) }
+            if e.pos.distance(to: Self.fire) < 130 { fireHP -= power * (1 - mods.fireGuard); events.append(.fireHit) }
             return
         }
         e.special -= dt
@@ -754,7 +754,7 @@ final class GameLogic {
                     // Xuyên: trúng thêm các con cùng lối phía sau
                     let more = list.dropFirst().filter { enemies[$0].lane == enemies[t].lane }
                     let n = mods.star ? more.count : mods.shotPierce
-                    for (j, i) in more.prefix(n).enumerated() { shot(i, from: k, damage * (mods.star ? 0.8 + 0.1 * Double(j) : 0.7)) }
+                    for (j, i) in more.prefix(n).enumerated() { shot(i, from: k, damage * (mods.star ? 0.9 + 0.1 * Double(j) : 0.8)) }
                     if mods.rain || (mods.twin > 0 && Double.random(in: 0..<1, using: &rng) < mods.twin) { shot(list.count > 1 ? list[1] : t, from: k, damage * 0.8) }
                 }
             }
@@ -782,7 +782,7 @@ final class GameLogic {
             bash(t, 1)
             let near = enemies.indices.filter { $0 != t && enemies[$0].hp > 0 && enemies[$0].pos.distance(to: heroPos) <= range * 1.1 }
                 .sorted { enemies[$0].pos.distance(to: heroPos) < enemies[$1].pos.distance(to: heroPos) }
-            for i in near.prefix(mods.whirl ? near.count : mods.pierce) { bash(i, 0.75) }
+            for i in near.prefix(mods.whirl ? near.count : mods.pierce) { bash(i, mods.whirl ? 0.6 : 0.8) }
             if mods.echo > 0, enemies[t].hp > 0, Double.random(in: 0..<1, using: &rng) < mods.echo { bash(t, 0.8) }
             return
         }

@@ -20,30 +20,30 @@ enum NightCard: String, CaseIterable, Codable {
         case .quick: m.heroRate += [0.2, 0.4, 0.65][i]
         case .pierce: m.pierce += i + 1
         case .crit: m.crit += [0.15, 0.28, 0.4][i]
-        case .wide: m.heroRange += [0.2, 0.4, 0.6][i]
+        case .wide: m.heroRange += [0.2, 0.35, 0.5][i]; m.heroDamage += [0.1, 0.2, 0.3][i]
         case .echo: m.echo += [0.2, 0.35, 0.5][i]
         case .tower: m.towerDamage += [0.25, 0.45, 0.7][i]
         case .reload: m.towerRate += [0.18, 0.36, 0.55][i]
-        case .shot: m.shotPierce += i + 1
+        case .shot: m.shotPierce += i + 1; m.towerDamage += [0.08, 0.14, 0.2][i]
         case .range: m.towerRange += [0.15, 0.3, 0.45][i]
         case .fire: m.burn += [0.25, 0.4, 0.6][i]
         case .twin: m.twin += [0.2, 0.35, 0.5][i]
         case .wall: m.fenceHP += [0.35, 0.7, 1.1][i]
         case .mend: m.repair += [0.5, 1, 1.6][i]; m.armor += [0.05, 0.1, 0.15][i]
-        case .guardFire: m.fireGuard += [0.15, 0.28, 0.4][i]
+        case .guardFire: m.fireGuard += [0.2, 0.35, 0.5][i]; m.fireHeal += [0.04, 0.07, 0.1][i]
         case .trap: m.trap += [0.18, 0.28, 0.38][i]
         case .heart: m.heal += [0.25, 0.4, 0.6][i]
         case .bond: m.allyDamage += [0.4, 0.8, 1.3][i]
-        case .horn: m.allyCool -= [0.15, 0.28, 0.4][i]
-        case .swift: m.heroSpeed += [0.18, 0.35, 0.5][i]
-        case .bag: m.dropRate += [0.12, 0.22, 0.34][i]
+        case .horn: m.allyCool -= [0.2, 0.35, 0.5][i]; m.allyDamage += [0.15, 0.3, 0.45][i]
+        case .swift: m.heroSpeed += [0.2, 0.35, 0.5][i]; m.heroRate += [0.1, 0.2, 0.3][i]
+        case .bag: m.dropRate += [0.25, 0.4, 0.6][i]
         case .scrap: m.reward += [0.25, 0.5, 0.8][i]
         case .luck, .start: break
         }
     }
 }
 
-/// Hai thẻ cùng từ cấp 2 thì ra thẻ kết hợp.
+/// Có đủ hai thẻ, một thẻ từ cấp 2, thì ra thẻ kết hợp.
 enum Combo: String, CaseIterable, Codable {
     case flame, whirl, star, thorn, rain, spin, undying, hoard
     var parts: (NightCard, NightCard) {
@@ -154,7 +154,7 @@ final class NightRun {
     /// Vừa ra thẻ kết hợp nào ở lần chọn cuối.
     private(set) var fresh: Combo?
 
-    init(balance: Balance, law: NightLaw, tier: Int, own: Set<Int>, dish: Dish?, ally: Ally?, seed: UInt64) {
+    init(balance: Balance, law: NightLaw, tier: Int, own: Set<Int>, dish: Dish?, ally: Ally?, flame: Int = 0, seed: UInt64) {
         self.law = law
         self.tier = tier
         self.own = own
@@ -164,6 +164,7 @@ final class NightRun {
         four = own.contains(19)
         var m = Mods()
         FireTree.apply(own, &m)
+        m.heroDamage += 0.02 * Double(flame); m.towerDamage += 0.02 * Double(flame); m.allyDamage += 0.02 * Double(flame)
         dish?.apply(&m)
         law.apply(&m)
         m.foeHP *= 1 + 0.16 * Double(tier - 1)
@@ -192,11 +193,11 @@ final class NightRun {
         b.endless = true
         b.pickups = []
         b.clearPause = 1.1
-        b.startWood = 75 + (own.contains(15) ? 40 : 0)
-        b.startScrap = 45 + (own.contains(16) ? 30 : 0)
+        b.startWood = 90 + (own.contains(15) ? 40 : 0)
+        b.startScrap = 60 + (own.contains(16) ? 30 : 0)
         b.waves = (1...120).map { wave($0) }
         let w = law == .wood ? 1.3 : law == .iron ? 0.8 : 1, s = law == .iron ? 1.3 : law == .wood ? 0.8 : 1
-        b.rewards = (1...120).map { Balance.Reward(wood: Int(Double(24 + $0) * w), scrap: Int(Double(13 + $0) * s)) }
+        b.rewards = (1...120).map { Balance.Reward(wood: Int(Double(30 + $0) * w), scrap: Int(Double(18 + $0) * s)) }
         if own.contains(4) { b.fireHP *= 1.1 }
         return b
     }
@@ -206,7 +207,7 @@ final class NightRun {
         let boss = n % 5 == 0
         var extra: [String: Int] = [:]
         func put(_ k: EnemyKind, _ c: Int) { if c > 0 { extra[k.rawValue] = c } }
-        let size = min(26, 4 + (n * 13) / 10) - (boss ? 2 : 0)
+        let size = min(26, 4 + (n * 12) / 10) - (boss ? 2 : 0)
         var left = max(2, size)
         // Mỗi đợt có một hai loại làm chủ, để đợt nào nhìn cũng khác
         func take(_ k: EnemyKind, _ share: Double) { let c = min(left, Int((Double(size) * share).rounded())); put(k, c); left -= c }
@@ -218,7 +219,7 @@ final class NightRun {
         let run = n == 1 ? 0 : min(left, Int((Double(left) * (mix == 1 ? 0.6 : 0.35)).rounded()))
         if boss { put(n % 10 == 0 ? .market : .gate, 1 + (n >= 25 ? 1 : 0)) }
         return Balance.Wave(shambler: left - run, runner: run, gap: max(0.55, 1.75 - 0.05 * Double(n)), pair: n % 4 == 3 ? true : nil,
-                            group: n % 4 == 1 && n > 4 ? size / 2 : nil, rest: 3.5, extra: extra.isEmpty ? nil : extra, hp: pow(1.085, Double(n - 1)))
+                            group: n % 4 == 1 && n > 4 ? size / 2 : nil, rest: 3.5, extra: extra.isEmpty ? nil : extra, hp: 0.9 * pow(1.07, Double(n - 1)))
     }
 
     // MARK: Chọn thẻ
@@ -229,7 +230,7 @@ final class NightRun {
         offer = []
         while offer.count < n, !pool.isEmpty {
             // Thẻ đang có dễ gặp lại hơn một chút, để ghép được mà không chắc chắn
-            let w = pool.map { c -> Double in (cards[c] ?? 0) > 0 ? 1.7 : cards.count >= 7 ? 0.6 : 1 }
+            let w = pool.map { c -> Double in (cards[c] ?? 0) > 0 ? 2.6 : hint(c) != nil ? 2.2 : cards.count >= 6 ? 0.6 : 1 }
             var x = Double.random(in: 0..<w.reduce(0, +), using: &rng), k = 0
             while k < pool.count - 1, x >= w[k] { x -= w[k]; k += 1 }
             offer.append(pool.remove(at: k))
@@ -238,8 +239,13 @@ final class NightRun {
     /// Chỉ cho mô phỏng: có sẵn vài thẻ.
     func cheat(_ list: [NightCard]) {
         for c in list { cards[c, default: 0] += 1 }
-        for k in Combo.allCases where (cards[k.parts.0] ?? 0) >= 2 && (cards[k.parts.1] ?? 0) >= 2 { combos.append(k) }
+        for k in Combo.allCases where ready(k) { combos.append(k) }
         game.apply(mods)
+    }
+    private func ready(_ k: Combo) -> Bool { let a = cards[k.parts.0] ?? 0, b = cards[k.parts.1] ?? 0; return min(a, b) >= 1 && a + b >= 3 }
+    /// Thẻ này còn thiếu một bước nữa là ghép được với thẻ nào.
+    func hint(_ c: NightCard) -> Combo? {
+        Combo.allCases.first { k in !combos.contains(k) && (k.parts.0 == c || k.parts.1 == c) && (cards[k.parts.0 == c ? k.parts.1 : k.parts.0] ?? 0) > 0 }
     }
     func reroll() { if rerolls > 0 { rerolls -= 1; deal() } }
 
@@ -248,7 +254,7 @@ final class NightRun {
         cards[c, default: 0] += 1
         offer = []
         fresh = nil
-        for k in Combo.allCases where !combos.contains(k) && (cards[k.parts.0] ?? 0) >= 2 && (cards[k.parts.1] ?? 0) >= 2 {
+        for k in Combo.allCases where !combos.contains(k) && ready(k) {
             combos.append(k)
             fresh = k
         }
@@ -324,6 +330,8 @@ struct NightSave: Codable, Equatable {
     var dish: Int?
     var claimed: [String] = []
     var waves = 0
+    /// Ngọn lửa: nâng mãi không hết sau khi đã có Cây Lửa.
+    var flame: Int?
     /// Việc trinh sát đã làm hôm nay, để giảm thưởng dần.
     var jobs = 0
     var jobDay = ""
@@ -345,7 +353,20 @@ extension Camp {
 
     var nightAlly: Person? { night.ally.flatMap { a in state.people.first { $0.id == a } } }
     /// Sức mạnh của Cây Lửa cũng theo Minh ra ải và việc trinh sát.
-    var treeMods: Mods { var m = Mods(); FireTree.apply(Set(night.tree), &m); m.dropRate = 0; return m }
+    var treeMods: Mods { var m = Mods(); FireTree.apply(Set(night.tree), &m); flameMods(&m); m.dropRate = 0; return m }
+    var flame: Int { night.flame ?? 0 }
+    var flameCost: Int { 30 + 6 * flame }
+    /// Mỗi cấp Ngọn lửa: Minh, Tháp và đồng đội mạnh thêm 2%.
+    func flameMods(_ m: inout Mods) { let k = 0.02 * Double(flame); m.heroDamage += k; m.towerDamage += k; m.allyDamage += k }
+    @discardableResult
+    func feedFlame() -> Bool {
+        guard night.tree.count >= 12, night.embers >= flameCost else { return false }
+        var n = night
+        n.embers -= flameCost
+        n.flame = flame + 1
+        state.night = n
+        return true
+    }
 
     func startNight(law: NightLaw, seed: UInt64) -> NightRun {
         let n = night
@@ -353,7 +374,7 @@ extension Camp {
         // Trại và Minh mạnh lên thì gác đêm cũng khỏe hơn
         b.fireHP = base.fireHP * (1 + config.fireStep * Double(max(0, level(.fire) - 1)))
         return NightRun(balance: b, law: law, tier: n.pick, own: Set(n.tree), dish: n.dish.flatMap { Dish(rawValue: $0) },
-                        ally: nightAlly.map { AllyBook.make($0.look, bond: bond($0)) }, seed: seed)
+                        ally: nightAlly.map { AllyBook.make($0.look, bond: bond($0)) }, flame: flame, seed: seed)
     }
 
     struct NightReport: Equatable { var wave = 0; var embers = 0; var record = false; var rivals: [Int] = []; var tierUp = false; var goods = Goods(); var newCombos: [String] = []; var bondUp = false }

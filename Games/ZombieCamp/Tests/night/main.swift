@@ -127,7 +127,7 @@ for p in bots {
         let r = c.startNight(law: NightLaw(rawValue: s % 7)!, seed: UInt64(s))
         m += play(r, p, seed: UInt64(s)); w.append(r.cleared)
     }
-    print("\(p.name): dot \(w.reduce(0, +) * 10 / 150)/10, \(Int(m / 15))/10 phut, >=5 \(w.filter { $0 >= 5 }.count * 100 / 150)%, >=10 \(w.filter { $0 >= 10 }.count * 100 / 150)%, cao nhat \(w.max()!)")
+    print("\(p.name): dot \(w.reduce(0, +) * 10 / 150)/10, \(String(format: "%.1f", m / 9000)) phut, >=5 \(w.filter { $0 >= 5 }.count * 100 / 150)%, >=10 \(w.filter { $0 >= 10 }.count * 100 / 150)%, cao nhat \(w.max()!)")
 }
 
 // MARK: B. Sức mạnh từng thẻ và thẻ kết hợp
@@ -159,7 +159,7 @@ print((0..<12).map { a in
 // MARK: D. Chơi nhiều ngày: Cây Lửa, bậc đêm, đối thủ, thẻ kết hợp
 print("== D. NHIEU NGAY (12 nguoi moi kieu): ngay 1/3/7/14/30")
 for p in bots {
-    var tree = [Double](repeating: 0, count: 5), tier = tree, best = tree, riv = tree, comb = tree, mins = 0.0, runs = 0, taken: [String: Int] = [:], picks = 0
+    var tree = [Double](repeating: 0, count: 5), tier = tree, best = tree, riv = tree, comb = tree, mins = 0.0, runs = 0, fl = 0, taken: [String: Int] = [:], picks = 0
     for q in 1...12 {
         let c = camp(3)
         c.edit { $0.night = NightSave() }
@@ -173,14 +173,16 @@ for p in bots {
                 for x in r.combos { taken[x.rawValue, default: 0] += 1 }; picks += 1
                 c.finishNight(r)
                 for _ in 0..<4 { for n in 1...24 { c.buyNode(n) } }
+                if p.name != "Moi choi" { while c.night.tree.count == 24, c.feedFlame() {} }
                 for a in Camp.Album.allCases { c.claimAlbum(a) }
             }
             if let i = [1, 3, 7, 14, 30].firstIndex(of: d) { tree[i] += Double(c.night.tree.count) / 12; tier[i] += Double(c.night.tier) / 12; best[i] += Double(c.night.best) / 12; riv[i] += Double(c.night.beaten.count) / 12; comb[i] += Double(c.night.combos.count) / 12 }
         }
+        fl += c.flame
     }
     func f(_ a: [Double]) -> String { a.map { String(format: "%.0f", $0) }.joined(separator: "/") }
     let top = taken.sorted { $0.value > $1.value }.prefix(3).map { "\($0.key) \($0.value * 100 / picks)%" }.joined(separator: " ")
-    print("\(p.name): Cay Lua \(f(tree)) | bac \(f(tier)) | ky luc \(f(best)) | doi thu \(f(riv)) | ket hop \(f(comb)) | \(String(format: "%.1f", mins / Double(runs))) phut/luot | hay gap: \(top)")
+    print("\(p.name): Cay Lua \(f(tree)) | bac \(f(tier)) | ky luc \(f(best)) | doi thu \(f(riv)) | ket hop \(f(comb)) | \(String(format: "%.1f", mins / Double(runs))) phut/luot | Ngon lua ngay 30: \(fl / 12) | hay gap: \(top)")
 }
 // MARK: E. Ải với zombie mới, có Cây Lửa và đồng đội
 print("== E. AI 1-20 (Giai tri, 60 luot): chua co gi / co 8 nut Cay Lua va dong doi")
