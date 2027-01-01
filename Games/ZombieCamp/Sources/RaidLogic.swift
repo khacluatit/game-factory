@@ -396,7 +396,7 @@ final class RaidGame {
             burn += dt
             for i in units.indices where units[i].side == 0 && units[i].up && lit(units[i].pos) {
                 units[i].slow = max(units[i].slow, 0.25)
-                if burn >= 0.5, !(i == 0 && safe > 0) { let x = (i == 0 ? 17.0 : 9) * foe; events.append(.sting(to: i, damage: Int(x.rounded()), kind: .snare)); lose(i, x) }
+                if burn >= 0.5, !(i == 0 && safe > 0) { let x = (i == 0 ? 13.0 : 7) * foe; events.append(.sting(to: i, damage: Int(x.rounded()), kind: .snare)); lose(i, x) }
             }
             if burn >= 0.5 { burn = 0 }
         }

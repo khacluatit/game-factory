@@ -73,6 +73,14 @@ private final class RaidDoll {
         bar.zPosition = 180
         root.addChild(bar)
         facing = mine ? 1 : -1
+        if u.look == -2 {
+            // Sao vàng trên đầu để nhận ra trưởng trại
+            let n = SKSpriteNode(texture: Art.texture("star_on"))
+            n.size = CGSize(width: 24, height: 24)
+            n.position = CGPoint(x: 0, y: 18)
+            n.run(.repeatForever(.sequence([.scale(to: 1.18, duration: 0.5), .scale(to: 1, duration: 0.5)])))
+            bar.addChild(n)
+        }
         refresh(u)
     }
 
@@ -90,7 +98,7 @@ private final class RaidDoll {
             default:
                 // Người bên kia ám đỏ nhẹ để không lẫn với người mình khi trùng mặt
                 body.color = u.rage > 0 ? UIColor(red: 1, green: 0.55, blue: 0.15, alpha: 1) : UIColor(red: 0.8, green: 0.2, blue: 0.2, alpha: 1)
-                body.colorBlendFactor = u.rage > 0 ? 0.25 : foe ? 0.2 : 0
+                body.colorBlendFactor = u.rage > 0 ? 0.25 : foe ? 0.34 : 0
             }
         }
     }
