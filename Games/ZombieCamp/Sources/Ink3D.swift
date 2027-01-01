@@ -66,9 +66,14 @@ final class Ink3D: NSObject, MTKViewDelegate {
 
     let device: MTLDevice, queue: MTLCommandQueue
     var models: [String: Model] = [:]
-    /// Kho hàm vẽ, và cảnh phố đang mở (nếu có) thì vẽ thay cho sân đấu.
-    let shaders: MTLLibrary
-    var town: Town3D?
+    /// Cảnh phố đang mở (nếu có) thì vẽ thay cho sân đấu. Độ nét và chế độ nhớ phải hạ trong phố thì ra khỏi phố trả lại như cũ.
+    var town: Town3D? {
+        didSet {
+            if town != nil, oldValue == nil { kept = (sharp, spill); late = 0 }
+            if town == nil, let k = kept { sharp = k.0; spill = k.1; late = 0; flat = nil; kept = nil; view.superview?.setNeedsLayout() }
+        }
+    }
+    private var kept: (CGFloat, Bool)?
     private var textures: [String: MTLTexture] = [:]
     private let loader: MTKTextureLoader
     let hatch: MTLTexture
@@ -90,7 +95,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
               let u = Bundle.main.url(forResource: "cast3d", withExtension: "bin"), let data = try? Data(contentsOf: u),
               let hu = Bundle.main.url(forResource: "hatch3d", withExtension: "png") else { return nil }
         let lib: MTLLibrary
-        do { lib = try d.makeLibrary(source: Ink3DShaders.source + TownShaders.source, options: nil) } catch { Self.fault = "\(error)"; return nil }
+        do { lib = try d.makeLibrary(source: Ink3DShaders.source, options: nil) } catch { Self.fault = "\(error)"; return nil }
         let l = MTKTextureLoader(device: d)
         guard let h = try? l.newTexture(URL: hu, options: [.generateMipmaps: true, .SRGB: false, .allocateMipmaps: true]) else { Self.fault = "hatch"; return nil }
         let many = d.supportsTextureSampleCount(4) ? 4 : 1
@@ -139,7 +144,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
         }
         guard let d1 = depth(write: true, test: true), let d2 = depth(write: false, test: false), let d3 = depth(write: false, test: false, stencil: true), let d4 = depth(write: false, test: true), let d5 = depth(write: false, test: true, stencil: true),
               let s1 = sampler(.repeat), let s2 = sampler(.clampToEdge) else { return nil }
-        device = d; queue = q; loader = l; hatch = h; shaders = lib
+        device = d; queue = q; loader = l; hatch = h
         paint = a1; ink = a2; shade = a3; ground = a4; picture = a5; spark = a6; bright = a7; blur = a8; post = a9; samples = many
         solid = d1; stay = d2; once = d3; veil = d4; fall = d5; wrap = s1; edge = s2
         view = MTKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), device: d)
@@ -154,8 +159,8 @@ final class Ink3D: NSObject, MTKViewDelegate {
         guard read(data) else { Self.fault = "cast"; return nil }
     }
 
-    /// Ống vẽ cho lớp khác dùng chung khung nhiều mẫu này.
-    func pipe(_ v: String, _ f: String, blend: Int = 0) -> MTLRenderPipelineState? {
+    /// Ống vẽ cho lớp khác dùng chung khung nhiều mẫu này, hàm lấy từ thư viện riêng của lớp đó.
+    func pipe(_ shaders: MTLLibrary, _ v: String, _ f: String, blend: Int = 0) -> MTLRenderPipelineState? {
         let p = MTLRenderPipelineDescriptor()
         p.vertexFunction = shaders.makeFunction(name: v)
         p.fragmentFunction = shaders.makeFunction(name: f)

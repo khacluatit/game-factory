@@ -8,7 +8,7 @@ const ANY = '#ff00ff', INK = '#26272c', WOOD = '#9c6b41';
 /** Mẫu đồ vật; chỗ màu hồng tím sẽ được tô theo từng món. */
 export function templates() {
   const t = {}; detail.k = .6; const mk = (n, f) => { const c = new Clay(); f(c); t[n] = c.geometry(); };
-  mk('pine', c => { c.add(tube(.2, .34, 2.2, 8), '#80583f', { at: [0, 1, 0] }); for (const [y, r, h, col, s] of [[2.3, 1.75, 1.7, '#5f7f55', 1], [3.4, 1.45, 1.6, '#6c8d5c', 2], [4.45, 1.12, 1.5, '#7a9a63', 3], [5.4, .78, 1.5, '#88a76c', 4]]) c.add(torn(.02, r, h, 8, .5, s), col, { at: [0, y, 0] }).add(new T.ConeGeometry(r * .8, h * .5, 9), '#465e45', { at: [0, y - h * .2, 0], line: 0 }); });
+  mk('pine', c => { c.add(tube(.2, .34, 2.2, 8), '#80583f', { at: [0, 1, 0] }); for (const [y, r, h, col, s] of [[2.3, 1.75, 1.7, '#5f7f55', 1], [3.4, 1.45, 1.6, '#6c8d5c', 2], [4.45, 1.12, 1.5, '#7a9a63', 3], [5.4, .78, 1.5, '#88a76c', 4]]) c.add(torn(.02, r, h, 8, .5, s, 1), col, { at: [0, y, 0] }).add(new T.ConeGeometry(r * .8, h * .5, 9), '#465e45', { at: [0, y - h * .2, 0], line: 0 }); });
   mk('bush', c => { for (const [x, y, z, r, k] of [[0, .4, 0, .62, 0], [.55, .3, .1, .45, 1], [-.5, .32, .15, .48, 2], [.1, .3, .5, .42, 1]]) c.add(ball(10, 7), ['#8aa656', '#7c9a4e', '#9db565'][k], { at: [x, y, z], size: [r, r * .85, r] }); });
   mk('fern', c => { for (let i = 0; i < 7; i++) { const a = i * .9; c.add(new T.ConeGeometry(.13, 1, 4), i % 2 ? '#7f9f52' : '#93b062', { at: [Math.cos(a) * .32, .34, Math.sin(a) * .32], rot: [Math.sin(a) * .9, 0, -Math.cos(a) * .9], size: [1, 1, .4], line: .7 }); } });
   mk('tuft', c => { for (let i = 0; i < 4; i++) c.add(new T.ConeGeometry(.06, .5, 3), i % 2 ? '#8fab57' : '#a5bb68', { at: [(i - 1.5) * .11, .2, (i % 2) * .08], rot: [0, 0, (1.5 - i) * .28], line: .5 }); });
@@ -27,7 +27,7 @@ export function templates() {
     c.add(box(2.5, .1, 1.3, .03), '#dcd0b4', { at: [0, 2.68, 0], rot: [.1, 0, 0], kind: 4 }).add(box(.95, .7, .1, .06), '#3b4650', { at: [-.5, 1.5, -.1] }).add(box(.82, .57, .06, .04), '#1d4f49', { at: [-.5, 1.5, -.04], line: 0 });
     for (const k of [-1, 1]) c.add(ring(.11, .026, Math.PI), '#4fe3c0', { at: [-.5 + k * .19, 1.53, 0], rot: [0, 0, Math.PI], line: 0, kind: 2 });
     for (let i = 0; i < 3; i++) c.add(ring(.1, .03), '#4fe3c0', { at: [.25 + i * .3, 1.13, .15], rot: [Math.PI / 2, 0, 0], line: .4, kind: 2 }); });
-  mk('slippers', c => { for (const k of [-1, 1]) c.add(box(.13, .05, .32, .04), ANY, { at: [k * .1, .03, 0], line: .5 }).add(box(.14, .05, .08, .02), INK, { at: [k * .1, .08, .05], line: .3 }); });
+  mk('slippers', c => { for (const k of [-1, 1]) c.add(new T.BoxGeometry(.13, .05, .32), ANY, { at: [k * .1, .03, 0], line: .5 }).add(box(.14, .05, .08, .02), INK, { at: [k * .1, .08, .05], line: .3 }); });
   // đồ kỷ niệm nhặt được
   mk('i_needle', c => { for (let i = 0; i < 6; i++) c.add(new T.ConeGeometry(.03, .7, 4), '#7c9a4e', { at: [Math.cos(i) * .1, .3, Math.sin(i * 2) * .1], rot: [Math.sin(i * 1.7) * .5, 0, Math.cos(i * 2.1) * .6], line: .4 }); });
   mk('i_wood', c => { for (let i = 0; i < 3; i++) c.add(tube(.07, .08, .8, 7), '#a8744a', { at: [0, .1 + (i === 2 ? .14 : 0), (i % 2 ? .1 : -.1) * (i < 2 ? 1 : 0)], rot: [0, i * .25, Math.PI / 2], line: .7 }); });
@@ -38,7 +38,7 @@ export function templates() {
   detail.k = 1; return t;
 }
 export const ITEMS = ['i_needle', 'i_wood', 'i_seed', 'i_photo', 'i_card', 'i_tin'];
-export const SIGNS = [['TẠP HÓA', '#4f7a42', '#fdf6e3'], ['PHỞ NÚI', '#c8402c', '#fdf0c8'], ['SỬA XE', '#e9b93c', '#26272c'], ['MAY ĐO', '#d98c9a', '#3a2230'], ['BÁNH MÌ', '#e0762c', '#fff3cf'], ['NHÀ THUỐC', '#f3ecd8', '#2f7d54'], ['RAU CỦ', '#7c9a4e', '#fdf6e3'], ['CẮT TÓC', '#3f7f8f', '#fdf6e3'], ['NHÀ NGHỈ', '#2d3a5c', '#ffd98a'], ['CHĂN LEN', '#7a5c99', '#fdf6e3'], ['VÒNG RU', '#23675f', '#8ff0da'], ['TUẦN NGỦ BÙ', '#e9e2d0', '#23675f']];
+export const SIGNS = [['TẠP HÓA', '#4f7a42', '#fdf6e3'], ['PHỞ NÚI', '#c8402c', '#fdf0c8'], ['SỬA XE', '#e9b93c', '#26272c'], ['MAY ĐO', '#d98c9a', '#3a2230'], ['BÁNH MÌ', '#e0762c', '#fff3cf'], ['NHÀ THUỐC', '#f3ecd8', '#2f7d54'], ['RAU CỦ', '#7c9a4e', '#fdf6e3'], ['CẮT TÓC', '#3f7f8f', '#fdf6e3'], ['NHÀ NGHỈ', '#2d3a5c', '#ffd98a'], ['CHĂN LEN', '#7a5c99', '#fdf6e3'], ['VÒNG RU', '#23675f', '#8ff0da'], ['TUẦN NGỦ BÙ', '#e9e2d0', '#23675f'], ['TIỆM GIÀY', '#8a5a3a', '#fdf0c8'], ['ĐÈN PIN', '#f1cf5b', '#26272c'], ['HẠT GIỐNG', '#5b7a3c', '#fdf6e3'], ['TIỆM ẢNH', '#5b7486', '#fdf6e3']];
 
 /** Cảnh gồm: hộp, đồ vật, tấm chữ, vật cản, đèn, chỗ để đồ kỷ niệm. */
 export function make() {
@@ -83,10 +83,10 @@ export function make() {
   const plan = [ // bên, z, rộng, sâu, tầng, đầu hồi ra phố
     [-1, 35, 6.4, 6, 1, 1], [-1, 26.5, 7, 6.4, 2, 0], [-1, 18, 6, 6, 1, 0], [-1, -17.5, 6.6, 6.4, 2, 1], [-1, -26, 7, 6, 1, 0], [-1, -35, 6.4, 6.4, 2, 0], [-1, -44, 6.6, 6, 1, 1],
     [1, 38, 6.6, 6, 2, 0], [1, 29.5, 6.2, 6, 1, 1], [1, 21, 7.2, 6.4, 2, 0], [1, 13, 5.8, 6, 1, 1], [1, -15.5, 7, 6.2, 1, 0], [1, -24, 6.4, 6.4, 2, 1], [1, -32.5, 6.6, 6, 1, 0], [1, -41.5, 7, 6.2, 2, 0]];
-  plan.forEach(([k, z, w, d, fl, front], i) => { const [col, trim, wood] = walls[i * 3 % 7], [roof, rib] = roofs[i * 2 % 5], slope = Math.cos(z * .055) * .198; const x = road(z) + k * 6.1; house(x, z, -k * Math.PI / 2 + Math.atan(slope), w, d, fl, { col, trim, wood, roof, rib, rise: front ? 1.9 : 1.6, front, shop: i % 4 !== 2, lit: i % 2 === 0 || Math.abs(z) < 22, sign: i % 10, door: ['#8a5a3a', '#4f7a6a', '#a3634c', '#5b7486'][i % 4], door2: ['#9c6b47', '#5d8a79', '#b47259', '#6b8596'][i % 4], pipe: i % 3 === 0 }); });
+  plan.forEach(([k, z, w, d, fl, front], i) => { const [col, trim, wood] = walls[i * 3 % 7], [roof, rib] = roofs[i * 2 % 5], slope = Math.cos(z * .055) * .198; const x = road(z) + k * 6.1; house(x, z, -k * Math.PI / 2 + Math.atan(slope), w, d, fl, { col, trim, wood, roof, rib, rise: front ? 1.9 : 1.6, front, shop: i % 4 !== 2, lit: i % 2 === 0 || Math.abs(z) < 22, sign: [0, 1, 0, 2, 3, 4, 0, 5, 6, 7, 0, 12, 13, 14, 0][i], door: ['#8a5a3a', '#4f7a6a', '#a3634c', '#5b7486'][i % 4], door2: ['#9c6b47', '#5d8a79', '#b47259', '#6b8596'][i % 4], pipe: i % 3 === 0 }); });
   // Dãy nhà nhỏ trông ra sân, phía trái
   house(road(-1) - 13.4, 4.2, Math.PI / 2, 6.4, 6, 2, { col: '#e9e0c6', trim: '#8b5e3c', wood: 0, roof: '#a9553c', rib: '#8a4330', rise: 1.6, front: 0, shop: 1, lit: 1, sign: 8, door: '#4f7a6a', door2: '#5d8a79', pipe: 1 });
-  house(road(-1) - 13.4, -5.2, Math.PI / 2, 7, 6, 1, { col: '#a87b52', trim: '#5d4230', wood: 1, roof: '#6f8f8a', rib: '#587570', rise: 1.9, front: 1, shop: 1, lit: 1, sign: 9, door: '#a3634c', door2: '#b47259', pipe: 0 });
+  house(road(-1) - 13.4, -5.2, Math.PI / 2, 7, 6, 1, { col: '#a87b52', trim: '#5d4230', wood: 1, roof: '#6f8f8a', rib: '#587570', rise: 1.9, front: 1, shop: 1, lit: 1, sign: 15, door: '#a3634c', door2: '#b47259', pipe: 0 });
   // Sân: lửa đã nhóm, ghế, quầy Vòng Ru, băng rôn Tuần Ngủ Bù
   const [fx, fz] = out.fire; put('ring', fx, fz, 0, 1.1); solid(fx, fz, 1.15, 1.15); for (const [a, q] of [[.4, 3.6], [2.6, 3.7], [4.4, 3.5]]) { const x = fx + Math.cos(a) * q, z = fz + Math.sin(a) * q; put('bench', x, z, -a - Math.PI / 2, 1); solid(x, z, .95, .35, -a - Math.PI / 2); }
   { const x = road(-9) + 5.4, z = -8.4; put('booth', x, z, -.5, 1.05); solid(x, z, 1.3, .6, -.5); const a = -.5; out.signs.push([x + Math.sin(a) * .62, land(x, z) + .55, z + Math.cos(a) * .62, 1.9, .5, a, 10]); }

@@ -11,11 +11,13 @@ final class TownModel: ObservableObject {
     @Published private(set) var auto = false
     @Published private(set) var meter = ""
     @Published private(set) var broken = ""
+    @Published private(set) var ready = false
     let leave: () -> Void
     private let shot: String?
     private(set) var walk: TownWalk?
     private var stage: Town3D?
-    private var link: CADisplayLink?
+    private var link: CADisplayLink?, gone = false, resting = false
+    private var drift = SIMD2<Float>.zero, was: SIMD2<Double>?
     private var last = 0.0, wordLeft = 0.0, frames = 0, since = 0.0, slowest = 0.0
     private var want = Town3D.Eye(), rest = Town3D.Eye()
     private static let over = Town3D.Eye(focus: SIMD3(0, 2, -2), yaw: 0.6, pitch: 0.66, dist: 92)
@@ -24,8 +26,20 @@ final class TownModel: ObservableObject {
     init(shot: String? = nil, leave: @escaping () -> Void) {
         self.shot = shot
         self.leave = leave
+        // Cho màn chờ hiện ra trước, rồi mới dựng
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in MainActor.assumeIsolated { self?.build() } }
+    }
+    private func build() {
+        guard !gone else { return }
+        guard let ink = Ink3D.shared else { broken = Ink3D.fault.isEmpty ? "metal" : Ink3D.fault; return }
+        Town3D.prepare(ink) { [weak self] g in
+            guard let self = self, !self.gone else { return }
+            if let g = g { self.begin(ink, g) } else { self.broken = Ink3D.fault }
+        }
+    }
+    private func begin(_ ink: Ink3D, _ g: Town3D.Gear) {
         guard let u = Bundle.main.url(forResource: "phonui", withExtension: "bin"), let raw = try? Data(contentsOf: u), let d = TownData(raw) else { broken = "phonui"; return }
-        guard let ink = Ink3D.shared, let s = Town3D(d, ink) else { broken = Ink3D.fault.isEmpty ? "metal" : Ink3D.fault; return }
+        guard let s = Town3D(d, ink, g) else { broken = "scene"; return }
         let w = TownWalk(d)
         walk = w; stage = s
         if shot == "town_up" { w.place(SIMD2(-2, -20)) } else if shot == "town_low" { w.place(SIMD2(4, 22)) }
@@ -40,6 +54,8 @@ final class TownModel: ObservableObject {
         l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 60, preferred: 60)
         l.add(to: .main, forMode: .common)
         link = l
+        l.isPaused = resting
+        ready = true
         if shot == nil { Sound.music(.camp, volume: 0.28); Sound.ambient(fire: 0.16, day: 0.3, woods: 0.35) }
     }
     /// Giữ yếu, để đóng màn là hết chạy.
@@ -74,13 +90,19 @@ final class TownModel: ObservableObject {
         let f = Float(dt), k = 1 - exp(-f * 5)
         s.clock += f
         s.eye.focus += (want.focus - s.eye.focus) * k
-        s.eye.yaw += (want.yaw - s.eye.yaw) * k; s.eye.pitch += (want.pitch - s.eye.pitch) * k; s.eye.dist += (want.dist - s.eye.dist) * k
+        let away = want.yaw - s.eye.yaw
+        s.eye.yaw += atan2(sin(away), cos(away)) * k; s.eye.pitch += (want.pitch - s.eye.pitch) * k; s.eye.dist += (want.dist - s.eye.dist) * k
         s.high += ((high ? 1 : 0) - s.high) * k
         s.night += max(-f * 0.8, min(f * 0.8, (dark ? 1 : 0) - s.night))
         ink.night = s.night
         // Thân người sống trong hệ trục máy quay
         let c = cos(s.eye.yaw), n = sin(s.eye.yaw), x = Float(w.at.x), z = Float(w.at.y)
-        s.body.step(f, at: SIMD2(x * c - z * n, x * n + z * c), clip: w.moving ? "walk" : "idle", phase: Float(w.phase))
+        // Chỉ xoay quãng vừa đi, nếu không thì xoay máy quay cũng bị tính là đang chạy
+        let m = was.map { w.at - $0 } ?? .zero, mx = Float(m.x), mz = Float(m.y)
+        was = w.at
+        drift += SIMD2(mx * c - mz * n, mx * n + mz * c)
+        s.body.step(f, at: drift, clip: w.moving ? "walk" : "idle", phase: Float(w.phase))
+        s.body.spot = SIMD2(x * c - z * n, x * n + z * c)
         let y = Float(TownLand.height(w.at.x, w.at.y))
         s.bodyAt = SIMD3(x, s.bodyAt.y == 0 ? y : s.bodyAt.y + (y - s.bodyAt.y) * min(1, f * 14), z)
         s.hop = w.joy > 0 ? abs(sin(Float(w.joy) * 7)) * 0.45 : 0
@@ -122,9 +144,10 @@ final class TownModel: ObservableObject {
     func lift() { high.toggle(); walk?.stick = .zero; if high { want = Self.over } }
     func dim() { dark.toggle(); if shot == nil { Sound.ambient(fire: 0.2, night: dark ? 0.35 : 0, day: dark ? 0 : 0.3, woods: 0.3) } }
     func setAuto(_ on: Bool) { guard on != auto else { return }; auto = on; walk?.auto = on; if on { if high { lift() } } else { walk?.stop() } }
-    func hold() { link?.isPaused = true; walk?.stick = .zero }
-    func resume() { last = 0; since = 0; link?.isPaused = false }
+    func hold() { resting = true; link?.isPaused = true; walk?.stick = .zero }
+    func resume() { resting = false; last = 0; since = 0; link?.isPaused = false }
     func quit() {
+        gone = true
         link?.invalidate(); link = nil
         Ink3D.shared?.town = nil
         Ink3D.shared?.reset()
@@ -140,7 +163,7 @@ struct TownView: View {
     var body: some View {
         ZStack {
             if town.broken.isEmpty {
-                Ink3DView().ignoresSafeArea()
+                if town.ready { Ink3DView().ignoresSafeArea() } else { Text(T("Đang ra phố…", "Walking into town…")).font(Theme.title(24)) }
                 TownPad(town: town).ignoresSafeArea().accessibilityLabel(T("Phố núi. Chạm để đi, kéo để chạy, hai ngón để xoay", "Hill town. Tap to walk, drag to run, two fingers to turn"))
             } else {
                 Text(T("Máy này chưa dựng được cảnh 3D.", "This phone can't show the 3D scene yet.") + "\n" + town.broken).font(Theme.hand(18)).multilineTextAlignment(.center).padding(30)
@@ -180,6 +203,7 @@ private struct TownPad: UIViewRepresentable {
         override init(frame: CGRect) { super.init(frame: frame); isMultipleTouchEnabled = true; isAccessibilityElement = true; accessibilityTraits = .allowsDirectInteraction }
         required init?(coder: NSCoder) { nil }
         override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) {
+            all = all.filter { $0.phase != .ended && $0.phase != .cancelled }
             all.formUnion(t)
             if all.count == 1, let a = t.first { first = a; from = a.location(in: self); dragged = false } else { first = nil; town?.push(.zero); pair = spots() }
         }
@@ -207,6 +231,8 @@ private struct TownPad: UIViewRepresentable {
         override func touchesEnded(_ t: Set<UITouch>, with e: UIEvent?) {
             if let f = first, t.contains(f) { if !dragged { town?.tap(f.location(in: self), in: bounds.size) }; town?.push(.zero); first = nil }
             all.subtract(t); pair = nil
+            // Còn một ngón thì ngón đó thành cần gạt, không thành cú chạm
+            if all.count == 1, let a = all.first { first = a; from = a.location(in: self); dragged = true }
         }
         override func touchesCancelled(_ t: Set<UITouch>, with e: UIEvent?) { town?.push(.zero); first = nil; all.subtract(t); pair = nil }
         private func spots() -> (CGPoint, CGPoint)? { let l = all.sorted { $0.hash < $1.hash }; return l.count >= 2 ? (l[0].location(in: self), l[1].location(in: self)) : nil }

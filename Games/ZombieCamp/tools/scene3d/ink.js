@@ -163,8 +163,8 @@ export function box(w, h, d, r = .05) {
   const b = Math.min(r, d / 3), g = new T.ExtrudeGeometry(s, { depth: d - 2 * b, bevelEnabled: true, bevelSize: b * .5, bevelThickness: b, bevelSegments: detail.k < 1 ? 1 : 2, curveSegments: dk(4, 1) }); g.translate(0, 0, -d / 2 + b); return g;
 }
 /** Vải rách: ống loe, mép dưới răng cưa. */
-export function torn(r1, r2, h, teeth, deep, seed = 1) {
-  const n = teeth * 4, m = 4, g = new T.CylinderGeometry(r1, r2, h, n, m, true), p = g.attributes.position;
+export function torn(r1, r2, h, teeth, deep, seed = 1, rows = 4) {
+  const n = teeth * 4, m = rows, g = new T.CylinderGeometry(r1, r2, h, n, m, true), p = g.attributes.position;
   for (let i = 0; i <= n; i++) { const j = m * (n + 1) + i, k = i % 4, big = .55 + .45 * Math.abs(Math.sin((Math.floor(i / 4) % teeth) * 2.3 + seed)); p.setY(j, p.getY(j) + (k === 0 ? deep : k === 2 ? 0 : deep * .5) * big - deep * .5); }
   g.computeVertexNormals(); const N = g.attributes.normal;
   for (let j = 0; j <= m; j++) { const a = j * (n + 1), b = a + n; for (const f of ['X', 'Y', 'Z']) { const v = (N['get' + f](a) + N['get' + f](b)) / 2; N['set' + f](a, v); N['set' + f](b, v); } }
