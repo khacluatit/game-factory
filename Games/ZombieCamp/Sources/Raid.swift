@@ -396,7 +396,7 @@ private struct RaidPlay: View {
     }
 
     private var buttons: some View {
-        HStack(alignment: .bottom, spacing: 5) {
+        HStack(alignment: .bottom, spacing: 4) {
             ForEach(Array(raid.hud.faces.enumerated()), id: \.offset) { i, f in skill(i, f) }
             Spacer(minLength: 0)
             round(T("Bùng Lửa", "Blaze"), "fire", raid.hud.heat >= 100, CGFloat(raid.hud.heat) / 100, pulse: raid.hud.heat >= 100) { raid.burst() }
@@ -413,8 +413,8 @@ private struct RaidPlay: View {
                     Circle().stroke(Theme.ink, lineWidth: 4)
                     Circle().trim(from: 0, to: part).stroke(Theme.flame, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)).padding(4)
                 }
-                .frame(width: 70, height: 70)
-                Text(name).font(Theme.title(13)).lineLimit(1).minimumScaleFactor(0.8).frame(width: 70, height: 22).background(SketchRect(radius: 8).fill(Theme.white.opacity(0.88)))
+                .frame(width: 64, height: 64)
+                Text(name).font(Theme.title(13)).lineLimit(1).minimumScaleFactor(0.8).frame(width: 64, height: 22).background(SketchRect(radius: 8).fill(Theme.white.opacity(0.88)))
             }.contentShape(Rectangle())
         }
         .buttonStyle(.plain).modifier(Bob(amount: pulse ? 4 : 0)).accessibilityLabel(name)
@@ -430,9 +430,9 @@ private struct RaidPlay: View {
                     Circle().stroke(Theme.ink, lineWidth: 4)
                     if f.up { Circle().trim(from: 0, to: f.ready).stroke(Theme.flame, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)).padding(4) }
                 }
-                .frame(width: 60, height: 60)
+                .frame(width: 56, height: 56)
                 Text(f.up ? RaidText.about(f.look) : T("Đã gục", "Down")).font(Theme.hand(13)).lineLimit(2).minimumScaleFactor(0.8).lineSpacing(-3).multilineTextAlignment(.center).padding(.horizontal, 3)
-                    .frame(width: 68, height: 34).background(SketchRect(radius: 8).fill(Theme.white.opacity(0.88)))
+                    .frame(width: 62, height: 34).background(SketchRect(radius: 8).fill(Theme.white.opacity(0.88)))
             }
             .contentShape(Rectangle())
         }

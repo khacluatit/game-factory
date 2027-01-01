@@ -51,6 +51,8 @@ struct Danger {
     var t = 0.0
     var struck: Set<Int> = []
     var near = false
+    /// Minh từng đứng trong vùng lúc báo đòn: có vậy thì né mới tính.
+    var aimed = false
     var live: Bool { t >= warn }
     var done: Bool { t >= warn + run + 0.001 }
     /// Đầu đang chạy, 0 tới 1.
@@ -75,6 +77,8 @@ enum RaidEvent {
     case hit(from: Int, to: Int, damage: Int, strong: Bool)
     /// Trúng đòn có báo trước.
     case sting(to: Int, damage: Int, kind: Peril)
+    /// Đèn đốt: nhẹ và đều, không phải một cú đánh.
+    case burn(to: Int, damage: Int)
     case down(Int)
     case rise(Int)
     case skill(unit: Int, look: Int, star: Int)
@@ -176,7 +180,7 @@ final class RaidGame {
     var timeLeft: Double { max(0, Self.length - time) }
     func ready(_ id: Int) -> Bool { units[id].up && units[id].look >= 0 && units[id].skillLeft <= 0 && units[id].stun <= 0 }
     /// Thắng 1 sao; Minh không gục lần nào thêm 1; còn từ 25 giây thêm 1.
-    var stars: Int { result == true ? 1 + (falls == 0 ? 1 : 0) + (timeLeft >= 25 ? 1 : 0) : 0 }
+    var stars: Int { result == true ? 1 + (falls == 0 ? 1 : 0) + (timeLeft.rounded(.up) >= 25 ? 1 : 0) : 0 }
     /// Đèn của Hải Đăng: góc quét tính từ hướng thẳng xuống, và nửa độ rộng. Đập hết hai tháp thì đèn tắt.
     var beam: (angle: Double, half: Double)? {
         guard temper == .light, result == nil else { return nil }
@@ -232,10 +236,12 @@ final class RaidGame {
         events.append(.burst)
         for i in units.indices where units[i].up {
             if units[i].side == 0 { units[i].rage = 6; units[i].haste = 6; units[i].hp = min(units[i].maxHP, units[i].hp + units[i].maxHP * 0.18) }
-            else if units[i].pos.distance(to: units[0].pos) < 250 { if units[i].walks { units[i].stun = max(units[i].stun, 1.2) }; hurt(i, by: 0, units[0].damage * 3.5) }
+            else if units[i].pos.distance(to: units[0].pos) < 250 { if units[i].walks { units[i].stun = max(units[i].stun, 1.2); breakOff(i) }; hurt(i, by: 0, units[0].damage * 3.5) }
         }
         return true
     }
+    /// Người ra đòn bị choáng hoặc gục thì đòn đang báo bị bỏ.
+    private func breakOff(_ i: Int) { dangers.removeAll { $0.by == i && !$0.live } }
     private func warm(_ x: Double) { heat = min(100, heat + x) }
 
     // MARK: Chiêu
@@ -253,7 +259,7 @@ final class RaidGame {
         let own = units.indices.filter { units[$0].up && units[$0].side == u.side }
         events.append(.skill(unit: id, look: u.look, star: u.star))
         func blast(_ n: Int, _ m: Double) { for i in near.prefix(n) { hurt(i, by: id, u.damage * m * k) } }
-        func hold(_ n: Int, _ s: Double) { for i in near.filter({ units[$0].walks }).prefix(n) { units[i].stun = max(units[i].stun, s) } }
+        func hold(_ n: Int, _ s: Double) { for i in near.filter({ units[$0].walks }).prefix(n) { units[i].stun = max(units[i].stun, s); breakOff(i) } }
         func guardAll(_ x: Double) { for i in own { units[i].shield = max(units[i].shield, units[i].maxHP * x * k) } }
         func mend(_ x: Double) { for i in own { units[i].hp = min(units[i].maxHP, units[i].hp + units[i].maxHP * x * k) } }
         switch u.look {
@@ -282,13 +288,15 @@ final class RaidGame {
         units[i].hp -= d - s
         if !units[i].up {
             units[i].hp = 0; units[i].open = 0; units[i].stun = 0
+            breakOff(i)
             if i == 0 { falls += 1; rolling = 0 }
             events.append(.down(i))
         }
     }
 
     private func hurt(_ i: Int, by j: Int, _ raw: Double) {
-        guard units[i].up else { return }
+        // Đang lăn hoặc vừa đứng dậy thì không trúng gì
+        guard units[i].up, !(i == 0 && safe > 0) else { return }
         var d = raw * Double.random(in: 0.9...1.1, using: &rng), strong = false
         if let a = units[j].role, let b = units[i].role {
             if a.beats(b) { d *= WorldRule.edge; strong = true } else if b.beats(a) { d /= WorldRule.edge }
@@ -314,7 +322,10 @@ final class RaidGame {
             let was = dangers[n].live
             dangers[n].t += dt
             let d = dangers[n]
-            if !d.live { if d.t > d.warn - 0.5, units[0].up, d.covers(units[0].pos, pad: 6) { dangers[n].near = true }; continue }
+            if !d.live {
+                if units[0].up, d.covers(units[0].pos, pad: 6) { dangers[n].aimed = true; if d.t > d.warn - 0.5 { dangers[n].near = true } }
+                continue
+            }
             if !was { events.append(.strike(d)); if d.kind == .dash, let c = d.by, units[c].up { units[c].pos = d.b } }
             for i in units.indices where units[i].up && units[i].walks && !d.struck.contains(i) && d.by != i && (units[i].side == 0 || d.all) && d.bites(units[i].pos) {
                 dangers[n].struck.insert(i)
@@ -330,7 +341,7 @@ final class RaidGame {
         for d in dangers where d.done {
             let clean = units[0].up && !d.struck.contains(0)
             if clean, d.near { dodges += 1; warm(22); events.append(.dodge) }
-            if let c = d.by, units[c].up, clean { units[c].open = 2.8; events.append(.opened(c)) }
+            if let c = d.by, units[c].up, clean, d.aimed { units[c].open = 2.8; events.append(.opened(c)) }
         }
         dangers.removeAll { $0.done }
     }
@@ -342,12 +353,20 @@ final class RaidGame {
         let c = units[boss]
         if big <= 0, c.up, c.stun <= 0, c.open <= 0, m.up {
             let gap = c.pos.distance(to: m.pos)
-            if gap < 125 { warnOf(.slam, by: boss, c.pos, r: 98, warn: 0.95, damage: 130); big = flame > 0 || c.hp < c.maxHP * 0.5 ? 4.6 : 6 }
+            if gap < 98 { warnOf(.slam, by: boss, c.pos, r: 98, warn: 0.95, damage: 130); big = flame > 0 || c.hp < c.maxHP * 0.5 ? 4.6 : 6 }
             else if gap < 330 {
                 let k = (gap + 50) / gap
                 warnOf(.dash, by: boss, c.pos, Self.clamp(Vec(x: c.pos.x + (m.pos.x - c.pos.x) * k, y: c.pos.y + (m.pos.y - c.pos.y) * k)), r: 38, warn: 0.85, damage: 120)
                 big = c.hp < c.maxHP * 0.5 ? 4.6 : 6
             }
+        }
+        if beam != nil {
+            burn += dt
+            for i in units.indices where units[i].side == 0 && units[i].up && lit(units[i].pos) {
+                units[i].slow = max(units[i].slow, 0.25)
+                if burn >= 0.5, !(i == 0 && safe > 0) { let x = (i == 0 ? 13.0 : 7) * foe; events.append(.burn(to: i, damage: Int(x.rounded()))); lose(i, x) }
+            }
+            if burn >= 0.5 { burn = 0 }
         }
         // Mối nguy riêng của trại, bắt đầu khi đội đã rời chỗ xuất phát
         guard m.pos.y < 690 else { return }
@@ -359,7 +378,7 @@ final class RaidGame {
             // Xe tông dọc sân, chừa đúng một lối
             trick = 6.5
             let free = Int.random(in: 0..<3, using: &rng)
-            for i in 0..<3 where i != free { warnOf(.gate, Vec(x: [80, 195, 310][i], y: 50), Vec(x: [80, 195, 310][i], y: 830), r: 53, warn: 1.3, run: 0.6, len: 90, damage: 115) }
+            for i in 0..<3 where i != free { warnOf(.gate, Vec(x: [80, 195, 310][i], y: 50), Vec(x: [80, 195, 310][i], y: 830), r: 62, warn: 1.3, run: 0.6, len: 90, damage: 115) }
         case .market where trick <= 0:
             // Ném trái cây: một quả vào Minh, hai quả quanh đó
             trick = 5
@@ -392,14 +411,6 @@ final class RaidGame {
             for s in [-18.0, 18] { zombie(Vec(x: p.x + s, y: p.y), awake: true) }
             events.append(.ambush(n))
         }
-        if beam != nil {
-            burn += dt
-            for i in units.indices where units[i].side == 0 && units[i].up && lit(units[i].pos) {
-                units[i].slow = max(units[i].slow, 0.25)
-                if burn >= 0.5, !(i == 0 && safe > 0) { let x = (i == 0 ? 13.0 : 7) * foe; events.append(.sting(to: i, damage: Int(x.rounded()), kind: .snare)); lose(i, x) }
-            }
-            if burn >= 0.5 { burn = 0 }
-        }
     }
 
     // MARK: Bước thời gian
@@ -428,7 +439,7 @@ final class RaidGame {
             guard units[i].stun <= 0, units[i].open <= 0, !casting.contains(i) else { continue }
             let u = units[i]
             // Đồng đội thấy vùng đỏ sắp nổ thì nhảy ra
-            if u.side == 0, i != 0, let d = dangers.first(where: { !$0.live && $0.warn - $0.t < 0.6 && $0.covers(u.pos, pad: 8) }) {
+            if u.side == 0, i != 0, let d = dangers.first(where: { !$0.done && $0.warn - $0.t < 0.6 && ($0.run > 0 || !$0.live) && $0.covers(u.pos, pad: 8) }) {
                 let l = d.a.distance(to: d.b), side: Vec
                 if l < 1 { side = Vec(x: u.pos.x - d.a.x, y: u.pos.y - d.a.y) }
                 else {
@@ -461,7 +472,10 @@ final class RaidGame {
                 // Thấy địch thì xông vào, không thì theo Minh; Minh gục thì tự tiến lên đài
                 let spot = units[0].up ? Vec(x: units[0].pos.x + [0, -52, 52, 0][min(3, i)], y: units[0].pos.y + (i == 3 ? 58 : 36)) : Self.beacon
                 _ = units[i].pos.move(to: foe >= 0 && gap < 215 ? units[foe].pos : spot, step: pace)
-            } else if foe >= 0, gap < (u.awake ? 2000 : u.side == 2 ? 130 : units[boss].hp < units[boss].maxHP * 0.5 ? 420 : 215) {
+            } else if u.awake {
+                // Zombie tỉnh giấc đi thẳng tới đống lửa để dập; ai chặn đường thì đánh người đó
+                if u.pos.distance(to: Self.beacon) > 30 { _ = units[i].pos.move(to: Self.beacon, step: pace) }
+            } else if foe >= 0, gap < (u.side == 2 ? 130 : units[boss].hp < units[boss].maxHP * 0.5 ? 420 : 215) {
                 _ = units[i].pos.move(to: units[foe].pos, step: pace)
             } else {
                 _ = units[i].pos.move(to: u.home, step: pace * 0.6)
@@ -472,7 +486,7 @@ final class RaidGame {
         let mine = units.contains { $0.side == 0 && $0.up && $0.pos.distance(to: Self.beacon) < 85 }
         let theirs = units.contains { $0.side == 1 && $0.up && $0.walks && $0.pos.distance(to: Self.beacon) < 120 }
         let smother = units.contains { $0.side == 2 && $0.up && $0.stun <= 0 && $0.pos.distance(to: Self.beacon) < 48 }
-        if mine, !theirs { flame = min(1, max(0, flame + (smother ? -0.05 : 1 / Self.hold) * dt)) }
+        if smother { flame = max(0, flame - 0.06 * dt) } else if mine, !theirs { flame = min(1, flame + dt / Self.hold) }
         if hordes < 3, flame > Self.calls[hordes] {
             let n = hordes
             hordes += 1

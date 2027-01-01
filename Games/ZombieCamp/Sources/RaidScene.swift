@@ -170,6 +170,7 @@ private final class RaidDoll {
     func fall(_ d: CGVector, look: Int) {
         bar.isHidden = true
         mark?.isHidden = true
+        if let r = actor?.root, r.action(forKey: "roll") != nil { r.removeAction(forKey: "roll"); r.zRotation = 0; r.position = .zero }
         if look == -3 { actor?.fall(dx: d.dx * 22, up: 26); root.run(.sequence([.wait(forDuration: 1.8), .removeFromParent()])); return }
         body.removeAllActions()
         body.colorBlendFactor = 0
@@ -208,8 +209,10 @@ final class RaidScene: SKScene {
     private let light = SKShapeNode(), dark = SKSpriteNode()
     private var eyes: [(Vec, SKSpriteNode)] = []
     private let pad = SKShapeNode(circleOfRadius: 46), knob = SKShapeNode(circleOfRadius: 21)
-    private var finger: UITouch?, start = CGPoint.zero, began = 0.0, steering = false
-    private var breeze = 0.0
+    private var finger: UITouch?, start = CGPoint.zero, steering = false
+    private var breeze = 0.0, beamHalf = -1.0
+    /// Vài vị trí cuối của ngón tay, để biết lúc nhấc có phải cú vuốt không.
+    private var trail: [(CGPoint, Double)] = []
     private var was: [Vec] = [], drawn: [Vec] = []
     private var gone: Set<Int> = []
     private var off: [Vec] = []
@@ -217,7 +220,7 @@ final class RaidScene: SKScene {
     private var shakeLeft = 0.0, shakePower: CGFloat = 0
     private var lastTime = 0.0, clock = 0.0
     private var stepDust: CGFloat = 0
-    private static let calm = UIAccessibility.isReduceMotionEnabled
+    private static var calm: Bool { UIAccessibility.isReduceMotionEnabled }
 
     static func make() -> RaidScene { let s = RaidScene(size: CGSize(width: 390, height: 844)); s.scaleMode = .resizeFill; s.anchorPoint = .zero; s.backgroundColor = UIColor(red: 0.36, green: 0.4, blue: 0.26, alpha: 1); return s }
 
@@ -230,7 +233,7 @@ final class RaidScene: SKScene {
         .iron: [("w_barb", 30, 262, 0.95), ("w_barb", 362, 262, 0.95), ("w_tires", 14, 470, 0.85), ("w_sign", 380, 520, 0.8), ("w_tires", 378, 130, 0.85)],
         .market: [("w_tent", 26, 210, 0.9), ("w_tent", 366, 160, 0.85), ("lantern", 20, 420, 0.5), ("lantern", 372, 420, 0.5), ("w_log", 376, 600, 0.8)],
         .rail: [("w_lamp", 24, 250, 0.9), ("w_lamp", 368, 250, 0.9), ("w_bus", 4, 470, 1.05), ("w_sign", 380, 540, 0.8), ("w_tires", 14, 640, 0.8)],
-        .forest: [("w_claw", 16, 250, 1), ("w_face", 376, 220, 1), ("w_stump", 16, 470, 0.8), ("w_eyes", 376, 500, 0.8), ("w_claw", 378, 690, 0.9)],
+        .forest: [("w_claw", 16, 250, 1), ("w_face", 376, 220, 1), ("w_stump", 16, 470, 0.8), ("w_stump", 380, 640, 0.75), ("w_claw", 378, 720, 0.9)],
         .wind: [("w_claw", 378, 240, 0.9), ("w_crows", 30, 210, 0.7), ("w_log", 20, 450, 0.75), ("w_thorn", 376, 480, 0.8), ("w_log", 374, 680, 0.7)],
         .light: [("w_lamp", 110, 120, 1), ("w_lamp", 290, 120, 1), ("w_car", 10, 420, 0.95), ("w_barb", 372, 460, 0.8), ("w_tires", 16, 640, 0.8)],
     ]
@@ -405,7 +408,8 @@ final class RaidScene: SKScene {
         base.strokeColor = red
         base.lineWidth = 3.5
         root.addChild(base)
-        let fill = SKShapeNode()
+        let round = d.a == d.b, fill = round ? SKShapeNode(circleOfRadius: d.r) : SKShapeNode(path: capsule(d, d.r - 4))
+        if round { fill.position = at(d.a); fill.setScale(0.02) } else { fill.alpha = 0 }
         fill.fillColor = red.withAlphaComponent(0.38)
         fill.strokeColor = .clear
         fill.zPosition = 0.1
@@ -458,7 +462,7 @@ final class RaidScene: SKScene {
         let ahead = model?.blend ?? 0
         for d in g.dangers {
             if zones[d.id] == nil, !d.live { show(d) }
-            if let z = zones[d.id], !d.live { z.grow.path = capsule(d, max(1, d.r * min(1, (d.t + ahead * 0.05) / d.warn))) }
+            if let z = zones[d.id], !d.live { let k = CGFloat(min(1, (d.t + ahead * 0.05) / d.warn)); if d.a == d.b { z.grow.setScale(max(0.02, k)) } else { z.grow.alpha = k } }
             guard let m = movers[d.id] else { continue }
             let t = min(1, max(0, (d.t + ahead * 0.05 - d.warn) / max(0.01, d.run))), h = at(Vec(x: d.a.x + (d.b.x - d.a.x) * t, y: d.a.y + (d.b.y - d.a.y) * t))
             let way: CGFloat = d.b.x < d.a.x ? -1 : 1
@@ -472,15 +476,19 @@ final class RaidScene: SKScene {
         for (k, m) in movers where !alive.contains(k) { m.forEach { $0.run(.sequence([.fadeOut(withDuration: 0.15), .removeFromParent()])) }; movers[k] = nil }
         for (k, z) in zones where !alive.contains(k) { z.root.removeFromParent(); zones[k] = nil }
         if let b = g.beam {
-            let p = CGMutablePath(), l = 760.0
-            p.move(to: .zero)
-            for a in [b.angle - b.half, b.angle + b.half] { p.addLine(to: CGPoint(x: sin(a) * l, y: -cos(a) * l)) }
-            p.closeSubpath()
-            light.path = p
+            if b.half != beamHalf {
+                beamHalf = b.half
+                let p = CGMutablePath(), l = 760.0
+                p.move(to: .zero)
+                for a in [-b.half, b.half] { p.addLine(to: CGPoint(x: sin(a) * l, y: -cos(a) * l)) }
+                p.closeSubpath()
+                light.path = p
+            }
+            light.zRotation = CGFloat(b.angle)
             light.isHidden = false
         } else { light.isHidden = true }
         if g.temper == .forest { dark.position = CGPoint(x: drawn[0].x, y: -drawn[0].y + 30) }
-        if g.wind > 0 {
+        if g.wind > 0, !Self.calm {
             breeze -= dt
             if breeze <= 0 {
                 breeze = 0.05
@@ -499,7 +507,7 @@ final class RaidScene: SKScene {
         let way: CGFloat = dolls[0].facing < 0 ? 1 : -1
         a.root.removeAction(forKey: "roll")
         a.root.zRotation = 0
-        a.root.run(.sequence([.group([.rotate(byAngle: way * 2 * .pi, duration: 0.28), .sequence([.moveBy(x: 0, y: 14, duration: 0.14), .moveBy(x: 0, y: -14, duration: 0.14)])]), .run { a.root.zRotation = 0; a.root.position = .zero }]), withKey: "roll")
+        if !Self.calm { a.root.run(.sequence([.group([.rotate(byAngle: way * 2 * .pi, duration: 0.28), .sequence([.moveBy(x: 0, y: 14, duration: 0.14), .moveBy(x: 0, y: -14, duration: 0.14)])]), .run { a.root.zRotation = 0; a.root.position = .zero }]), withKey: "roll") }
         for i in 0..<4 { world.run(.sequence([.wait(forDuration: Double(i) * 0.06), .run { [weak self] in guard let self = self else { return }; self.puff(CGPoint(x: self.drawn[0].x, y: -self.drawn[0].y + 4), z: 9, 1.1) }])) }
         _ = g
     }
@@ -660,6 +668,7 @@ final class RaidScene: SKScene {
                 dolls[i].flash()
                 number("-\(n)", CGPoint(x: chest(i).x, y: chest(i).y + 34), UIColor(red: 1, green: 0.42, blue: 0.34, alpha: 1), i == 0 ? 26 : 18)
                 if i == 0 { shake(8, 0.3); model?.bite(0.07); Sound.hurtHaptic() }
+            case .burn(let i, let n): number("-\(n)", CGPoint(x: chest(i).x, y: chest(i).y + 30), UIColor(red: 1, green: 0.72, blue: 0.25, alpha: 1), i == 0 ? 19 : 14)
             case .dodge:
                 word(T("NÉ ĐẸP!", "NICE DODGE!"), CGPoint(x: dolls[0].root.position.x, y: dolls[0].root.position.y + 112), true)
                 fx("fx_shine", at: chest(0), z: 230, 0.5, 1.5, 0.45)
@@ -880,12 +889,14 @@ final class RaidScene: SKScene {
         guard finger == nil, let t = touches.first else { return }
         finger = t
         start = t.location(in: self)
-        began = t.timestamp
+        trail = [(start, t.timestamp)]
         steering = false
     }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let t = finger, touches.contains(t) else { return }
         let p = t.location(in: self), dx = p.x - start.x, dy = p.y - start.y, l = hypot(dx, dy)
+        trail.append((p, t.timestamp))
+        if trail.count > 12 { trail.removeFirst() }
         guard l > 9 else { if steering { model?.steer(Vec(x: 0, y: 0)) }; return }
         steering = true
         let k = min(1, l / 42) / l
@@ -900,9 +911,10 @@ final class RaidScene: SKScene {
     }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let t = finger, touches.contains(t) else { return }
-        let p = t.location(in: self), dx = p.x - start.x, dy = p.y - start.y
+        // Xét 0,12 giây cuối trước khi nhấc: đang giữ cần mà vuốt mạnh cũng lăn được
+        let p = t.location(in: self), q = trail.first { t.timestamp - $0.1 <= 0.12 }?.0 ?? p, dx = p.x - q.x, dy = p.y - q.y
         model?.steer(nil)
-        if t.timestamp - began < 0.24, hypot(dx, dy) > 34 { model?.roll(Vec(x: Double(dx), y: Double(-dy))) } else if !steering { go(t) }
+        if hypot(dx, dy) > 42 { model?.roll(Vec(x: Double(dx), y: Double(-dy))) } else if !steering { go(t) }
         lift()
     }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { model?.steer(nil); lift() }
