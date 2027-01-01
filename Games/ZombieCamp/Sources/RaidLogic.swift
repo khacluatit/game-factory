@@ -141,12 +141,12 @@ final class RaidGame {
         add(side: 0, look: -1, at: Vec(x: 195, y: 760), hp: 600, damage: 22, range: 62, speed: 132, k: lead(mine) * extra)
         for (i, f) in mine.enumerated() { add(f, side: 0, at: Vec(x: [130, 260, 195][i % 3], y: 790), k: extra) }
         boss = units.count
-        add(side: 1, look: -2, at: Vec(x: 195, y: 215), hp: 780, damage: 17, range: 66, speed: 92, k: k)
-        for (i, f) in camp.team.enumerated() { add(f, side: 1, at: Vec(x: [115, 275, 195][i % 3], y: i == 2 ? 130 : 245), k: 0.9) }
+        add(side: 1, look: -2, at: Vec(x: 195, y: 215), hp: temper == .iron ? 560 : temper == .rail ? 860 : 760, damage: 17, range: 66, speed: 92, k: k)
+        for (i, f) in camp.team.enumerated() { add(f, side: 1, at: Vec(x: [115, 275, 195][i % 3], y: i == 2 ? 130 : 245), k: temper == .iron ? 0.8 : 0.9) }
         func wall(_ look: Int, _ x: Double, _ y: Double, _ hp: Double) { add(side: 1, look: look, at: Vec(x: x, y: y), hp: hp, damage: look == -4 ? 10 : 0, range: look == -4 ? 165 : 0, speed: 0, k: k) }
         switch temper {
-        case .iron: wall(-5, 115, 420, 260); wall(-5, 275, 420, 260)
-        case .market: wall(-6, 70, 300, 210); wall(-6, 322, 300, 210)
+        case .iron: wall(-5, 115, 420, 130); wall(-5, 275, 420, 130)
+        case .market: wall(-6, 70, 300, 170); wall(-6, 322, 300, 170)
         case .rail: wall(-4, 115, 300, 220)
         case .forest: bushes = [Vec(x: 82, y: 575), Vec(x: 312, y: 500), Vec(x: 78, y: 395), Vec(x: 318, y: 300)]
         case .wind: break
@@ -322,7 +322,7 @@ final class RaidGame {
                 if i == 0 { hurts += 1 }
                 if d.kind == .snare { units[i].stun = max(units[i].stun, 1.1) }
                 // Đồng đội và địch tự co người đỡ bớt
-                let x = d.damage * (i == 0 ? 1 : units[i].side == 0 ? 0.5 : units[i].side == 2 ? 2 : 0.8)
+                let x = d.damage * (i == 0 ? 1 : units[i].side == 0 ? 0.5 : units[i].side == 2 ? 2 : 0.5)
                 events.append(.sting(to: i, damage: Int(x.rounded()), kind: d.kind))
                 lose(i, x)
             }
@@ -383,7 +383,7 @@ final class RaidGame {
             second = 4
             for p in units.indices where units[p].look == -6 && units[p].up {
                 events.append(.brew(p))
-                for i in units.indices where units[i].side == 1 && units[i].up && units[i].walks { units[i].hp = min(units[i].maxHP, units[i].hp + units[i].maxHP * 0.035) }
+                for i in units.indices where units[i].side == 1 && units[i].up && units[i].walks { units[i].hp = min(units[i].maxHP, units[i].hp + units[i].maxHP * 0.03) }
             }
         }
         if temper == .wind, second <= 0 { second = 7.5; wind = 2.4; windWay = m.pos.x > 195 ? -1 : 1; if turn % 3 == 0 { windWay *= -1 }; events.append(.gust(windWay)) }
