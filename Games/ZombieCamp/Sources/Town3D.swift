@@ -13,7 +13,7 @@ final class Town3D {
     private struct Cell { let mid: SIMD3<Float>, reach: Float, from: Int, n: Int }
     private struct Lot { let vertices: MTLBuffer, indices: MTLBuffer, count: Int, items: MTLBuffer, cells: [Cell], shade: Bool, line: Bool }
     /// Đồ dùng chung cho mọi lần mở phố: dựng một lần rồi giữ lại.
-    final class Gear {
+    @MainActor final class Gear {
         let boxPaint, boxInk, boxShade, propPaint, propInk, propShade, bodyShade, soil, sign, flare: MTLRenderPipelineState
         let atlas: MTLTexture
         init?(_ lib: MTLLibrary, _ ink: Ink3D) {
