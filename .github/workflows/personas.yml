@@ -2,7 +2,7 @@
 name: Personas
 on:
   push:
-    paths: ["Games/**/Tests/personas/**", "Games/**/Tests/camp/**", "Games/**/camp.json", "Games/**/QuestLogic.swift", "Games/**/NightLogic.swift", "Games/**/Tests/night/**", "Games/**/Tests/world/**", "Games/**/WorldLogic.swift", ".github/workflows/personas.yml"]
+    paths: ["Games/**/Tests/personas/**", "Games/**/Tests/camp/**", "Games/**/camp.json", "Games/**/QuestLogic.swift", "Games/**/NightLogic.swift", "Games/**/Tests/night/**", "Games/**/Tests/world/**", "Games/**/WorldLogic.swift", "Games/**/RaidLogic.swift", ".github/workflows/personas.yml"]
 permissions:
   contents: read
 jobs:
@@ -52,6 +52,6 @@ jobs:
         run: |
           set -o pipefail
           cd Games/ZombieCamp
-          swiftc -O Sources/GameLogic.swift Sources/WorldLogic.swift Tests/world/main.swift -o /tmp/w 2>&1 | tee /tmp/b.log || { echo "::error::$(grep error: /tmp/b.log | head -12 | tr '\n' '|')"; exit 1; }
+          swiftc -O Sources/GameLogic.swift Sources/WorldLogic.swift Sources/RaidLogic.swift Tests/world/main.swift -o /tmp/w 2>&1 | tee /tmp/b.log || { echo "::error::$(grep error: /tmp/b.log | head -12 | tr '\n' '|')"; exit 1; }
           /tmp/w | tee /tmp/o.log
           for k in A B C D E; do echo "::notice title=$k::$(awk -v k="== $k." 'index($0,"== ")==1{f=index($0,k)==1} f' /tmp/o.log | tr '\n' '~')"; done
