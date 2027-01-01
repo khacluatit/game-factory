@@ -1,3 +1,30 @@
+Bản 0.8.8: chế độ mới, đánh căn cứ có lính và xe.
+
+- Vào Trại > Cài đặt > "Thử đánh căn cứ". Mọi thứ diễn ra ngay trên bản đồ.
+- Ba đội xe chở lính: Nồi, Xe Đạp, Ná. Chạm thẻ đội để hành quân, các đội ra vào liên tục.
+- Nhịp 11 mình bùng lửa: bắn nồi áp suất ngay lúc đó, rồi rút trước nhịp 14 để né đòn lớn của họ.
+- Chạm đất trống để dời trại lại gần địch, đường đi ngắn lại.
+- Hạ hết ba đội giữ trại trong 3 phút rưỡi là thắng. Ba trại: Dễ, Vừa, Khó. Chưa có thưởng, không đổi gì ở trại của bạn.
+
+Nhờ bạn để ý:
+1. Có hiểu lúc nào nên bắn, lúc nào nên rút không?
+2. Cho xe ra vào liên tục có cuốn không, hay bận tay quá?
+3. Thua xong có muốn phục thù không?
+
+Bản 0.8.7: trận đột kích làm lại từ cách chơi.
+
+- Vào Trại > Cài đặt > "Đánh thử trận đột kích".
+- Giữ và kéo để chạy, vuốt nhanh (hoặc nút Lăn né) để lăn. Vùng đỏ là đòn sắp nổ: ra khỏi đó.
+- Né được đòn của trưởng trại thì nó HỞ SƯỜN: dồn chiêu vào lúc đó, đòn nào cũng đau gấp 1,7.
+- Né sát nút và đánh trúng làm đầy Bùng Lửa. Đầy thì bấm để nổ quanh Minh.
+- Sáu trại sáu kiểu: xe tông, mưa trái cây, tàu chạy ngang, rừng tối có phục kích, gió và gỗ lăn, đèn quét.
+- Lúc giữ lửa, zombie kéo tới dập. Mỗi trận tối đa 3 sao.
+
+Nhờ bạn để ý:
+1. Trại nào vui nhất, trại nào chán nhất?
+2. Kéo để chạy và vuốt để lăn có theo ý tay không?
+3. Có lúc nào rối mắt, không biết phải làm gì không?
+
 Bản 0.8.6: đánh thử trận đột kích (bản nháp của Thế giới).
 
 - Vào Trại > Cài đặt > "Đánh thử trận đột kích". Chọn một trong 6 trại máy, chọn 3 người đi cùng Minh, chọn Dễ, Vừa hay Khó rồi xuất phát.
