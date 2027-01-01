@@ -18,7 +18,7 @@ enum SiegeRule {
     static let edge = 1.18
     /// Nhịp mình bùng lửa (11, 21, 31) và nhịp bên kia bùng lửa (14, 24, 34). Khoảng giữa là lúc nên rút.
     static let myFlare = 1, foeFlare = 4
-    static let flare = 6.0, foeFlareBlow = 7.0
+    static let flare = 6.0, foeFlareBlow = 12.0
     /// Nồi áp suất đầy sau chừng này nhịp; bắn ngay sau khi mình bùng lửa thì đau gấp rưỡi.
     static let charge = 6
     static let shot = 2.5, shotEdge = 1.5
