@@ -72,12 +72,12 @@ struct Site: Equatable {
     /// Phải chiếm một trong các điểm này trước.
     let after: [Int]
     static let all: [Site] = [
-        Site(id: 0, camp: .market, level: 1, star: 0, after: []), Site(id: 1, camp: .rail, level: 2, star: 0, after: []),
-        Site(id: 2, camp: .forest, level: 4, star: 0, after: [0, 1]), Site(id: 3, camp: .iron, level: 6, star: 0, after: [0, 1]),
-        Site(id: 4, camp: .market, level: 8, star: 0, after: [2, 3]), Site(id: 5, camp: .wind, level: 10, star: 1, after: [2, 3]),
-        Site(id: 6, camp: .rail, level: 12, star: 1, after: [4, 5]), Site(id: 7, camp: .light, level: 14, star: 1, after: [4, 5]),
-        Site(id: 8, camp: .forest, level: 16, star: 1, after: [6, 7]), Site(id: 9, camp: .iron, level: 18, star: 2, after: [6, 7]),
-        Site(id: 10, camp: .wind, level: 20, star: 2, after: [8, 9]), Site(id: 11, camp: .light, level: 23, star: 2, after: [8, 9]),
+        Site(id: 0, camp: .market, level: 1, star: 0, after: []), Site(id: 1, camp: .rail, level: 1, star: 0, after: []),
+        Site(id: 2, camp: .forest, level: 2, star: 0, after: [0, 1]), Site(id: 3, camp: .iron, level: 3, star: 0, after: [0, 1]),
+        Site(id: 4, camp: .market, level: 5, star: 0, after: [2, 3]), Site(id: 5, camp: .wind, level: 6, star: 0, after: [2, 3]),
+        Site(id: 6, camp: .rail, level: 8, star: 0, after: [4, 5]), Site(id: 7, camp: .light, level: 10, star: 1, after: [4, 5]),
+        Site(id: 8, camp: .forest, level: 12, star: 1, after: [6, 7]), Site(id: 9, camp: .iron, level: 14, star: 1, after: [6, 7]),
+        Site(id: 10, camp: .wind, level: 17, star: 1, after: [8, 9]), Site(id: 11, camp: .light, level: 20, star: 2, after: [8, 9]),
     ]
     /// Vòng sau cả bản đồ khó thêm, để không bao giờ hết việc.
     func holder(lap: Int) -> WorldCamp {
@@ -92,7 +92,7 @@ extension Temper {
         case .iron: return [9, 1, 8]
         case .market: return [2, 10, 0]
         case .rail: return [6, 5, 1]
-        case .forest: return [7, 3, 4]
+        case .forest: return [7, 8, 4]
         case .wind: return [0, 7, 3]
         case .light: return [12, 9, 11]
         }
@@ -159,18 +159,19 @@ final class RaidGame {
         add(side: 1, look: -2, role: nil, star: 0, at: Vec(x: 195, y: 215), hp: 330, damage: 17, range: 62, speed: 96, k: lead(camp.team))
         for (i, f) in camp.team.enumerated() { add(f, side: 1, at: Vec(x: [115, 275, 195][i % 3], y: i == 2 ? 130 : 235)) }
         let k = lead(camp.team)
-        let walls: [(Double, Double, Bool)]
+        // Chỗ đứng, có phải Hàng rào không (không thì là Tháp), máu. Số theo D17
+        let walls: [(Double, Double, Bool, Double)]
         switch camp.temper {
-        case .iron: walls = [(115, 420, true), (275, 420, true)]
-        case .market: walls = [(115, 400, true)]
-        case .rail: walls = [(115, 330, false), (275, 420, true)]
-        case .forest: walls = [(275, 360, false)]
+        case .iron: walls = [(115, 420, true, 315), (275, 420, true, 315)]
+        case .market: walls = [(115, 400, true, 546)]
+        case .rail: walls = [(115, 330, false, 260), (275, 420, true, 420)]
+        case .forest: walls = [(275, 360, false, 130)]
         case .wind: walls = []
-        case .light: walls = [(195, 330, false)]
+        case .light: walls = [(115, 330, false, 260), (275, 330, false, 260)]
         }
-        for w in walls { add(side: 1, look: w.2 ? -5 : -4, role: nil, star: 0, at: Vec(x: w.0, y: w.1), hp: w.2 ? 420 : 260, damage: w.2 ? 0 : 11, range: w.2 ? 0 : 165, speed: 0, k: k) }
+        for w in walls { add(side: 1, look: w.2 ? -5 : -4, role: nil, star: 0, at: Vec(x: w.0, y: w.1), hp: w.3, damage: w.2 ? 0 : 11, range: w.2 ? 0 : 165, speed: 0, k: k) }
         // Zombie ngủ gật giữa đường, đánh bất cứ ai lại gần
-        for i in 0..<(camp.temper == .forest ? 5 : 3) {
+        for i in 0..<(camp.temper == .forest || camp.temper == .wind ? 4 : 3) {
             add(side: 2, look: -3, role: nil, star: 0, at: Vec(x: 80 + Double.random(in: 0..<230, using: &rng), y: 520 - Double(i % 3) * 45), hp: 80, damage: 6, range: 40, speed: 42, k: k)
         }
     }
@@ -180,7 +181,7 @@ final class RaidGame {
         next += 1
     }
     private func add(_ f: Fighter, side: Int, at p: Vec, k extra: Double = 1) {
-        let b: (Double, Double, Double) = f.role == .strike ? (350, 28, 66) : f.role == .guardian ? (460, 19, 66) : (300, 19, 165)
+        let b: (Double, Double, Double) = f.role == .strike ? (420, 26, 66) : f.role == .guardian ? (500, 17, 66) : (360, 20, 165)
         add(side: side, look: f.look, role: f.role, star: f.star, at: p, hp: b.0, damage: b.1, range: b.2, speed: 98, k: WorldRule.might(f) * extra)
         units[units.count - 1].skillLeft = side == 0 ? 4 : 9
     }
@@ -212,15 +213,15 @@ final class RaidGame {
         case 1: for i in own { units[i].haste = 6 * k }; if three { blast(2, 1.8) }; if five { mend(0.16) }
         case 2: for i in own { units[i].rage = 6 * k }; if three { mend(0.08) }; if five { for i in own { units[i].haste = 4 } }
         case 3: blast(1, 4.2); if three { blast(2, 1.6) }; if five { hold(2, 1.6) }
-        case 4: for i in near { units[i].slow = 5 * k }; if three { hold(2, 1.2) }; if five { blast(5, 1.5) }
+        case 4: for i in near { units[i].slow = 5 * k }; blast(3, 1); if three { hold(2, 1.2) }; if five { blast(5, 1.5) }
         case 5: hold(3, 2 * k); if three { blast(3, 1.4) }; if five { guardAll(0.12) }
         case 6: for i in own { units[i].haste = 5 * k; if three { units[i].rage = 3 } }; if five { mend(0.12) }
         case 7: hold(2, 2.4 * k); blast(2, 1.2); if three { blast(2, 1.4) }; if five { hold(4, 2) }
         case 8: blast(3, 2 * k); if three { for i in near.prefix(3) { units[i].slow = 4 } }; if five { blast(4, 1.8) }
-        case 9: guardAll(0.20); if three { mend(0.07) }; if five { for i in own { units[i].rage = 4 } }
+        case 9: guardAll(0.12); if three { mend(0.042) }; if five { for i in own { units[i].rage = 4 } }
         case 10: mend(0.20); if three { guardAll(0.08) }; if five { for i in own { units[i].stun = 0; units[i].haste = 4 } }
         case 11: hold(3, 2.2 * k); if three { for i in own { units[i].haste = 3 } }; if five { blast(4, 1.6) }
-        default: hold(three ? 3 : 1, 1.8 * k); units[id].shield = u.maxHP * 0.3 * k; if five { guardAll(0.22) }   // Ủng dậm chân
+        default: hold(three ? 3 : 1, 1.44 * k); units[id].shield = u.maxHP * 0.24 * k; if five { guardAll(0.176) }   // Ủng dậm chân
         }
         units[id].skillLeft = Roster.cool[u.look % Roster.count]
         events.append(.skill(unit: id, look: u.look, star: u.star))
@@ -278,12 +279,28 @@ final class RaidGame {
                 _ = units[i].pos.move(to: u.home, step: pace * 0.6)
             }
         }
-        for u in units where u.side == 1 && u.look >= 0 && ready(u.id) && units[0..<4].contains(where: { $0.up && $0.pos.distance(to: u.pos) < 190 }) { useSkill(u.id) }
+        for u in units where u.side == 1 && u.look >= 0 && ready(u.id) && units.contains(where: { $0.side == 0 && $0.up && $0.pos.distance(to: u.pos) < 190 }) { useSkill(u.id) }
         let mine = units.contains { $0.side == 0 && $0.up && $0.pos.distance(to: Self.beacon) < 85 }
         let theirs = units.contains { $0.side == 1 && $0.up && $0.walks && $0.pos.distance(to: Self.beacon) < 120 }
         if mine, !theirs { flame = min(1, flame + dt / 7) }
         if flame >= 1 { result = true; events.append(.won) }
         else if time >= Self.length || !units.contains(where: { $0.side == 0 && $0.up }) { result = false; events.append(.lost) }
+    }
+}
+
+/// Người máy chơi giúp: nút Tự đánh và các lượt tự kiểm tra dùng chung, đi cùng luật với người chơi.
+struct RaidPilot {
+    private var rng: SeededRandom
+    private var wait = 0.0
+    init(seed: UInt64) { rng = SeededRandom(seed: seed &* 97 &+ 5) }
+    mutating func think(_ g: RaidGame, _ dt: Double) {
+        wait -= dt
+        guard wait <= 0, g.result == nil else { return }
+        wait = Double.random(in: 0.5...1.1, using: &rng)
+        let m = g.minh, foe = g.units.filter { $0.up && $0.side == 1 && $0.walks }.min { $0.pos.distance(to: m.pos) < $1.pos.distance(to: m.pos) }
+        let p = foe?.pos ?? RaidGame.beacon
+        g.move(to: Vec(x: p.x + Double.random(in: -10...10, using: &rng), y: p.y + 30))
+        if let f = foe, f.pos.distance(to: m.pos) < 200, let id = g.units.first(where: { $0.side == 0 && g.ready($0.id) })?.id { g.useSkill(id) }
     }
 }
 

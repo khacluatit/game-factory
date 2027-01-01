@@ -899,6 +899,7 @@ struct SettingsSheet: View {
                 sfxOff.toggle()
                 Sound.sfxOff = sfxOff
             }
+            BigButton(title: T("Đánh thử trận đột kích", "Try a raid battle"), fill: Theme.grass, height: 54, size: 20) { game.openRaid() }
             InkButton()
             BigButton(title: suit ? T("Áo Minh khi 3D: Người Giữ Lửa", "Minh's 3D outfit: Fire Keeper") : T("Áo Minh khi 3D: Thường", "Minh's 3D outfit: Normal"), fill: Theme.white, height: 54, size: 20) {
                 suit.toggle()

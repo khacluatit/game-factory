@@ -19,6 +19,8 @@ final class GameModel: ObservableObject {
     @Published var selectedSlot: Int?
     @Published var paused = false
     @Published var atHome = true
+    /// Trận đột kích đang mở (bản thử của Thế giới).
+    @Published private(set) var raid: RaidModel?
 
     private(set) var game: GameLogic
     private(set) var scene: CampScene
@@ -266,7 +268,7 @@ final class GameModel: ObservableObject {
 
     func tick(_ raw: Double) {
         let dt = raw * timeScale
-        guard !paused, !atHome, shot != "clear" else { return }
+        guard !paused, !atHome, raid == nil, shot != "clear" else { return }
         if CampModel.demo { demoStep(dt) }
         if autopilot, fighting {
             autoTimer -= dt
@@ -505,7 +507,17 @@ final class GameModel: ObservableObject {
 
     // MARK: - Dựng sẵn màn hình để chụp
 
+    func openRaid(shot name: String? = nil) {
+        camp.panel = nil
+        raid = RaidModel(shot: name) { [weak self] in
+            self?.raid = nil
+            self?.camp.wake()
+        }
+        if name == nil { Sound.music(.night, volume: 0.3) }
+    }
+
     private func setShot(_ name: String) {
+        if name.hasPrefix("raid") { openRaid(shot: name); return }
         if ["home", "settings", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night", "board", "book", "chapter", "talk", "radio", "night", "tree", "cook", "album"].contains(name) || name.hasPrefix("ftu") { return }
         stage = name == "sizes" || name == "fx" || name == "loot" || name == "prep" ? 0 : 7
         balance = camp.camp.battle(stage)
