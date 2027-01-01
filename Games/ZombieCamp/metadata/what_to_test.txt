@@ -1,3 +1,14 @@
+Bản 0.8.5: trận 3D làm lại hình và hiệu ứng.
+
+- Bật ở Trại > Cài đặt > "Hình trận đánh", hoặc Tạm dừng trong trận. Mặc định vẫn là 2D, luật chơi không đổi.
+- Trời tối dần khi zombie tới, lửa trại hắt sáng lên người và vật, trăng viền sáng sau lưng.
+- Mọi zombie, trùm và cảnh quanh trại giờ đều là khối 3D. Riêng đồng đội đi cùng vẫn là tranh.
+- Vung gậy có vệt lưỡi liềm, trúng đòn có chớp, tia lửa và bụi. Zombie trồi lên từ hố đất, gục thì tan thành hồn xanh. Trùm có vòng đỏ báo đúng vùng trúng đòn.
+
+Nhờ bạn để ý:
+1. Hình và hiệu ứng đã đã mắt chưa, chỗ nào còn rối hoặc che mất nhân vật?
+2. Số "fps" ở góc dưới bên trái lúc đông zombie là bao nhiêu? Chơi 10 phút máy có nóng không?
+
 Bản 0.8.4: cân lại tỉ lệ kích thước ở mọi màn, cả 2D lẫn 3D.
 
 - Trận đánh: Minh, đồng đội và zombie cùng một thang đo. Tháp gác cao hơn hẳn người, Hàng rào thấp hơn vai, Hắt Xì nhỏ con, Cà Kheo cao lêu nghêu, trùm to gấp rưỡi. Theo là trẻ con nên thấp hơn người lớn.

@@ -335,7 +335,8 @@ final class Actor {
     /// Loé trắng khi trúng đòn.
     func flash() {
         guard feel == .none else { return }
-        twin?.flash = 0.8
+        // Trùm ăn đòn liên tục: chỉ loé nhẹ để không trắng xoá
+        if let t = twin { t.flash = t.kind == .boss || t.kind == .market ? 0.28 : 0.6 }
         body.removeAction(forKey: "flash")
         body.colorBlendFactor = 0
         body.run(.sequence([.colorize(with: .white, colorBlendFactor: 0.75, duration: 0.03),
