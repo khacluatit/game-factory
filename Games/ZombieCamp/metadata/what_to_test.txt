@@ -1,3 +1,17 @@
+Bản 0.8.7: trận đột kích làm lại từ cách chơi.
+
+- Vào Trại > Cài đặt > "Đánh thử trận đột kích".
+- Giữ và kéo để chạy, vuốt nhanh (hoặc nút Lăn né) để lăn. Vùng đỏ là đòn sắp nổ: ra khỏi đó.
+- Né được đòn của trưởng trại thì nó HỞ SƯỜN: dồn chiêu vào lúc đó, đòn nào cũng đau gấp 1,7.
+- Né sát nút và đánh trúng làm đầy Bùng Lửa. Đầy thì bấm để nổ quanh Minh.
+- Sáu trại sáu kiểu: xe tông, mưa trái cây, tàu chạy ngang, rừng tối có phục kích, gió và gỗ lăn, đèn quét.
+- Lúc giữ lửa, zombie kéo tới dập. Mỗi trận tối đa 3 sao.
+
+Nhờ bạn để ý:
+1. Trại nào vui nhất, trại nào chán nhất?
+2. Kéo để chạy và vuốt để lăn có theo ý tay không?
+3. Có lúc nào rối mắt, không biết phải làm gì không?
+
 Bản 0.8.6: đánh thử trận đột kích (bản nháp của Thế giới).
 
 - Vào Trại > Cài đặt > "Đánh thử trận đột kích". Chọn một trong 6 trại máy, chọn 3 người đi cùng Minh, chọn Dễ, Vừa hay Khó rồi xuất phát.

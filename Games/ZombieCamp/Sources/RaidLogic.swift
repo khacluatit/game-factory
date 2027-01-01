@@ -141,8 +141,8 @@ final class RaidGame {
         add(side: 0, look: -1, at: Vec(x: 195, y: 760), hp: 600, damage: 22, range: 62, speed: 132, k: lead(mine) * extra)
         for (i, f) in mine.enumerated() { add(f, side: 0, at: Vec(x: [130, 260, 195][i % 3], y: 790), k: extra) }
         boss = units.count
-        add(side: 1, look: -2, at: Vec(x: 195, y: 215), hp: temper == .iron ? 560 : temper == .rail ? 860 : 760, damage: 17, range: 66, speed: 92, k: k)
-        for (i, f) in camp.team.enumerated() { add(f, side: 1, at: Vec(x: [115, 275, 195][i % 3], y: i == 2 ? 130 : 245), k: temper == .iron ? 0.8 : 0.9) }
+        add(side: 1, look: -2, at: Vec(x: 195, y: 215), hp: temper == .iron ? 520 : temper == .rail ? 860 : 760, damage: 17, range: 66, speed: 92, k: k)
+        for (i, f) in camp.team.enumerated() { add(f, side: 1, at: Vec(x: [115, 275, 195][i % 3], y: i == 2 ? 130 : 245), k: temper == .iron ? 0.7 : 0.9) }
         func wall(_ look: Int, _ x: Double, _ y: Double, _ hp: Double) { add(side: 1, look: look, at: Vec(x: x, y: y), hp: hp, damage: look == -4 ? 10 : 0, range: look == -4 ? 165 : 0, speed: 0, k: k) }
         switch temper {
         case .iron: wall(-5, 115, 420, 130); wall(-5, 275, 420, 130)

@@ -19,16 +19,24 @@ private final class RaidDoll {
     let walker: Bool
     private var mark: SKNode?
 
-    init(_ u: RaidUnit, captain: Int) {
+    init(_ u: RaidUnit, captain: Int, temper: Temper) {
         let mine = u.side == 0
+        // Trưởng trại Cầu Sắt và Chợ Nổi có hình riêng, các trại khác to hơn người thường
+        let chief = u.look == -2 ? (temper == .iron ? "gate" : temper == .market ? "market" : nil) : nil
         walker = u.walks
         switch u.look {
         case -1: actor = Actor("hero"); tall = 80; actor?.layout(scale: 80 / 106.5); art = .zero; body = actor!.body
         case -3: actor = Actor("sham"); tall = 74; actor?.layout(scale: 74 / 92.7); art = .zero; body = actor!.body
+        case -2 where chief != nil:
+            tall = chief == "gate" ? 118 : 126
+            actor = Actor(chief!)
+            actor?.layout(scale: tall / (chief == "gate" ? 116 : 166))
+            art = .zero
+            body = actor!.body
         default:
             actor = nil
-            let n = u.look == -4 ? "tower" : u.look == -5 ? "fence" : RaidArt.person(u.look == -2 ? captain : u.look)
-            let k: CGFloat = u.look == -4 ? 0.9 : u.look == -5 ? 0.88 : u.look == -2 ? 0.84 : u.look == Roster.boot ? 0.95 : 0.73
+            let n = u.look == -4 ? "tower" : u.look == -5 ? "fence" : u.look == -6 ? "a_10" : RaidArt.person(u.look == -2 ? captain : u.look)
+            let k: CGFloat = u.look == -4 ? 0.9 : u.look == -5 ? 0.88 : u.look == -6 ? 1.05 : u.look == -2 ? 1.02 : u.look == Roster.boot ? 0.95 : 0.73
             let t = Art.texture(n)
             art = CGSize(width: t.size().width * k, height: t.size().height * k)
             body = SKSpriteNode(texture: t, size: art)
@@ -40,7 +48,7 @@ private final class RaidDoll {
         let c = mine ? UIColor(red: 0.35, green: 0.68, blue: 0.26, alpha: 1) : UIColor(red: 0.84, green: 0.23, blue: 0.2, alpha: 1)
         if u.side != 2 && u.walks {
             // Vòng dưới chân: xanh là mình, đỏ là bên kia
-            let ring = SKShapeNode(ellipseOf: CGSize(width: 54, height: 22))
+            let ring = SKShapeNode(ellipseOf: u.look == -2 ? CGSize(width: 78, height: 32) : CGSize(width: 54, height: 22))
             ring.strokeColor = u.look == -1 ? UIColor(red: 1, green: 0.82, blue: 0.3, alpha: 1) : c
             ring.fillColor = ring.strokeColor.withAlphaComponent(0.28)
             ring.lineWidth = 3.5
@@ -74,7 +82,7 @@ private final class RaidDoll {
         shieldFill.xScale = min(1, max(0, CGFloat(u.shield / u.maxHP) * 3))
         bar.isHidden = quiet && u.hp >= u.maxHP
         if u.look == -4 || u.look == -5, u.hp < u.maxHP * 0.5 { body.texture = Art.texture(u.look == -4 ? "tower_hurt" : "fence_hurt") }
-        let m: Actor.Mood = u.stun > 0 ? .stun : u.slow > 0 ? .slow : .none
+        let m: Actor.Mood = u.stun > 0 || u.open > 0 ? .stun : u.slow > 0 ? .slow : .none
         if let a = actor { a.mood(m) } else if body.action(forKey: "flash") == nil {
             switch m {
             case .stun: body.color = UIColor(red: 1, green: 0.9, blue: 0.4, alpha: 1); body.colorBlendFactor = 0.45
@@ -186,6 +194,14 @@ final class RaidScene: SKScene {
     private let edge = SKSpriteNode(texture: Art.edge)
     private let mark = SKShapeNode(circleOfRadius: 15)
     private var dolls: [RaidDoll] = []
+    /// Vùng báo đòn đang hiện và thứ đang lao qua sân.
+    private var zones: [Int: (root: SKNode, grow: SKShapeNode)] = [:]
+    private var movers: [Int: [SKSpriteNode]] = [:]
+    private let light = SKShapeNode(), dark = SKSpriteNode()
+    private var eyes: [(Vec, SKSpriteNode)] = []
+    private let pad = SKShapeNode(circleOfRadius: 46), knob = SKShapeNode(circleOfRadius: 21)
+    private var finger: UITouch?, start = CGPoint.zero, began = 0.0, steering = false
+    private var breeze = 0.0
     private var was: [Vec] = [], drawn: [Vec] = []
     private var gone: Set<Int> = []
     private var off: [Vec] = []
@@ -270,7 +286,7 @@ final class RaidScene: SKScene {
         edge.alpha = 0.55
         addChild(edge)
         for u in g.units {
-            let d = RaidDoll(u, captain: m.captain)
+            let d = RaidDoll(u, captain: m.captain, temper: g.temper)
             d.root.position = at(u.pos)
             world.addChild(d.root)
             dolls.append(d)
@@ -278,6 +294,7 @@ final class RaidScene: SKScene {
         was = g.units.map { $0.pos }
         drawn = was
         off = was.map { _ in Vec(x: 0, y: 0) }
+        dressPerils(g)
         // Mở màn giữa chừng khi kiểm tra: ai đã gục thì không dựng lại
         for (i, u) in g.units.enumerated() where !u.up { gone.insert(i); dolls[i].root.isHidden = true }
         camY = g.minh.pos.y
@@ -285,6 +302,199 @@ final class RaidScene: SKScene {
     }
 
     override func didChangeSize(_ oldSize: CGSize) { super.didChangeSize(oldSize); if !dolls.isEmpty { place(0) } }
+
+    /// Đồ riêng của từng trại: đường ray, đèn quét, màn tối, bụi có mắt.
+    private func dressPerils(_ g: RaidGame) {
+        if g.temper == .rail {
+            for s in [-15.0, 15] {
+                let bar = SKSpriteNode(color: UIColor(red: 0.33, green: 0.35, blue: 0.42, alpha: 1), size: CGSize(width: 640, height: 5))
+                bar.position = at(Vec(x: 195, y: RaidGame.track + s))
+                bar.zPosition = -7
+                world.addChild(bar)
+            }
+            for i in 0..<20 {
+                let tie = SKSpriteNode(color: UIColor(red: 0.42, green: 0.3, blue: 0.2, alpha: 1), size: CGSize(width: 9, height: 46))
+                tie.position = at(Vec(x: -110 + Double(i) * 32, y: RaidGame.track))
+                tie.zPosition = -8
+                world.addChild(tie)
+            }
+        }
+        light.fillColor = UIColor(red: 1, green: 0.88, blue: 0.4, alpha: 0.34)
+        light.strokeColor = UIColor(red: 1, green: 0.8, blue: 0.3, alpha: 0.7)
+        light.lineWidth = 2
+        light.position = at(RaidGame.beacon)
+        light.zPosition = 6
+        world.addChild(light)
+        for b in g.bushes {
+            let n = SKSpriteNode(texture: Art.texture("w_eyes")), o = n.size
+            n.size = CGSize(width: o.width * 0.72, height: o.height * 0.72)
+            n.anchorPoint = CGPoint(x: 0.5, y: 0.06)
+            n.position = at(b)
+            n.zPosition = 10 + b.y / 10
+            world.addChild(n)
+            n.run(.repeatForever(.sequence([.wait(forDuration: 1.6, withRange: 1), .rotate(toAngle: 0.06, duration: 0.06), .rotate(toAngle: -0.06, duration: 0.08), .rotate(toAngle: 0, duration: 0.06)])))
+            eyes.append((b, n))
+        }
+        if g.temper == .forest {
+            dark.texture = Self.night
+            dark.size = CGSize(width: 1500, height: 1500)
+            dark.zPosition = 380
+            world.addChild(dark)
+        }
+        for n in [pad, knob] {
+            n.fillColor = UIColor(red: 1, green: 0.992, blue: 0.961, alpha: n === pad ? 0.2 : 0.75)
+            n.strokeColor = Art.ink.withAlphaComponent(0.6)
+            n.lineWidth = 3
+            n.zPosition = n === pad ? 700 : 701
+            n.isHidden = true
+            addChild(n)
+        }
+    }
+
+    /// Màn tối có một vùng sáng quanh Minh.
+    private static let night: SKTexture = {
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        return SKTexture(image: UIGraphicsImageRenderer(size: CGSize(width: 300, height: 300), format: f).image { c in
+            let k = [UIColor(red: 0.04, green: 0.06, blue: 0.12, alpha: 0).cgColor, UIColor(red: 0.04, green: 0.06, blue: 0.12, alpha: 0.3).cgColor, UIColor(red: 0.04, green: 0.06, blue: 0.12, alpha: 0.78).cgColor] as CFArray
+            guard let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: k, locations: [0.1, 0.17, 0.3]) else { return }
+            c.cgContext.drawRadialGradient(g, startCenter: CGPoint(x: 150, y: 150), startRadius: 0, endCenter: CGPoint(x: 150, y: 150), endRadius: 150, options: [.drawsAfterEndLocation])
+        })
+    }()
+
+    /// Zombie kéo tới giữa trận thì dựng thêm hình.
+    private func grow(_ g: RaidGame) {
+        while dolls.count < g.units.count {
+            let u = g.units[dolls.count], d = RaidDoll(u, captain: 1, temper: g.temper)
+            d.root.position = at(u.pos)
+            d.root.alpha = 0
+            d.root.run(.fadeIn(withDuration: 0.25))
+            world.addChild(d.root)
+            dolls.append(d)
+            drawn.append(u.pos)
+            off.append(Vec(x: 0, y: 0))
+            puff(at(u.pos), z: 205, 1.1)
+        }
+        while was.count < g.units.count { was.append(g.units[was.count].pos) }
+    }
+
+    // MARK: Đòn có báo trước
+
+    private func capsule(_ d: Danger, _ r: Double) -> CGPath {
+        let a = at(d.a), b = at(d.b)
+        if d.a == d.b { return CGPath(ellipseIn: CGRect(x: a.x - r, y: a.y - r, width: r * 2, height: r * 2), transform: nil) }
+        let p = CGMutablePath()
+        p.move(to: a)
+        p.addLine(to: b)
+        return p.copy(strokingWithWidth: r * 2, lineCap: .round, lineJoin: .round, miterLimit: 1)
+    }
+
+    private func show(_ d: Danger) {
+        let root = SKNode(), red = UIColor(red: 0.95, green: 0.22, blue: 0.14, alpha: 1)
+        root.zPosition = 3
+        let base = SKShapeNode(path: capsule(d, d.r))
+        base.fillColor = red.withAlphaComponent(0.2)
+        base.strokeColor = red
+        base.lineWidth = 3.5
+        root.addChild(base)
+        let fill = SKShapeNode()
+        fill.fillColor = red.withAlphaComponent(0.38)
+        fill.strokeColor = .clear
+        fill.zPosition = 0.1
+        root.addChild(fill)
+        world.addChild(root)
+        zones[d.id] = (root, fill)
+        if d.kind == .fruit {
+            // Trái cây rơi từ trên xuống đúng lúc nổ
+            let n = SKSpriteNode(texture: Art.texture("i_food")), p = at(d.a)
+            n.size = CGSize(width: 52, height: 52)
+            n.position = CGPoint(x: p.x, y: p.y + 420)
+            n.zPosition = 395
+            world.addChild(n)
+            let fall = SKAction.move(to: p, duration: max(0.05, d.warn - d.t))
+            fall.timingMode = .easeIn
+            n.run(.sequence([.group([fall, .rotate(byAngle: 9, duration: d.warn)]), .removeFromParent()]))
+        }
+    }
+
+    private func strike(_ d: Danger) {
+        zones.removeValue(forKey: d.id)?.root.run(.sequence([.fadeOut(withDuration: d.run > 0 ? d.run : 0.12), .removeFromParent()]))
+        let p = at(d.b)
+        switch d.kind {
+        case .slam, .dash:
+            fx("fx_crack", at: p, z: 4, 0.6, d.kind == .slam ? 2.1 : 1.1, 0.9)
+            for i in 0..<8 { let a = CGFloat(i) * .pi / 4; puff(CGPoint(x: p.x + cos(a) * CGFloat(d.r) * 0.7, y: p.y + sin(a) * CGFloat(d.r) * 0.45), z: 205, 1.4) }
+            shake(9, 0.32)
+        case .fruit:
+            fx("fx_ko", at: CGPoint(x: p.x, y: p.y + 12), z: 206, 0.4, 1.0, 0.3)
+            for _ in 0..<4 { ember(CGPoint(x: p.x, y: p.y + 14)) }
+            shake(3, 0.15)
+        case .snare:
+            fx("x_thorn", at: CGPoint(x: p.x, y: p.y + 16), z: 206, 0.3, 1.2, 0.7)
+        case .gate, .train, .log:
+            let name = d.kind == .gate ? "w_car" : d.kind == .train ? "w_bus" : "w_log"
+            movers[d.id] = (0..<(d.kind == .train ? 2 : 1)).map { _ in
+                let n = SKSpriteNode(texture: Art.texture(name)), o = n.size, k: CGFloat = d.kind == .train ? 130 / o.width : d.kind == .gate ? 108 / o.width : 72 / o.width
+                n.size = CGSize(width: o.width * k, height: o.height * k)
+                n.zPosition = 207
+                if d.kind == .log { n.run(.repeatForever(.rotate(byAngle: -14, duration: 1))) }
+                world.addChild(n)
+                return n
+            }
+            shake(d.kind == .log ? 2 : 7, 0.4)
+        }
+    }
+
+    /// Mỗi khung hình: vùng đỏ đầy dần, xe và tàu chạy, đèn quét, gió, bóng tối.
+    private func perils(_ g: RaidGame, _ dt: Double) {
+        let ahead = model?.blend ?? 0
+        for d in g.dangers {
+            if zones[d.id] == nil, !d.live { show(d) }
+            if let z = zones[d.id], !d.live { z.grow.path = capsule(d, max(1, d.r * min(1, (d.t + ahead * 0.05) / d.warn))) }
+            guard let m = movers[d.id] else { continue }
+            let t = min(1, max(0, (d.t + ahead * 0.05 - d.warn) / max(0.01, d.run))), h = at(Vec(x: d.a.x + (d.b.x - d.a.x) * t, y: d.a.y + (d.b.y - d.a.y) * t))
+            let way: CGFloat = d.b.x < d.a.x ? -1 : 1
+            for (i, n) in m.enumerated() {
+                n.position = d.kind == .train ? CGPoint(x: h.x - way * (50 + CGFloat(i) * 118), y: h.y + 14) : CGPoint(x: h.x, y: h.y + 10)
+                if d.kind == .train { n.xScale = abs(n.xScale) * -way }
+            }
+            if Int(clock * 30) % 2 == 0 { puff(CGPoint(x: h.x + .random(in: -20...20), y: h.y - 6), z: 204, 1) }
+        }
+        let alive = Set(g.dangers.map { $0.id })
+        for (k, m) in movers where !alive.contains(k) { m.forEach { $0.run(.sequence([.fadeOut(withDuration: 0.15), .removeFromParent()])) }; movers[k] = nil }
+        for (k, z) in zones where !alive.contains(k) { z.root.removeFromParent(); zones[k] = nil }
+        if let b = g.beam {
+            let p = CGMutablePath(), l = 760.0
+            p.move(to: .zero)
+            for a in [b.angle - b.half, b.angle + b.half] { p.addLine(to: CGPoint(x: sin(a) * l, y: -cos(a) * l)) }
+            p.closeSubpath()
+            light.path = p
+            light.isHidden = false
+        } else { light.isHidden = true }
+        if g.temper == .forest { dark.position = CGPoint(x: drawn[0].x, y: -drawn[0].y + 30) }
+        if g.wind > 0 {
+            breeze -= dt
+            if breeze <= 0 {
+                breeze = 0.05
+                let n = SKSpriteNode(color: UIColor(white: 1, alpha: 0.55), size: CGSize(width: .random(in: 40...95), height: 3)), w = CGFloat(g.windWay)
+                n.position = CGPoint(x: w > 0 ? -60 : 450, y: -CGFloat.random(in: 90...800))
+                n.zPosition = 300
+                world.addChild(n)
+                n.run(.sequence([.moveBy(x: w * 560, y: -30, duration: 0.55), .removeFromParent()]))
+            }
+        }
+    }
+
+    /// Minh lăn: xoay một vòng, để lại bóng mờ.
+    func tumble() {
+        guard let a = dolls.first?.actor, let g = game else { return }
+        let way: CGFloat = dolls[0].facing < 0 ? 1 : -1
+        a.root.removeAction(forKey: "roll")
+        a.root.zRotation = 0
+        a.root.run(.sequence([.group([.rotate(byAngle: way * 2 * .pi, duration: 0.28), .sequence([.moveBy(x: 0, y: 14, duration: 0.14), .moveBy(x: 0, y: -14, duration: 0.14)])]), .run { a.root.zRotation = 0; a.root.position = .zero }]), withKey: "roll")
+        for i in 0..<4 { world.run(.sequence([.wait(forDuration: Double(i) * 0.06), .run { [weak self] in guard let self = self else { return }; self.puff(CGPoint(x: self.drawn[0].x, y: -self.drawn[0].y + 4), z: 9, 1.1) }])) }
+        _ = g
+    }
 
     /// Nhớ chỗ cũ ngay trước mỗi bước luật để vẽ mượt giữa hai bước.
     func remember() { if let g = game { was = g.units.map { $0.pos } } }
@@ -304,6 +514,8 @@ final class RaidScene: SKScene {
     private func draw(_ m: RaidModel, _ dt: Double) {
         guard let g = game else { return }
         clock += dt
+        grow(g)
+        perils(g, dt)
         spread(g, dt)
         let k = m.blend
         for (i, u) in g.units.enumerated() where !gone.contains(i) {
@@ -314,7 +526,7 @@ final class RaidScene: SKScene {
             d.root.position = CGPoint(x: p.x + off[i].x, y: -p.y - off[i].y)
             d.root.zPosition = 10 + CGFloat(p.y + off[i].y) / 10 + CGFloat(i) * 0.003
             d.refresh(u)
-            d.update(CGFloat(dt), moved: moved, look: u.look, stunned: u.stun > 0)
+            d.update(CGFloat(dt), moved: moved, look: u.look, stunned: u.stun > 0 || u.open > 0)
             if i == 0 {
                 stepDust += moved
                 if stepDust > 41 { stepDust = 0; puff(CGPoint(x: p.x, y: -p.y + 2), z: d.root.zPosition - 0.6, 0.5); Sound.play("step", volume: 0.3) }
@@ -392,6 +604,7 @@ final class RaidScene: SKScene {
 
     func apply(_ events: [RaidEvent]) {
         guard !dolls.isEmpty, let g = game else { return }
+        grow(g)
         var casting: Set<Int> = []
         for case .skill(let id, _, _) in events { casting.insert(id) }
         for e in events {
@@ -433,7 +646,42 @@ final class RaidScene: SKScene {
                 dolls[i].wake()
                 fx("fx_shine", at: chest(i), z: 230, 0.5, 1.6, 0.5)
             case .skill(let id, let look, _): cast(id, look)
-            case .counter: shake(5, 0.3)
+            case .danger(let d): if zones[d.id] == nil { show(d) }
+            case .strike(let d): strike(d)
+            case .sting(let i, let n, _):
+                dolls[i].flash()
+                number("-\(n)", CGPoint(x: chest(i).x, y: chest(i).y + 34), UIColor(red: 1, green: 0.42, blue: 0.34, alpha: 1), i == 0 ? 26 : 18)
+                if i == 0 { shake(8, 0.3); model?.bite(0.07); Sound.hurtHaptic() }
+            case .dodge:
+                word(T("NÉ ĐẸP!", "NICE DODGE!"), CGPoint(x: dolls[0].root.position.x, y: dolls[0].root.position.y + 112), true)
+                fx("fx_shine", at: chest(0), z: 230, 0.5, 1.5, 0.45)
+            case .opened(let i):
+                word(T("HỞ SƯỜN!", "OPEN!"), CGPoint(x: dolls[i].root.position.x, y: dolls[i].root.position.y + dolls[i].tall + 24), true)
+                for k in 0..<3 {
+                    let n = SKSpriteNode(texture: Art.texture("star_on"))
+                    n.size = CGSize(width: 20, height: 20)
+                    n.zPosition = 185
+                    dolls[i].root.addChild(n)
+                    let c = CGPath(ellipseIn: CGRect(x: -26, y: dolls[i].tall - 2, width: 52, height: 18), transform: nil)
+                    n.run(.sequence([.wait(forDuration: Double(k) * 0.3), .repeat(.follow(c, asOffset: false, orientToPath: false, duration: 0.9), count: 2), .removeFromParent()]))
+                }
+            case .burst:
+                let p = dolls[0].root.position
+                wave(p, UIColor(red: 1, green: 0.5, blue: 0.12, alpha: 1), 250)
+                fx("x_flame", at: CGPoint(x: p.x, y: p.y + 40), z: 300, 0.6, 2.6, 0.7)
+                word(T("BÙNG LỬA!", "BLAZE!"), CGPoint(x: p.x, y: p.y + 120), true)
+                for _ in 0..<16 { ember(CGPoint(x: p.x, y: p.y + 30)) }
+                kick = 0.6
+                model?.bite(0.12)
+                shake(11, 0.4)
+            case .ambush(let n):
+                if eyes.indices.contains(n) { let e = eyes.remove(at: n); for _ in 0..<3 { puff(e.1.position, z: 206, 1.4) }; e.1.run(.sequence([.group([.scale(to: 1.3, duration: 0.1), .fadeOut(withDuration: 0.2)]), .removeFromParent()])) }
+                shake(5, 0.2)
+            case .gust: shake(3, 0.4)
+            case .brew(let i):
+                fx("fx_smoke", at: CGPoint(x: dolls[i].root.position.x, y: dolls[i].root.position.y + 44), z: 210, 0.4, 1, 0.8, rise: 24)
+                for (k, u) in g.units.enumerated() where u.side == 1 && u.up && u.walks { icon("heart", over: k) }
+            case .horde: shake(5, 0.35)
             case .won:
                 for i in 0..<14 { ember(CGPoint(x: fire.position.x + CGFloat(i - 7) * 5, y: fire.position.y + 40)) }
                 fx("fx_shine", at: CGPoint(x: fire.position.x, y: fire.position.y + 40), z: 300, 0.6, 3, 0.9)
@@ -451,7 +699,7 @@ final class RaidScene: SKScene {
         let q = chest(i)
         if !gone.contains(i) { dolls[i].flash(); dolls[i].knock(d, skill ? 1.7 : hero ? 1.2 : 0.7) }
         fx(skill ? "fx_ko" : "fx_impact", at: skill ? q : CGPoint(x: q.x + d.dx * 10, y: q.y), z: 206, 0.4, skill ? 1.15 : hero ? 0.95 : 0.6, skill ? 0.26 : 0.16, angle: skill ? .random(in: -0.4...0.4) : atan2(d.dy, abs(d.dx)) * (d.dx < 0 ? -1 : 1), mirror: !skill && d.dx < 0)
-        if look == -5 || look == -4 { plank(q); Sound.play("wood", volume: 0.5) } else { Sound.play(hero || skill ? "hit" : "bhit", volume: hero || skill ? 0.8 : 0.35) }
+        if look <= -4 { plank(q); Sound.play("wood", volume: 0.5) } else { Sound.play(hero || skill ? "hit" : "bhit", volume: hero || skill ? 0.8 : 0.35) }
         if mine { number("\(damage)", CGPoint(x: q.x, y: q.y + 34), strong || skill ? UIColor(red: 1, green: 0.72, blue: 0.2, alpha: 1) : UIColor(red: 1, green: 0.95, blue: 0.75, alpha: 1), strong || skill ? 25 : hero ? 21 : 17) }
         else if i == 0 { number("-\(damage)", CGPoint(x: q.x, y: q.y + 34), UIColor(red: 1, green: 0.5, blue: 0.42, alpha: 1), 18); shake(1.5, 0.1) }
         if hero || skill { model?.bite(skill ? 0.06 : 0.03); shake(skill ? 5 : 1.8, skill ? 0.22 : 0.12) }
@@ -483,6 +731,8 @@ final class RaidScene: SKScene {
         for s in [-16, 18] as [CGFloat] { puff(CGPoint(x: p.x + s, y: p.y), z: 205, 0.8) }
         Sound.play("ko", volume: u.side == 0 ? 0.9 : 0.7)
         if i == 0 { Sound.hurtHaptic() }
+        // Hạ trưởng trại là khoảnh khắc lớn
+        if u.look == -2 { model?.bite(0.22); shake(12, 0.5); kick = 0.7; word(T("HẠ TRƯỞNG TRẠI!", "CAPTAIN DOWN!"), CGPoint(x: p.x, y: p.y + 130), true); fx("fx_ko", at: CGPoint(x: p.x, y: p.y + 50), z: 310, 0.5, 2.2, 0.5) }
     }
 
     /// Chiêu: mỗi kiểu một dấu hiệu riêng để nhìn là biết.
@@ -617,7 +867,36 @@ final class RaidScene: SKScene {
         mark.run(.scale(to: 1, duration: 0.15))
         _ = g
     }
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { if let t = touches.first { go(t) } }
-    /// Giữ và kéo cũng dẫn được Minh, tiện khi chơi một tay.
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { if let t = touches.first { go(t) } }
+    /// Chạm rồi kéo: cần điều khiển hiện ngay dưới ngón tay. Chạm nhẹ: đi tới đó. Vuốt nhanh: lăn né.
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard finger == nil, let t = touches.first else { return }
+        finger = t
+        start = t.location(in: self)
+        began = t.timestamp
+        steering = false
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let t = finger, touches.contains(t) else { return }
+        let p = t.location(in: self), dx = p.x - start.x, dy = p.y - start.y, l = hypot(dx, dy)
+        guard l > 9 else { if steering { model?.steer(Vec(x: 0, y: 0)) }; return }
+        steering = true
+        let k = min(1, l / 42) / l
+        model?.steer(Vec(x: Double(dx * k), y: Double(-dy * k)))
+        // Ngón tay đi xa thì cần chạy theo, đổi hướng luôn nhạy
+        if l > 62 { start = CGPoint(x: p.x - dx / l * 62, y: p.y - dy / l * 62) }
+        pad.isHidden = false
+        knob.isHidden = false
+        pad.position = start
+        knob.position = CGPoint(x: start.x + dx * k * 40, y: start.y + dy * k * 40)
+        mark.isHidden = true
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let t = finger, touches.contains(t) else { return }
+        let p = t.location(in: self), dx = p.x - start.x, dy = p.y - start.y
+        model?.steer(nil)
+        if t.timestamp - began < 0.24, hypot(dx, dy) > 34 { model?.roll(Vec(x: Double(dx), y: Double(-dy))) } else if !steering { go(t) }
+        lift()
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { model?.steer(nil); lift() }
+    private func lift() { finger = nil; steering = false; pad.isHidden = true; knob.isHidden = true }
 }
