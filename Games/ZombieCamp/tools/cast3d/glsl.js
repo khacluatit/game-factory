@@ -18,7 +18,7 @@ vec3 lit(vec3 base,vec3 n,vec3 p,float h,float hero){
   vec3 day=base*mix(vec3(.62,.64,.82),vec3(1.14,1.1,1.),smoothstep(-.03,.05,s-.14+k*.25));
   day*=1.+.16*smoothstep(.72,.78,s);
   float m=smoothstep(0.,.07,dot(n,normalize(vec3(-.5,.8,-.1)))-.35+k*.2);
-  vec3 dark=base*(vec3(.13,.20,.42)*(1.+.75*hero)+vec3(.15,.27,.55)*m*(1.+.3*hero));
+  vec3 dark=base*(vec3(.13,.20,.42)*(1.+1.25*hero)+vec3(.15,.27,.55)*m*(1.+.3*hero));
   vec3 to=fire.xyz-p; float d=max(length(to),.01),a=pow(max(0.,1.-d/19.),1.7)*fire.w;
   dark+=base*vec3(1.55,.74,.25)*a*(.10+.95*smoothstep(-.04,.1,dot(n,to/d)+k*.25));
   return mix(day,dark,night)+lamps(base,n,p); }

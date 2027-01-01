@@ -97,11 +97,12 @@ PY
   if [[ -n "${SHOT_VIDEO:-}" ]]; then
     for v in $SHOT_VIDEO; do
       lim 30 xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+      sleep 3
       lim 90 xcrun simctl launch "$UDID" "$BUNDLE_ID" -shot "$v" ${SHOT_ARGS:-} -ink3DStat 1 -AppleLanguages "(vi)" -AppleLocale vi >/dev/null || true
       sleep "${SHOT_VIDEO_LEAD:-4}"
       xcrun simctl io "$UDID" recordVideo --codec h264 --force "$LOUT/clip_$v.mp4" & REC=$!
       sleep "${SHOT_VIDEO_LEN:-16}"; kill -INT $REC; wait $REC || true
-      echo "::notice title=$v::$(xcrun simctl spawn "$UDID" defaults read "$BUNDLE_ID" ink3DNote 2>/dev/null || echo 'không có số đo')"
+      echo "::notice title=$v::$(defaults read "$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)/Library/Preferences/$BUNDLE_ID" ink3DNote 2>/dev/null || echo 'không có số đo')"
     done
     ls -la "$LOUT"
   fi

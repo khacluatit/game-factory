@@ -28,7 +28,7 @@ static float3 lit(constant Uni& u,float3 base,float3 n,float3 p,float h,float he
   float3 day=base*mix(float3(.62,.64,.82),float3(1.14,1.1,1.),ss(-.03,.05,s-.14+k*.25));
   day*=1.+.16*ss(.72,.78,s);
   float m=ss(0.,.07,dot(n,normalize(float3(-.5,.8,-.1)))-.35+k*.2);
-  float3 dark=base*(float3(.13,.20,.42)*(1.+.75*hero)+float3(.15,.27,.55)*m*(1.+.3*hero));
+  float3 dark=base*(float3(.13,.20,.42)*(1.+1.25*hero)+float3(.15,.27,.55)*m*(1.+.3*hero));
   float3 to=fire.xyz-p; float d=max(length(to),.01),a=pow(max(0.,1.-d/19.),1.7)*fire.w;
   dark+=base*float3(1.55,.74,.25)*a*(.10+.95*ss(-.04,.1,dot(n,to/d)+k*.25));
   return mix(day,dark,night)+lamps(u,base,n,p); }

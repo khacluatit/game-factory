@@ -126,22 +126,22 @@ final class Spark3D {
     }
     /// Trúng đòn: chớp, tia lửa theo hướng đánh, bụi dưới chân.
     func hit(_ p: SIMD3<Float>, dir: SIMD2<Float>, k: Float) {
-        add(Bit(look: .star, p: p, size: 0.95 * k, grow: 2.2 * k, life: 0.17, rot: r(0, 6), cover: 0.95))
+        add(Bit(look: .star, p: p, size: 0.66 * k, grow: 1.8 * k, life: 0.17, rot: r(0, 6), cover: 0.95))
         glow(p, 2.6 * k, SIMD4(1, 0.45, 0.1, 0.32), life: 0.2)
         sparks(p, 12, dir: dir, wide: 0.9, power: 9 * k)
         dust(SIMD3(p.x, 0, p.z), 5, spread: 0.8 * k, size: 0.42 * k)
         chips(SIMD3(p.x, 0.1, p.z), 4, tint: Self.soil, power: 2.8, size: 0.09)
-        lamp(p + SIMD3(0, 0.2, 0.8), SIMD3(1.5, 0.75, 0.25), 6.5, 1.1, 0.24)
+        lamp(p + SIMD3(0, 0.2, 0.8), SIMD3(1.5, 0.75, 0.25), 6, 0.75, 0.24)
     }
     /// Hạ gục: nổ to hơn, có vòng sóng.
     func kill(_ p: SIMD3<Float>, k: Float) {
-        add(Bit(look: .star, p: p, size: 1.35 * k, grow: 3.4 * k, life: 0.24, rot: r(0, 6), cover: 0.95))
-        glow(p, 4 * k, SIMD4(1, 0.45, 0.1, 0.35), life: 0.3)
+        add(Bit(look: .star, p: p, size: 0.8 * k, grow: 3 * k, life: 0.22, rot: r(0, 6), cover: 0.95))
+        glow(p, 3.4 * k, SIMD4(1, 0.45, 0.1, 0.2), life: 0.3)
         sparks(p, 22, dir: SIMD2(0, 1), wide: 3.1, power: 11 * k)
         ring(p, to: 2.3 * k, SIMD4(1.4, 0.7, 0.2, 0.9), life: 0.4)
         dust(SIMD3(p.x, 0, p.z), 9, spread: 1.3 * k, size: 0.55 * k, life: 0.75)
         chips(SIMD3(p.x, 0.1, p.z), 7, tint: Self.soil, power: 3.6, size: 0.11)
-        lamp(p + SIMD3(0, 0.3, 1), SIMD3(1.5, 0.75, 0.25), 9, 1.4, 0.35)
+        lamp(p + SIMD3(0, 0.3, 1), SIMD3(1.5, 0.75, 0.25), 8, 0.85, 0.35)
     }
     /// Zombie trồi lên: hố đất, đất bắn, ánh xanh dưới hố.
     func rise(_ p: SIMD3<Float>, k: Float) {
