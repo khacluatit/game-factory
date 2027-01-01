@@ -54,7 +54,7 @@ final class SiegeModel: ObservableObject {
         war = w
         pilot = WarPilot(seed: seed)
         // Trong game máy đánh giúp không tự dời trại: mức Khó vẫn cần người
-        if shot == nil { pilot.near = false; auto = false }
+        if shot == nil { pilot.near = false; pilot.miss = 0.3; auto = false }
         scene = SiegeScene.make()
         scene.war = w
         scene.model = self
@@ -89,7 +89,7 @@ final class SiegeModel: ObservableObject {
     private func say(_ t: String, _ s: Double = 1.8) { banner = t; bannerLeft = s }
     private func note(_ e: WarEvent) {
         switch e {
-        case .set(let i): say(T("Đội \(i + 1) đã xuất phát", "Squad \(i + 1) is on its way"), 1.3)
+        case .set(let i): say(T("\(Arm.allCases[i].name) đã xuất phát", "\(Arm.allCases[i].name) are on their way"), 1.3)
         case .aid(let n): if bannerLeft <= 0 { say(T("Trại bạn giúp chữa \(n) thương binh", "Allies patched up \(n) wounded"), 1.3) }
         case .moved: say(T("Đã dời trại, đường đi còn \(Int((war?.march ?? 0).rounded(.up))) giây", "Camp moved, trips now \(Int((war?.march ?? 0).rounded(.up)))s"))
         case .beat(_, .flare): flares += 1
@@ -189,7 +189,15 @@ private struct ArmIcon: View {
     let arm: Arm
     var foe = false
     var size: CGFloat = 30
-    var body: some View { Image(uiImage: UIImage(cgImage: SiegeArt.unit(arm, foe: foe).cgImage())).resizable().scaledToFit().frame(width: size, height: size) }
+    private static var cache: [Int: UIImage] = [:]
+    private var image: UIImage {
+        let k = arm.rawValue * 2 + (foe ? 1 : 0)
+        if let i = Self.cache[k] { return i }
+        let i = UIImage(cgImage: SiegeArt.unit(arm, foe: foe).cgImage())
+        Self.cache[k] = i
+        return i
+    }
+    var body: some View { Image(uiImage: image).resizable().scaledToFit().frame(width: size, height: size) }
 }
 
 private struct SiegePick: View {
@@ -257,7 +265,7 @@ private struct SiegePlay: View {
                     Spacer()
                     if siege.stage == .war {
                         if siege.place != nil { BigButton(title: T("Dời trại tới đây", "Move camp here"), height: 50, size: 20) { siege.move() }.padding(.horizontal, 60) }
-                        if siege.hud.fighting { fight } else { quiet }
+                        if siege.hud.fighting { fight } else if siege.war?.result == nil { quiet }
                         cards
                     }
                 }

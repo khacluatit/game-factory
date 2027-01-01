@@ -54,10 +54,11 @@ func war(_ g: Double, _ set: (inout WarPilot) -> Void, _ seed: UInt64) -> (won: 
 }
 let hands: [(String, (inout WarPilot) -> Void)] = [
     ("lieu, lua bua, o xa", { $0.smart = false; $0.out = false; $0.shot = false; $0.near = false }), ("lieu, lua bua, doi trai sat", { $0.smart = false; $0.out = false; $0.shot = false }),
+    ("nut Tu danh trong game", { $0.near = false; $0.miss = 0.3 }), ("nut Tu danh, trai da doi", { $0.miss = 0.3 }),
     ("lieu, khac che, ban xe", { $0.out = false }), ("rut, lua bua", { $0.smart = false; $0.shot = false }), ("rut, khac che", { $0.shot = false }), ("du ca", { _ in }), ("du ca, o xa", { $0.near = false })]
 for h in hands {
     var line = h.0 + ":"
-    for g in [1.0, 1.2, 1.4, 1.6, 1.8, 2.0] { let x = (0..<120).map { war(g, h.1, UInt64($0 + 1)) }; line += " x\(g) \(x.filter { $0.won }.count * 100 / 120)% \(Int(x.map { $0.time }.reduce(0, +) / 120))s \(x.map { $0.trips }.reduce(0, +) / 120) chuyen |" }
+    for g in [1.0, 1.15, 1.35, 1.5, 1.6, 1.8] { let x = (0..<120).map { war(g, h.1, UInt64($0 + 1)) }; line += " x\(g) \(x.filter { $0.won }.count * 100 / 120)% \(Int(x.map { $0.time }.reduce(0, +) / 120))s \(x.map { $0.trips }.reduce(0, +) / 120) chuyen |" }
     print(line)
 }
 do {
@@ -88,6 +89,15 @@ do {
     while (w.trip?.beat ?? 0) < 11 { w.step(0.05) }
     _ = w.drain(); w.shoot(); w.retreat()
     var hit = false; for e in w.drain() { if case .beat(_, .shot(_, let s)) = e { hit = s } }
+    var wins = 0, guns = 0
+    for k in 1...40 {
+        let w = SiegeWar(grit: 1.0, seed: UInt64(k)); var p = WarPilot(seed: UInt64(k)); p.shot = false
+        while w.result == nil {
+            p.think(w, 0.05); w.step(0.05); _ = w.drain()
+            if let t = w.trip, t.squad == 2, t.foe.count < 12, t.loaded { w.shoot(); let e = w.drain(); if w.result == true { guns += 1; wins += e.filter { $0 == .won }.count; w.shoot(); w.retreat(); w.step(0.05); wins += w.drain().count } }
+        }
+    }
+    check(guns > 0 && wins == guns, "ban noi ha doi cuoi: thang dung mot lan (\(guns) tran)")
     check(hit && w.trip == nil && w.convoys[0].phase == .back, "ban roi rut lien tay: noi van no trung ho suon")
 }
 if bad > 0 { exit(1) }

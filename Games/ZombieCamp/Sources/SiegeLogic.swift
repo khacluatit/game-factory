@@ -335,6 +335,8 @@ final class SiegeWar {
 /// Người máy chơi giúp: dùng cho nút Tự đánh và các lượt tự kiểm tra.
 struct WarPilot {
     var smart = true, out = true, shot = true, near = true
+    /// Phần trăm lúc cần bắn hay rút mà máy lỡ nhịp.
+    var miss = 0.0
     private var wait = 0.0
     private var rng: SeededRandom
     init(seed: UInt64) { rng = SeededRandom(seed: seed &* 13 &+ 3) }
@@ -344,6 +346,7 @@ struct WarPilot {
         wait = Double.random(in: 0.25...0.5, using: &rng)
         if near, w.time < 1, w.canMove { w.move(to: Vec(x: 195, y: w.foeSpot.y + 300)) }
         if let t = w.trip {
+            if miss > 0, t.exit, Double.random(in: 0..<1, using: &rng) < miss { wait = 2.2; return }
             if shot, t.loaded, t.open { w.shoot() }
             if out, w.trip === t, t.exit, !shot || t.charge < SiegeRule.charge { w.retreat() }
         }
