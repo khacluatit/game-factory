@@ -198,6 +198,8 @@ final class SiegeWar {
     static let mend = 5.0, regrow = 4.0, aidEvery = 7.0, aid = 20.0
     /// Giây đi mỗi 100 đơn vị bản đồ.
     static let road = 1.05
+    /// Dời trại gần nhất tới mức này, chừa chỗ cho hai bên đánh nhau.
+    static let closest = 295.0
     let foeSpot: Vec
     private(set) var home: Vec
     private(set) var convoys: [Convoy]
@@ -240,7 +242,7 @@ final class SiegeWar {
     }
     /// Dời trại sát địch: chuyến đi ngắn lại. Chỉ dời khi mọi đội đang ở nhà.
     @discardableResult func move(to p: Vec) -> Bool {
-        guard canMove, p.distance(to: foeSpot) > 120 else { return false }
+        guard canMove, p.distance(to: foeSpot) >= Self.closest else { return false }
         home = p
         moveWait = 20
         events.append(.moved)
@@ -323,7 +325,7 @@ struct WarPilot {
         wait -= dt
         guard wait <= 0, w.result == nil else { return }
         wait = Double.random(in: 0.25...0.5, using: &rng)
-        if near, w.time < 1, w.canMove { w.move(to: Vec(x: 195, y: w.foeSpot.y + 190)) }
+        if near, w.time < 1, w.canMove { w.move(to: Vec(x: 195, y: w.foeSpot.y + 300)) }
         if let t = w.trip {
             if shot, t.loaded, t.open { t.shoot() }
             if out, t.beat > 11, t.open, !shot || t.charge < SiegeRule.charge { w.retreat() }

@@ -119,6 +119,15 @@ final class SiegeScene: SKScene {
         return Vec(x: Double(p.x / size.width * 390), y: 100 + Double((size.height - inset.top - p.y) / room) * 620)
     }
 
+    /// Chỉ lấy ngọn lửa, bỏ vòng đá của bếp.
+    private static var tongues: [Int: SKTexture] = [:]
+    private static func flame(_ i: Int) -> SKTexture {
+        if let t = tongues[i] { return t }
+        let t = SKTexture(rect: CGRect(x: 0.12, y: 0.46, width: 0.72, height: 0.54), in: Art.texture("fire_burn\(i)"))
+        tongues[i] = t
+        return t
+    }
+
     private func label(_ t: String, _ s: CGFloat, _ c: UIColor = .white) -> SKLabelNode {
         let l = SKLabelNode()
         write(l, t, s, c)
@@ -126,7 +135,12 @@ final class SiegeScene: SKScene {
         return l
     }
     private func write(_ l: SKLabelNode, _ t: String, _ s: CGFloat, _ c: UIColor = .white) {
-        l.attributedText = NSAttributedString(string: t, attributes: [.font: UIFont(name: "Baloo2-ExtraBold", size: s) ?? .boldSystemFont(ofSize: s), .foregroundColor: c, .strokeColor: Art.ink, .strokeWidth: -7])
+        l.attributedText = NSAttributedString(string: t, attributes: [.font: UIFont(name: "Baloo2-ExtraBold", size: s) ?? .boldSystemFont(ofSize: s), .foregroundColor: c])
+        let under: SKLabelNode
+        if let u = l.childNode(withName: "under") as? SKLabelNode { under = u } else {
+            under = SKLabelNode(); under.name = "under"; under.verticalAlignmentMode = .center; under.zPosition = -0.05; l.addChild(under)
+        }
+        under.attributedText = NSAttributedString(string: t, attributes: [.font: UIFont(name: "Baloo2-ExtraBold", size: s) ?? .boldSystemFont(ofSize: s), .foregroundColor: Art.ink, .strokeColor: Art.ink, .strokeWidth: -26])
     }
     private func art(_ n: String, _ wide: CGFloat, foot: CGFloat = 0.1) -> SKSpriteNode {
         let s = SKSpriteNode(texture: Art.texture(n)), o = s.size
@@ -169,8 +183,17 @@ final class SiegeScene: SKScene {
             world.addChild(r)
             extra.append((r, Vec(x: x, y: y)))
         }
+        // Lối mòn nối hai trại và vài vạt đất sậm, cho bản đồ đỡ trống
+        for (x, y, w, h, a) in [(195.0, 420.0, 54.0, 470.0, 0.16), (80, 250, 120, 70, 0.1), (320, 300, 130, 80, 0.1), (90, 500, 130, 80, 0.1), (310, 520, 120, 70, 0.1)] as [(Double, Double, CGFloat, CGFloat, CGFloat)] {
+            let r = SKNode(), e = SKShapeNode(ellipseOf: CGSize(width: w, height: h))
+            e.fillColor = UIColor(red: 0.5, green: 0.3, blue: 0.14, alpha: 1); e.strokeColor = .clear; e.alpha = a
+            r.addChild(e); ground.append((r, Vec(x: x, y: y))); world.addChild(r)
+        }
+        for (x, y, s) in [(20.0, 300.0, 40.0), (370, 270, 44), (18, 480, 46), (376, 500, 40), (100, 455, 30), (20, 700, 44), (372, 705, 42), (300, 690, 32), (112, 130, 30)] as [(Double, Double, CGFloat)] {
+            let r = SKNode(); r.addChild(art("tree", s)); world.addChild(r); extra.append((r, Vec(x: x, y: y)))
+        }
         // Trại mình
-        home.addChild(art("c_fire", 84))
+        home.addChild(art("c_fire", 72))
         let hl = label(T("Trại của bạn", "Your camp"), 13, UIColor(red: 0.8, green: 1, blue: 0.6, alpha: 1))
         hl.position = CGPoint(x: 0, y: -14)
         home.addChild(hl)
@@ -185,7 +208,8 @@ final class SiegeScene: SKScene {
         foe.addChild(blaze)
         blaze.zPosition = 3
         for (x, y) in [(-26.0, 20.0), (20, 30), (0, 8), (-44, 30), (42, 26)] as [(CGFloat, CGFloat)] {
-            let f = art("fire_burn1", 34, foot: 0.25)
+            let f = SKSpriteNode(texture: Self.flame(1), size: CGSize(width: 26, height: 30))
+            f.anchorPoint = CGPoint(x: 0.5, y: 0.1)
             f.position = CGPoint(x: x, y: y)
             f.alpha = 0
             flames.append(f)
@@ -241,12 +265,13 @@ final class SiegeScene: SKScene {
         }
         layout()
     }
-    private var extra: [(SKNode, Vec)] = []
+    private var extra: [(SKNode, Vec)] = [], ground: [(SKNode, Vec)] = []
 
     override func didChangeSize(_ old: CGSize) { super.didChangeSize(old); if !trucks.isEmpty { layout() } }
     func layout() {
         guard let w = war else { return }
         for (n, v) in extra { n.position = at(v); n.setScale(unit); n.zPosition = 10 + CGFloat(v.y) / 40 }
+        for (n, v) in ground { n.position = at(v); n.setScale(unit); n.zPosition = -10 }
         foe.position = at(w.foeSpot); foe.setScale(unit); foe.zPosition = 30
         home.position = at(w.home); home.setScale(unit); home.zPosition = 32
     }
@@ -263,7 +288,7 @@ final class SiegeScene: SKScene {
     /// Chỗ đội đang đánh đứng: ngay dưới trại địch.
     private func ring(_ i: Int) -> CGPoint {
         let c = foe.position, u = unit
-        return CGPoint(x: c.x + [-74, 0, 74][i % 3] * u, y: c.y - 150 * u)
+        return CGPoint(x: c.x + [-84, 0, 84][i % 3] * u, y: c.y - 168 * u)
     }
 
     private func draw(_ dt: Double) {
@@ -280,7 +305,7 @@ final class SiegeScene: SKScene {
             case .home: continue
             case .going: t.position = CGPoint(x: a.x + (b.x - a.x) * p, y: a.y + (b.y - a.y) * p); heading = atan2(b.y - a.y, b.x - a.x) - .pi / 2
             case .waiting: t.position = b; heading = 0
-            case .fighting: t.position = CGPoint(x: b.x, y: b.y + 14 * u); heading = 0
+            case .fighting: t.position = b; heading = 0
             case .back: t.position = CGPoint(x: b.x + (a.x - b.x) * p, y: b.y + (a.y - b.y) * p); heading = atan2(a.y - b.y, a.x - b.x) - .pi / 2
             }
             t.setScale(u)
@@ -304,7 +329,7 @@ final class SiegeScene: SKScene {
         for (i, f) in flames.enumerated() {
             let on = CGFloat(min(1, max(0, (1 - hold) * 6 - Double(i))))
             f.alpha = on
-            f.texture = Art.texture("fire_burn\((Int(clock * 8) + i) % 4 + 1)")
+            f.texture = Self.flame((Int(clock * 8) + i) % 4 + 1)
             f.setScale((0.6 + 0.6 * on) * (1 + 0.05 * CGFloat(sin(clock * 11 + Double(i)))))
         }
         smokeWait -= dt
@@ -446,7 +471,7 @@ final class SiegeScene: SKScene {
         guard let t = touches.first, let m = model else { return }
         let p = t.location(in: self), v = vec(p)
         // Chạm đất trống để chọn chỗ dời trại
-        guard v.y > 300, v.y < 715, v.x > 100, v.x < 290 || v.y > 300, !others.contains(where: { $0.distance(to: v) < 62 }) else { m.pick(nil); spot.isHidden = true; return }
+        guard v.y < 715, !others.contains(where: { $0.distance(to: v) < 62 }) else { m.pick(nil); spot.isHidden = true; return }
         let ok = m.pick(Vec(x: min(345, max(45, v.x)), y: v.y))
         spot.isHidden = !ok
         spot.position = at(Vec(x: min(345, max(45, v.x)), y: v.y))

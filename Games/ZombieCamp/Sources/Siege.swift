@@ -30,7 +30,10 @@ final class SiegeModel: ObservableObject {
     private(set) var loops = 0
     let leave: () -> Void
     static let grits = [1.2, 1.4, 1.6]
-    var name: String { [T("Chợ Nổi", "Floating Market"), T("Cầu Sắt", "Iron Bridge"), T("Hải Đăng", "Lighthouse")][hard] }
+    static var names: [String] { [T("Chợ Nổi", "Floating Market"), T("Cầu Sắt", "Iron Bridge"), T("Hải Đăng", "Lighthouse")] }
+    /// Thứ tự ba đội giữ trại của từng mức.
+    static let guards: [[Arm]] = [[.sling, .pot, .bike], [.pot, .bike, .sling], [.bike, .sling, .pot]]
+    var name: String { Self.names[hard] }
 
     init(shot: String? = nil, leave: @escaping () -> Void) {
         self.shot = shot
@@ -47,7 +50,7 @@ final class SiegeModel: ObservableObject {
 
     func start(seed: UInt64 = .random(in: 1...UInt64.max / 2)) {
         guard !gone else { return }
-        let w = SiegeWar(grit: Self.grits[hard], squads: [[.sling, .pot, .bike], [.pot, .bike, .sling], [.bike, .sling, .pot]][hard], seed: seed)
+        let w = SiegeWar(grit: Self.grits[hard], squads: Self.guards[hard], seed: seed)
         war = w
         pilot = WarPilot(seed: seed)
         scene = SiegeScene.make()
@@ -117,7 +120,7 @@ final class SiegeModel: ObservableObject {
     func shoot() { guard let w = war, hud.loaded, !paused else { return }; w.shoot(); Sound.tapHaptic() }
     func retreat() { guard let w = war, !paused else { return }; w.retreat(); Sound.play("whistle", volume: 0.7) }
     @discardableResult func pick(_ v: Vec?) -> Bool {
-        guard stage == .war, !paused, let w = war, let p = v, w.canMove, p.distance(to: w.foeSpot) > 190 else { place = nil; return false }
+        guard stage == .war, !paused, let w = war, let p = v, w.canMove, p.distance(to: w.foeSpot) >= SiegeWar.closest else { place = nil; return false }
         place = p
         return true
     }
@@ -198,13 +201,23 @@ private struct SiegePick: View {
                     HStack(spacing: 0) {
                         ForEach(Arm.allCases, id: \.self) { a in VStack(spacing: 0) { ArmIcon(arm: a, size: 46); Text(a.name).font(Theme.title(15)) }.frame(maxWidth: .infinity) }
                     }.padding(.vertical, 8).panel(radius: 16)
-                    Text(T("Mọi trại đều do máy giữ.", "All camps are run by the computer.")).font(Theme.hand(18))
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(T("Giữ trại \(siege.name)", "Holding \(siege.name)")).font(Theme.title(17))
+                            Text(T("Máy giữ, mạnh hơn mình \(Int((SiegeModel.grits[siege.hard] - 1) * 100 + 0.5))%", "Computer, \(Int((SiegeModel.grits[siege.hard] - 1) * 100 + 0.5))% stronger")).font(Theme.hand(17)).lineLimit(1).minimumScaleFactor(0.7)
+                        }
+                        Spacer(minLength: 4)
+                        ForEach(Array(SiegeModel.guards[siege.hard].enumerated()), id: \.offset) { i, a in
+                            if i > 0 { Text("›").font(Theme.title(18)) }
+                            ArmIcon(arm: a, foe: true, size: 38)
+                        }
+                    }.padding(.horizontal, 14).padding(.vertical, 8).panel(Theme.paper, radius: 16)
                 }.padding(.horizontal, 3).padding(.vertical, 4)
             }
             HStack(spacing: 8) {
                 ForEach(0..<3, id: \.self) { i in
                     Button { Sound.play("ui_tap"); siege.hard = i } label: {
-                        VStack(spacing: -3) { Text([T("Dễ", "Easy"), T("Vừa", "Normal"), T("Khó", "Hard")][i]).font(Theme.title(18)); Text(T("mạnh hơn \(Int((SiegeModel.grits[i] - 1) * 100 + 0.5))%", "\(Int((SiegeModel.grits[i] - 1) * 100 + 0.5))% stronger")).font(Theme.hand(15)) }
+                        VStack(spacing: -3) { Text([T("Dễ", "Easy"), T("Vừa", "Normal"), T("Khó", "Hard")][i]).font(Theme.title(18)); Text(SiegeModel.names[i]).font(Theme.hand(16)) }
                             .frame(maxWidth: .infinity).frame(height: 54).panel(siege.hard == i ? Theme.yellow : Theme.white, radius: 14, line: siege.hard == i ? 4 : 2.5).contentShape(Rectangle())
                     }.buttonStyle(.plain)
                 }
@@ -283,13 +296,13 @@ private struct SiegePlay: View {
                 }.frame(height: 22)
             }
             .padding(.horizontal, 9).frame(height: 62).panel(radius: 14)
-            act(T("Bắn nồi", "Fire"), siege.hud.loaded ? (open ? Theme.yellow : Theme.sand) : Color(white: 0.85), siege.hud.charge, siege.hud.loaded) { siege.shoot() }
-            act(T("Rút quân", "Retreat"), open ? Theme.grass : Theme.white, 1, true) { siege.retreat() }
+            act(T("Bắn\nnồi", "Fire"), siege.hud.loaded ? (open ? Theme.yellow : Theme.sand) : Color(white: 0.85), siege.hud.charge, siege.hud.loaded) { siege.shoot() }
+            act(T("Rút\nquân", "Pull\nout"), open ? Theme.grass : Theme.white, 1, true) { siege.retreat() }
         }
     }
     private func act(_ t: String, _ c: Color, _ p: Double, _ on: Bool, _ go: @escaping () -> Void) -> some View {
         Button(action: go) {
-            Text(t).font(Theme.title(15)).multilineTextAlignment(.center).lineSpacing(-4).frame(width: 62, height: 62).panel(c, radius: 15, line: on ? 3.5 : 2)
+            Text(t).font(Theme.title(15)).multilineTextAlignment(.center).lineSpacing(-4).minimumScaleFactor(0.7).padding(.horizontal, 6).frame(width: 62, height: 62).panel(c, radius: 15, line: on ? 3.5 : 2)
                 .overlay(alignment: .bottom) { if p < 1 { Capsule().fill(Theme.flame).frame(width: 46 * p, height: 5).padding(.bottom, 6) } }.contentShape(Rectangle())
         }.buttonStyle(.plain).disabled(!on)
     }
