@@ -94,8 +94,8 @@ float n2(vec2 p,float z){ return noise3(vec3(p,z)); }
 void main(){ vec2 q=vq; float k=kd,t=vd.y,s=vd.z,r=length(q),a=0.,cover=vd.w; vec3 c=vc.rgb;
   if(k<.5){ a=max(0.,1.-r); a*=a; }                                   // 0 quầng sáng
   else if(k<1.5){                                                      // 1 cụm khói bụi
-    float e=atan(q.y,q.x),R=.86+.1*sin(e*3.+s*6.)+.05*sin(e*7.+s*11.); float d=R-r; if(d<0.||n2(q*2.6+s*9.,s*5.)<t*1.25-.2) discard;
-    float sh=smoothstep(-.1,.05,q.y*.8-q.x*.5+.15-r*.25); c*=mix(.58,1.08,sh); c=mix(c*.16,c,smoothstep(.07,.13,d*1.)); a=1.; }
+    float e=atan(q.y,q.x),R=.84+.13*abs(sin(e*2.5+s*6.))-.05; float d=R-r; float w=smoothstep(.35,1.,t); d-=w*(.35+.6*n2(q*2.2+s*9.,s*5.)); if(d<0.) discard;
+    float sh=smoothstep(-.1,.05,q.y*.8-q.x*.5+.15-r*.25); c*=mix(.58,1.08,sh); c=mix(c*.34,c,smoothstep(.05,.10,d)); a=1.; }
   else if(k<2.5){                                                      // 2 mảnh đất, gỗ
     vec2 g=abs(q); float d=max(g.x*.9+g.y*.35,g.y*.95+g.x*.2); if(d>.92) discard; c*=q.y+q.x*.4>.1?1.15:.7; c=mix(c,c*.1,step(.68,d)); a=1.; }
   else if(k<3.5){                                                      // 3 chớp va chạm

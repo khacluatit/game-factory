@@ -29,7 +29,7 @@ final class Spark3D {
     private let limit = 520
 
     static let fire = SIMD4<Float>(2.1, 0.9, 0.14, 1), jade = SIMD4<Float>(0.05, 1.1, 0.78, 1)
-    static let dust = SIMD4<Float>(0.60, 0.50, 0.38, 1), soil = SIMD4<Float>(0.24, 0.15, 0.09, 1), wood = SIMD4<Float>(0.62, 0.34, 0.14, 1)
+    static let dust = SIMD4<Float>(0.66, 0.52, 0.36, 1), soil = SIMD4<Float>(0.24, 0.15, 0.09, 1), wood = SIMD4<Float>(0.62, 0.34, 0.14, 1)
 
     func clear() { bits = []; lamps = [] }
     func add(_ b: Bit) { if bits.count < limit { bits.append(b) } }
@@ -89,7 +89,7 @@ final class Spark3D {
         for _ in 0..<n {
             let a = r(0, 6.28), k = r(0.3, 1)
             add(Bit(look: .puff, p: p + SIMD3(cos(a) * spread * 0.3, r(0.05, 0.2), sin(a) * spread * 0.2), v: SIMD3(cos(a) * spread * 2.4 * k, up * r(0.5, 1.5), sin(a) * spread * 1.3 * k),
-                    size: size * r(0.45, 0.8), grow: size * 0.9, tint: tint, life: life * r(0.7, 1.15), age: -wait, drag: 3.4, rot: r(0, 6), cover: 1))
+                    size: size * r(0.4, 0.8), grow: size * 0.6, tint: tint, life: life * r(0.7, 1.15), age: -wait, drag: 3.4, rot: r(0, 6), cover: 1))
         }
     }
     func chips(_ p: SIMD3<Float>, _ n: Int, tint: SIMD4<Float>, power: Float, size: Float, long: Float = 1, wait: Float = 0) {
@@ -179,7 +179,7 @@ final class Spark3D {
         ring(p, to: 4.2 * k, SIMD4(1.5, 0.75, 0.25, 1), life: 0.45)
         ring(p, to: 3.0 * k, SIMD4(1.2, 0.4, 0.1, 0.8), life: 0.5, wait: 0.08)
         add(Bit(look: .star, p: p + SIMD3(0, 0.4, 0.6), size: 1.6 * k, grow: 4, life: 0.24, rot: r(0, 6), cover: 0.95))
-        dust(p, 16, spread: 2.6 * k, size: 0.75 * k, up: 0.9, life: 0.95)
+        dust(p, 18, spread: 2.9 * k, size: 0.48 * k, up: 0.8, life: 0.85)
         chips(p, 16, tint: Self.soil, power: 5.5, size: 0.17)
         sparks(p + SIMD3(0, 0.3, 0.5), 20, dir: SIMD2(0, 1), wide: 1.6, power: 11)
         lamp(p + SIMD3(0, 0.8, 1), SIMD3(1.5, 0.7, 0.25), 11, 1.6, 0.42)

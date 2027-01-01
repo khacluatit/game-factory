@@ -270,6 +270,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
     func render(_ dt: Float) {
         clock += dt
         sparks.step(dt)
+        pacing()
         lots.removeAll(keepingCapacity: true)
         live.removeAll(keepingCapacity: true)
         under.removeAll(keepingCapacity: true)
@@ -333,7 +334,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
         let flick = 1 + 0.06 * sin(clock * 9) + 0.04 * sin(clock * 23 + 1)
         if fire > 0.01 {
             let s: Float = 0.55 + 0.45 * fire
-            live.append(Spark3D.Raw(a: SIMD4(hearth.x, 0.15 + 1.4 * s, hearth.y + 0.2, 1.5 * s), b: SIMD4(1, 1.15 * (0.96 + 0.04 * flick), 1, Spark3D.Look.flame.rawValue), c: SIMD4(1, 1, 1, 1), d: SIMD4(0, 0, 0.3, 1)))
+            live.append(Spark3D.Raw(a: SIMD4(hearth.x, 0.28 + 1.3 * s, hearth.y - 0.25, 1.38 * s), b: SIMD4(1, 1.15 * (0.96 + 0.04 * flick), 1, Spark3D.Look.flame.rawValue), c: SIMD4(1, 1, 1, 1), d: SIMD4(0, 0, 0.3, 1)))
             live.append(glow(SIMD3(hearth.x, 1.4, hearth.y + 0.4), (3 + 4 * night) * s * flick, SIMD4(1, 0.36, 0.07, 0.05 + 0.09 * night)))
             if dt > 0 {
                 spit += dt * 9 * fire
@@ -362,6 +363,19 @@ final class Ink3D: NSObject, MTKViewDelegate {
     }
     private func glow(_ p: SIMD3<Float>, _ r: Float, _ c: SIMD4<Float>) -> Spark3D.Raw { Spark3D.Raw(a: SIMD4(p, r), b: SIMD4(1, 1, 1, 0), c: c, d: .zero) }
     private func disc(_ p: SIMD2<Float>, _ r: Float, _ z: Float, _ c: SIMD4<Float>) -> Spark3D.Raw { Spark3D.Raw(a: SIMD4(p.x, 0.02, p.y, 1), b: SIMD4(r, 1, r * z, Spark3D.Look.disc.rawValue), c: c, d: SIMD4(0, 0, 0, 1)) }
+    /// Độ nét đang dùng; máy không kịp 50 khung mỗi giây thì hạ dần, không hạ dưới 1,5.
+    private(set) var sharp: CGFloat = 2.5
+    private var lastTick: CFTimeInterval = 0, late = 0.0
+    private func pacing() {
+        let now = CACurrentMediaTime(), gap = now - lastTick
+        lastTick = now
+        guard gap > 0.001, gap < 0.2 else { return }
+        late = max(0, late + (gap > 0.0205 ? gap : -gap * 1.5))
+        guard late > 1.5, sharp > 1.5 else { return }
+        late = 0
+        sharp -= 0.5
+        view.superview?.setNeedsLayout()
+    }
     private var live: [Spark3D.Raw] = [], under: [Spark3D.Raw] = []
     private var spit: Float = 0
     private var power: Float = 1
@@ -580,7 +594,7 @@ struct Ink3DView: UIViewRepresentable {
             super.layoutSubviews()
             guard let v = Ink3D.shared?.view, window != nil else { return }
             if v.superview !== self { addSubview(v) }
-            v.contentScaleFactor = min(2.5, window?.screen.scale ?? 2)
+            v.contentScaleFactor = min(Ink3D.shared?.sharp ?? 2, window?.screen.scale ?? 2)
             v.frame = bounds
         }
         override func didMoveToWindow() { super.didMoveToWindow(); setNeedsLayout() }

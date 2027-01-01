@@ -90,8 +90,8 @@ vertex BV sparkV(uint vid [[vertex_id]], uint iid [[instance_id]], const device 
 fragment float4 sparkF(BV in [[stage_in]], constant Uni& u [[buffer(2)]]) { float2 vq=in.vq; float4 vc=in.vc,vd=in.vd; float kd=in.kd; float4 O;  float2 q=vq; float k=kd,t=vd.y,s=vd.z,r=length(q),a=0.,cover=vd.w; float3 c=vc.rgb;
   if(k<.5){ a=max(0.,1.-r); a*=a; }                                   
   else if(k<1.5){                                                      
-    float e=atan2(q.y,q.x),R=.86+.1*sin(e*3.+s*6.)+.05*sin(e*7.+s*11.); float d=R-r; if(d<0.||n2(q*2.6+s*9.,s*5.)<t*1.25-.2) discard_fragment();
-    float sh=ss(-.1,.05,q.y*.8-q.x*.5+.15-r*.25); c*=mix(.58,1.08,sh); c=mix(c*.16,c,ss(.07,.13,d*1.)); a=1.; }
+    float e=atan2(q.y,q.x),R=.84+.13*abs(sin(e*2.5+s*6.))-.05; float d=R-r; float w=ss(.35,1.,t); d-=w*(.35+.6*n2(q*2.2+s*9.,s*5.)); if(d<0.) discard_fragment();
+    float sh=ss(-.1,.05,q.y*.8-q.x*.5+.15-r*.25); c*=mix(.58,1.08,sh); c=mix(c*.34,c,ss(.05,.10,d)); a=1.; }
   else if(k<2.5){                                                      
     float2 g=abs(q); float d=max(g.x*.9+g.y*.35,g.y*.95+g.x*.2); if(d>.92) discard_fragment(); c*=q.y+q.x*.4>.1?1.15:.7; c=mix(c,c*.1,step(.68,d)); a=1.; }
   else if(k<3.5){                                                      
