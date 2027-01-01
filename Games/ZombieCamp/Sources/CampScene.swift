@@ -410,10 +410,10 @@ final class CampScene: SKScene {
             self.hero.play([("atk1", 0.05), ("atk3", 0.2), ("atk4", 0.3)])
             let h = self.hero.root.position, c = CGPoint(x: h.x, y: h.y + 40 * self.unit)
             self.hero.twin?.look(at: d.land(CGPoint(x: h.x + 80, y: h.y + 10)))
-            d.sparks.swing(d.air(c, up: 40 * self.unit), angle: 0.1, flip: false, size: 1.75 * Float(self.unit), wait: 0.05)
-            d.sparks.hit(d.air(CGPoint(x: c.x + 66 * self.unit, y: c.y), up: 40 * self.unit), dir: SIMD2(1, 0.2), k: Float(self.unit))
+            d.sparks.swing(d.air(c, up: 40 * self.unit), angle: 0.1, flip: false, size: 1.75, wait: 0.05)
+            d.sparks.hit(d.air(CGPoint(x: c.x + 66 * self.unit, y: c.y), up: 40 * self.unit), dir: SIMD2(1, 0.2), k: 1)
             d.sparks.bolt(from: at(110, 440) + SIMD3(0, 2.4, 0.7), to: at(215, 250) + SIMD3(0, 1, 0), time: 0.24)
-            d.sparks.slam(at(318, 600), k: Float(self.unit))
+            d.sparks.slam(at(318, 600), k: 1)
         }, .wait(forDuration: 0.15), .run { [weak self] in self?.held = true }]))
     }
     private var held = false
@@ -582,7 +582,7 @@ final class CampScene: SKScene {
         let up = SKAction.scaleY(to: 1, duration: 0.3)
         up.timingMode = .easeOut
         if let d = deep {
-            up.duration = 0.62
+            up.duration = 0.42
             n.root.run(.sequence([.wait(forDuration: 0.12), .group([.fadeIn(withDuration: 0.02), up])]))
             let g = d.land(point(e.pos))
             d.sparks.rise(SIMD3(g.x, 0.05, g.y), k: max(0.8, (n.twin?.size ?? 0.8) * 1.15))
@@ -715,7 +715,7 @@ final class CampScene: SKScene {
                 if let d = deep {
                     let q = point(at)
                     swings += 1
-                    d.sparks.swing(d.air(CGPoint(x: h.x, y: h.y + 40 * unit), up: 40 * unit), angle: Float(atan2(q.y - h.y, q.x - h.x)), flip: (side < 0) != (swings % 2 == 0), size: 1.75 * Float(unit), wait: 0.1)
+                    d.sparks.swing(d.air(CGPoint(x: h.x, y: h.y + 40 * unit), up: 40 * unit), angle: Float(atan2(q.y - h.y, q.x - h.x)), flip: (side < 0) != (swings % 2 == 0), size: 1.75, wait: 0.1)
                     break
                 }
                 fx("fx_swing", at: CGPoint(x: h.x + side * 26 * unit, y: h.y + 40 * unit), z: hero.root.zPosition + 1, from: 0.75, to: 1.05, life: 0.18, angle: side * -0.35, mirror: side < 0, wait: 0.13)
@@ -726,7 +726,7 @@ final class CampScene: SKScene {
                 let hp = hitPoint(at)
                 if let d = deep {
                     let h = hero.root.position, a = atan2(hp.y - 40 * unit - h.y, hp.x - h.x)
-                    d.sparks.hit(d.air(CGPoint(x: hp.x - cos(a) * 8 * unit, y: hp.y), up: 40 * unit), dir: SIMD2(Float(cos(a)), Float(sin(a))), k: Float(unit))
+                    d.sparks.hit(d.air(CGPoint(x: hp.x - cos(a) * 8 * unit, y: hp.y), up: 40 * unit), dir: SIMD2(Float(cos(a)), Float(sin(a))), k: 1)
                     shake(2.4, 0.13)
                     break
                 }
@@ -778,7 +778,7 @@ final class CampScene: SKScene {
                 guard let n = enemyNodes[id] else { break }
                 let p = CGPoint(x: n.root.position.x, y: n.root.position.y + 40 * unit)
                 if let d = deep {
-                    d.sparks.kill(d.air(p, up: 40 * unit), k: Float(unit) * (g.enemies.isEmpty ? 1.25 : 1))
+                    d.sparks.kill(d.air(p, up: 40 * unit), k: g.enemies.isEmpty ? 1.25 : 1)
                     shake(4, 0.18)
                     break
                 }
@@ -822,7 +822,9 @@ final class CampScene: SKScene {
                 shake(9, 0.4)
                 if let d = deep {
                     let q = d.land(p)
-                    d.sparks.slam(SIMD3(q.x, 0, q.y), k: Float(unit))
+                    // Trái cây còn bay thì chờ tới nơi mới nổ
+                    let far = enemyNodes[id].map { hypot($0.root.position.x - p.x, $0.root.position.y - p.y) > 60 } ?? false
+                    run(.sequence([.wait(forDuration: far ? 0.2 : 0.02), .run { d.sparks.slam(SIMD3(q.x, 0, q.y), k: 1) }]))
                     break
                 }
                 fx("fx_smoke", at: CGPoint(x: p.x, y: p.y + 14 * unit), z: 238, from: 0.5, to: 1.6, life: 0.9, wait: 0.12)
@@ -904,8 +906,10 @@ final class CampScene: SKScene {
     /// Vòng tròn báo vùng trúng đòn.
     private func ringMark(at p: CGPoint, _ r: CGFloat, _ time: TimeInterval) {
         if let d = deep {
-            let g = d.land(p), q = SIMD3<Float>(g.x, 0, g.y), big = Float(r * unit) / 40
-            d.sparks.add(Spark3D.Bit(look: .disc, p: SIMD3(q.x, 0.03, q.z), size: big, tint: SIMD4(0.75, 0.08, 0.02, 0.55), life: Float(time), cover: 0.25))
+            let g = d.land(p), q = SIMD3<Float>(g.x, 0, g.y), big = Float(r) / 40, oval = SIMD3<Float>(1, 1, 1.34)
+            // Đúng vùng trúng đòn ngay từ đầu: nền đỏ và viền đứng yên, sóng lan bên trong
+            d.sparks.add(Spark3D.Bit(look: .ring, p: SIMD3(q.x, 0.03, q.z), size: big * 1.19, tint: SIMD4(1.7, 0.35, 0.06, 1), life: Float(time) * 1.3, cover: 0.3, shape: oval, fade: false))
+            d.sparks.add(Spark3D.Bit(look: .disc, p: SIMD3(q.x, 0.03, q.z), size: big, tint: SIMD4(0.75, 0.08, 0.02, 0.55), life: Float(time), cover: 0.25, shape: oval))
             for i in 0..<3 { d.sparks.ring(q, to: big, SIMD4(1.7, 0.4, 0.08, 1), life: Float(time) * 0.45, wait: Float(time) * 0.27 * Float(i)) }
             return
         }
@@ -1007,7 +1011,7 @@ final class CampScene: SKScene {
 
     /// Một tranh hiệu ứng: bật ra thật nhanh, giữ một nhịp rồi tan.
     private func fx(_ name: String, at p: CGPoint, z: CGFloat, from a: CGFloat, to b: CGFloat, life: TimeInterval, angle: CGFloat = 0, mirror: Bool = false, rise: CGFloat = 0, wait: TimeInterval = 0) {
-        if let d = deep { deepFx(d, name, p, Float(b * unit), Float(wait)); return }
+        if let d = deep { deepFx(d, name, p, Float(b), Float(wait)); return }
         let n = SKSpriteNode(texture: Art.texture(name)), s: CGFloat = mirror ? -1 : 1
         n.position = p
         n.zPosition = z

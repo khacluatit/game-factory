@@ -368,6 +368,6 @@ final class Actor {
         }
         seq += [.scaleY(to: 0.86, duration: 0.06), .scaleY(to: 1, duration: 0.1)]
         body.run(.sequence(seq))
-        root.run(.sequence([.wait(forDuration: 1.15), .fadeOut(withDuration: 0.35), .removeFromParent()]))
+        root.run(.sequence([.wait(forDuration: twin == nil ? 1.15 : 1.6), .fadeOut(withDuration: 0.35), .removeFromParent()]))
     }
 }

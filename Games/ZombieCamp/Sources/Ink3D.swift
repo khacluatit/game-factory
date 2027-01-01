@@ -384,9 +384,10 @@ final class Ink3D: NSObject, MTKViewDelegate {
             }
         }
         late = max(0, late + (gap > 0.0205 ? gap : -gap * 1.5))
-        guard late > 1.5, sharp > 1.5 else { return }
+        // Chế độ tiết kiệm pin khoá 30 hình: hạ nét cũng không nhanh hơn
+        guard late > 1.5, sharp > 1.5, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return }
         late = 0
-        sharp -= 0.5
+        sharp = max(1.5, min(sharp, view.contentScaleFactor) - 0.5)
         view.superview?.setNeedsLayout()
     }
     private var live: [Spark3D.Raw] = [], under: [Spark3D.Raw] = []
@@ -397,15 +398,21 @@ final class Ink3D: NSObject, MTKViewDelegate {
     nonisolated func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
     nonisolated func draw(in view: MTKView) { MainActor.assumeIsolated { paintAll() } }
 
+    private var spill = false
+    private func overflow() {
+        guard !spill else { return }
+        spill = true
+        flat = nil
+    }
     /// Dựng lại các tranh trung gian khi cỡ màn đổi.
     private func targets(_ w: Int, _ h: Int) -> Bool {
-        if let f = flat, f.width == w, f.height == h { return true }
+        if let f = flat, f.width == w, f.height == h, multi != nil, depths != nil, mid1 != nil, mid2 != nil, far1 != nil, far2 != nil { return true }
         func make(_ w: Int, _ h: Int, _ f: MTLPixelFormat, many: Bool = false, keep: Bool = true) -> MTLTexture? {
             let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: max(1, w), height: max(1, h), mipmapped: false)
             d.usage = keep ? [.renderTarget, .shaderRead] : .renderTarget
             d.storageMode = .private
             #if !targetEnvironment(simulator)
-            if !keep { d.storageMode = .memoryless }
+            if !keep, !spill { d.storageMode = .memoryless }
             #endif
             if many, samples > 1 { d.textureType = .type2DMultisample; d.sampleCount = samples }
             return device.makeTexture(descriptor: d)
@@ -415,7 +422,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
         flat = make(w, h, Self.hdr)
         mid1 = make(w / 4, h / 4, Self.hdr); mid2 = make(w / 4, h / 4, Self.hdr)
         far1 = make(w / 16, h / 16, Self.hdr); far2 = make(w / 16, h / 16, Self.hdr)
-        return flat != nil && multi != nil && depths != nil
+        return flat != nil && multi != nil && depths != nil && mid1 != nil && mid2 != nil && far1 != nil && far2 != nil
     }
 
     /// Vùng nhớ tạm cho khung hình này.
@@ -438,7 +445,11 @@ final class Ink3D: NSObject, MTKViewDelegate {
               let cmd = queue.makeCommandBuffer() else { return }
         gate.wait()
         let g = gate
-        cmd.addCompletedHandler { _ in g.signal() }
+        cmd.addCompletedHandler { [weak self] c in
+            g.signal()
+            // Cảnh quá đông so với bộ nhớ tạm của GPU: chuyển sang bộ nhớ thường từ khung sau
+            if c.error != nil { DispatchQueue.main.async { self?.overflow() } }
+        }
         turn = (turn + 1) % 3
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = samples > 1 ? multi : flat
@@ -609,6 +620,8 @@ struct Ink3DView: UIViewRepresentable {
             if v.superview !== self { addSubview(v) }
             v.contentScaleFactor = min(Ink3D.shared?.sharp ?? 2, window?.screen.scale ?? 2)
             v.frame = bounds
+            v.autoResizeDrawable = false
+            v.drawableSize = CGSize(width: bounds.width * v.contentScaleFactor, height: bounds.height * v.contentScaleFactor)
         }
         override func didMoveToWindow() { super.didMoveToWindow(); setNeedsLayout() }
     }

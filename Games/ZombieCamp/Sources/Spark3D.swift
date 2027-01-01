@@ -26,13 +26,17 @@ final class Spark3D {
 
     private(set) var bits: [Bit] = []
     private(set) var lamps: [Lamp] = []
-    private let limit = 520
+    /// Bụi và quầng sáng nhường chỗ cho vệt chém, đạn và vòng báo đòn.
+    private let soft = 430, limit = 640
 
     static let fire = SIMD4<Float>(2.1, 0.9, 0.14, 1), jade = SIMD4<Float>(0.05, 1.1, 0.78, 1)
     static let dust = SIMD4<Float>(0.66, 0.52, 0.36, 1), soil = SIMD4<Float>(0.24, 0.15, 0.09, 1), wood = SIMD4<Float>(0.62, 0.34, 0.14, 1)
 
     func clear() { bits = []; lamps = [] }
-    func add(_ b: Bit) { if bits.count < limit { bits.append(b) } }
+    func add(_ b: Bit) {
+        let minor = b.look == .puff || b.look == .glow || b.look == .chunk || b.look == .wisp
+        if bits.count < (minor ? soft : limit) { bits.append(b) }
+    }
     func lamp(_ p: SIMD3<Float>, _ c: SIMD3<Float>, _ reach: Float, _ power: Float, _ life: Float) { lamps.append(Lamp(p: p, tint: c, reach: reach, power: power, life: life)) }
 
     func step(_ dt: Float) {
