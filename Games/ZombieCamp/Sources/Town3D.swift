@@ -90,7 +90,7 @@ final class Town3D {
     }
 
     /// Một tấm chữ chung cho mọi biển hiệu, xếp 2 cột 8 hàng.
-    private static func letters(_ dev: MTLDevice) -> MTLTexture? {
+    nonisolated private static func letters(_ dev: MTLDevice) -> MTLTexture? {
         let list: [(String, UInt32, UInt32)] = [("TẠP HÓA", 0x4f7a42, 0xfdf6e3), ("PHỞ NÚI", 0xc8402c, 0xfdf0c8), ("SỬA XE", 0xe9b93c, 0x26272c), ("MAY ĐO", 0xd98c9a, 0x3a2230), ("BÁNH MÌ", 0xe0762c, 0xfff3cf), ("NHÀ THUỐC", 0xf3ecd8, 0x2f7d54), ("RAU CỦ", 0x7c9a4e, 0xfdf6e3), ("CẮT TÓC", 0x3f7f8f, 0xfdf6e3), ("NHÀ NGHỈ", 0x2d3a5c, 0xffd98a), ("CHĂN LEN", 0x7a5c99, 0xfdf6e3), ("VÒNG RU", 0x23675f, 0x8ff0da), ("TUẦN NGỦ BÙ", 0xe9e2d0, 0x23675f)]
         func tone(_ h: UInt32) -> UIColor { UIColor(red: CGFloat(h >> 16 & 255) / 255, green: CGFloat(h >> 8 & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: 1) }
         let f = UIGraphicsImageRendererFormat()
