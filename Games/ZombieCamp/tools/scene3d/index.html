@@ -1,0 +1,27 @@
+<!DOCTYPE html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Zombie Camp: phố núi 3D</title>
+<meta name="claude:search" content="Mẫu 3D của Zombie Camp Builder: phố núi Việt Nam ở ải 3 sau khi thắng, vẽ nét bút chì. Phố dốc, mái tôn, thông, sương mỏng, cửa tiệm đóng, đèn quán còn sáng. Đi dạo cạnh đống lửa và nhặt sáu món kỷ niệm, đổi ngày đêm, bay lên nhìn toàn cảnh.">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700&family=Patrick+Hand&display=swap" rel="stylesheet">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+<style>
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;overflow:hidden;background:#d9e0cf;color:#22262b;font:17px/1.3 'Patrick Hand',system-ui,sans-serif;color-scheme:light;-webkit-user-select:none;user-select:none}
+#stage{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+header{position:fixed;top:12px;left:14px;right:14px;pointer-events:none;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+h1,p{margin:0;background:#fdf6e3;border:2.5px solid #22262b;border-radius:12px;padding:5px 12px}
+h1{font:700 21px/1.15 'Baloo 2',system-ui,sans-serif}#score{font-size:17px}#fps{font-size:14px;padding:2px 10px}
+nav{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));padding:0 12px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:640px;margin:auto}
+@media(max-width:480px){button{font-size:14px}}
+button{font:700 15px/1.1 'Baloo 2',system-ui,sans-serif;min-height:48px;border:2.5px solid #22262b;border-radius:14px;background:#fdf6e3;color:#22262b;box-shadow:0 4px 0 #22262b;cursor:pointer;padding:4px;touch-action:manipulation}
+button:active{transform:translateY(3px);box-shadow:0 1px 0 #22262b}button[aria-pressed=true]{background:#64752f;color:#fff}button:focus-visible{outline:3px solid #1d63d1;outline-offset:2px}#hit{background:#f28a1d}#fresh{background:#ffd15c}
+#tip{position:fixed;left:0;right:0;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 62px);text-align:center;pointer-events:none;animation:go .6s 9s forwards}#tip span{background:#22262bd0;color:#fff;border-radius:10px;padding:4px 12px;font-size:16px;display:inline-block}@keyframes go{to{opacity:0}}
+#wait{position:fixed;inset:0;display:grid;place-items:center;font-size:20px;pointer-events:none}#wait[hidden]{display:none}#wait span{background:#fdf6e3;border:2.5px solid #22262b;border-radius:12px;padding:8px 16px}
+</style></head><body>
+<canvas id="stage" aria-label="Phố núi 3D nét bút chì, Minh đi dạo nhặt đồ kỷ niệm"></canvas>
+<header><h1 id="name">Phố núi, ải 3</h1><p id="score">Kỷ niệm 0/6</p><p id="fps">Đang đo tốc độ</p></header>
+<div id="tip"><span>Chạm đường để đi, kéo để xoay, chụm để phóng</span></div>
+<div id="wait"><span id="say">Đang xếp phố…</span></div>
+<nav><button id="night" aria-pressed="false">Đêm</button><button id="air" aria-pressed="false">Bay lên</button><button id="auto" aria-pressed="false">Tự đi</button><button id="again">Đi lại</button></nav>
+<script>const oops=m=>{document.getElementById('wait').hidden=false;document.getElementById('say').textContent='Không dựng được cảnh 3D: '+m};addEventListener('error',e=>oops(e.message||'thiếu tệp'),true);addEventListener('unhandledrejection',e=>oops(e.reason))</script>
+<script type="module" src="main.js"></script>
+</body></html>

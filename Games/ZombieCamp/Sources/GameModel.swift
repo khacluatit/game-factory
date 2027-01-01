@@ -527,7 +527,18 @@ final class GameModel: ObservableObject {
         if name == nil { Sound.music(.night, volume: 0.3) }
     }
 
+    /// Dạo phố núi bằng 3D (ZC-29 đợt 0, bản thử).
+    @Published private(set) var town: TownModel?
+    func openTown(shot name: String? = nil) {
+        camp.panel = nil
+        town = TownModel(shot: name) { [weak self] in
+            self?.town = nil
+            self?.camp.wake()
+        }
+    }
+
     private func setShot(_ name: String) {
+        if name.hasPrefix("town") { openTown(shot: name); return }
         if name.hasPrefix("siege") { openSiege(shot: name); return }
         if name.hasPrefix("raid") { openRaid(shot: name); return }
         if ["home", "settings", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night", "board", "book", "chapter", "talk", "radio", "night", "tree", "cook", "album"].contains(name) || name.hasPrefix("ftu") { return }

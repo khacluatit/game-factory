@@ -53,29 +53,32 @@ final class Ink3D: NSObject, MTKViewDelegate {
     var shake = SIMD4<Float>(1, 1, 0, 0)
     private(set) var clock: Float = 0
 
-    private struct Joint { let parent: Int; let at: SIMD3<Float> }
-    private struct Model { let joints: [Joint]; let vertices: MTLBuffer; let indices: MTLBuffer; let count: Int; let top: Float }
-    private typealias Four = (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
-    private struct Uni { var vp: simd_float4x4; var cam, fire, shake, misc: SIMD4<Float>; var lp: Four; var lc: Four }
-    private struct Ins {
+    struct Joint { let parent: Int; let at: SIMD3<Float> }
+    struct Model { let joints: [Joint]; let vertices: MTLBuffer; let indices: MTLBuffer; let count: Int; let top: Float }
+    typealias Four = (SIMD4<Float>, SIMD4<Float>, SIMD4<Float>, SIMD4<Float>)
+    struct Uni { var vp: simd_float4x4; var cam, fire, shake, misc: SIMD4<Float>; var lp: Four; var lc: Four }
+    struct Ins {
         var j: (simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4, simd_float4x4)
         var fx = SIMD4<Float>(0, 0, 1, 0), mood = SIMD4<Float>(0, 0, 0, 0)
         /// (mức tan, là nhân vật, tan thành lửa thay vì hồn xanh, cắt phần dưới mặt đất)
         var fy = SIMD4<Float>(0, 0, 0, 0)
     }
 
-    private let device: MTLDevice, queue: MTLCommandQueue
-    private var models: [String: Model] = [:]
+    let device: MTLDevice, queue: MTLCommandQueue
+    var models: [String: Model] = [:]
+    /// Kho hàm vẽ, và cảnh phố đang mở (nếu có) thì vẽ thay cho sân đấu.
+    let shaders: MTLLibrary
+    var town: Town3D?
     private var textures: [String: MTLTexture] = [:]
     private let loader: MTKTextureLoader
-    private let hatch: MTLTexture
-    private let paint, ink, shade, ground, picture, spark, bright, blur, post: MTLRenderPipelineState
+    let hatch: MTLTexture
+    let paint, ink, shade, ground, picture, spark, bright, blur, post: MTLRenderPipelineState
     private let samples: Int
     /// Tranh trung gian: cảnh nhiều mẫu, cảnh đã gộp, hai cỡ quầng sáng.
     private var multi, depths, flat, mid1, mid2, far1, far2: MTLTexture?
     private static let hdr = MTLPixelFormat.rg11b10Float
-    private let solid, stay, once, veil: MTLDepthStencilState
-    private let wrap, edge: MTLSamplerState
+    let solid, stay, once, veil, fall: MTLDepthStencilState
+    let wrap, edge: MTLSamplerState
     private var pools: [[MTLBuffer]] = [[], [], []]
     private var turn = 0
     private let gate = DispatchSemaphore(value: 3)
@@ -87,7 +90,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
               let u = Bundle.main.url(forResource: "cast3d", withExtension: "bin"), let data = try? Data(contentsOf: u),
               let hu = Bundle.main.url(forResource: "hatch3d", withExtension: "png") else { return nil }
         let lib: MTLLibrary
-        do { lib = try d.makeLibrary(source: Ink3DShaders.source, options: nil) } catch { Self.fault = "\(error)"; return nil }
+        do { lib = try d.makeLibrary(source: Ink3DShaders.source + TownShaders.source, options: nil) } catch { Self.fault = "\(error)"; return nil }
         let l = MTKTextureLoader(device: d)
         guard let h = try? l.newTexture(URL: hu, options: [.generateMipmaps: true, .SRGB: false, .allocateMipmaps: true]) else { Self.fault = "hatch"; return nil }
         let many = d.supportsTextureSampleCount(4) ? 4 : 1
@@ -134,11 +137,11 @@ final class Ink3D: NSObject, MTKViewDelegate {
             s.maxAnisotropy = 4
             return d.makeSamplerState(descriptor: s)
         }
-        guard let d1 = depth(write: true, test: true), let d2 = depth(write: false, test: false), let d3 = depth(write: false, test: false, stencil: true), let d4 = depth(write: false, test: true),
+        guard let d1 = depth(write: true, test: true), let d2 = depth(write: false, test: false), let d3 = depth(write: false, test: false, stencil: true), let d4 = depth(write: false, test: true), let d5 = depth(write: false, test: true, stencil: true),
               let s1 = sampler(.repeat), let s2 = sampler(.clampToEdge) else { return nil }
-        device = d; queue = q; loader = l; hatch = h
+        device = d; queue = q; loader = l; hatch = h; shaders = lib
         paint = a1; ink = a2; shade = a3; ground = a4; picture = a5; spark = a6; bright = a7; blur = a8; post = a9; samples = many
-        solid = d1; stay = d2; once = d3; veil = d4; wrap = s1; edge = s2
+        solid = d1; stay = d2; once = d3; veil = d4; fall = d5; wrap = s1; edge = s2
         view = MTKView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), device: d)
         super.init()
         view.colorPixelFormat = .bgra8Unorm_srgb
@@ -149,6 +152,26 @@ final class Ink3D: NSObject, MTKViewDelegate {
         view.isUserInteractionEnabled = false
         view.delegate = self
         guard read(data) else { Self.fault = "cast"; return nil }
+    }
+
+    /// Ống vẽ cho lớp khác dùng chung khung nhiều mẫu này.
+    func pipe(_ v: String, _ f: String, blend: Int = 0) -> MTLRenderPipelineState? {
+        let p = MTLRenderPipelineDescriptor()
+        p.vertexFunction = shaders.makeFunction(name: v)
+        p.fragmentFunction = shaders.makeFunction(name: f)
+        p.rasterSampleCount = samples
+        p.depthAttachmentPixelFormat = .depth32Float_stencil8
+        p.stencilAttachmentPixelFormat = .depth32Float_stencil8
+        guard let c = p.colorAttachments[0] else { return nil }
+        c.pixelFormat = Self.hdr
+        if blend > 0 {
+            c.isBlendingEnabled = true
+            c.sourceRGBBlendFactor = blend == 2 ? .one : .sourceAlpha
+            c.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            c.sourceAlphaBlendFactor = .zero
+            c.destinationAlphaBlendFactor = .one
+        }
+        do { return try device.makeRenderPipelineState(descriptor: p) } catch { Self.fault = "\(v) \(f) \(error)"; return nil }
     }
 
     private func read(_ data: Data) -> Bool {
@@ -243,7 +266,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
     private static func matrix(_ r: simd_float3x3, _ t: SIMD3<Float>) -> simd_float4x4 {
         simd_float4x4(columns: (SIMD4(r.columns.0, 0), SIMD4(r.columns.1, 0), SIMD4(r.columns.2, 0), SIMD4(t, 1)))
     }
-    private static func pack(_ m: [simd_float4x4]) -> Ins {
+    static func pack(_ m: [simd_float4x4]) -> Ins {
         let i = matrix_identity_float4x4
         func g(_ k: Int) -> simd_float4x4 { k < m.count ? m[k] : i }
         return Ins(j: (g(0), g(1), g(2), g(3), g(4), g(5), g(6), g(7), g(8), g(9)))
@@ -251,7 +274,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
 
     private var lots: [String: [Ins]] = [:]
 
-    private func pose(_ b: Body3D, _ m: Model, rise: Float, lift: Float, squash s: Float) -> [simd_float4x4] {
+    func pose(_ b: Body3D, _ m: Model, rise: Float, lift: Float, squash s: Float) -> [simd_float4x4] {
         var out: [simd_float4x4] = []
         let k: Float = b.size, wide: Float = k / max(0.5, s).squareRoot()
         let lie: Float = b.kind == .boss ? 0.55 : 0.4
@@ -372,7 +395,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
     /// Độ nét đang dùng; máy không kịp 50 khung mỗi giây thì hạ dần, không hạ dưới 1,5.
     private(set) var sharp: CGFloat = 2.5
     private var lastTick: CFTimeInterval = 0, late = 0.0
-    private func pacing() {
+    func pacing() {
         let now = CACurrentMediaTime(), gap = now - lastTick
         lastTick = now
         guard gap > 0.001, gap < 0.2 else { return }
@@ -426,7 +449,7 @@ final class Ink3D: NSObject, MTKViewDelegate {
     }
 
     /// Vùng nhớ tạm cho khung hình này.
-    private func scratch(_ bytes: Int, _ k: inout Int) -> MTLBuffer? {
+    func scratch(_ bytes: Int, _ k: inout Int) -> MTLBuffer? {
         while pools[turn].count <= k {
             guard let b = device.makeBuffer(length: 1 << 18, options: .storageModeShared) else { return nil }
             pools[turn].append(b)
@@ -454,7 +477,8 @@ final class Ink3D: NSObject, MTKViewDelegate {
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = samples > 1 ? multi : flat
         pass.colorAttachments[0].loadAction = .clear
-        pass.colorAttachments[0].clearColor = MTLClearColor(red: 0.02, green: 0.03, blue: 0.05, alpha: 1)
+        let sky = town?.sky ?? SIMD3(0.02, 0.03, 0.05)
+        pass.colorAttachments[0].clearColor = MTLClearColor(red: Double(sky.x), green: Double(sky.y), blue: Double(sky.z), alpha: 1)
         if samples > 1 {
             pass.colorAttachments[0].resolveTexture = flat
             pass.colorAttachments[0].storeAction = .multisampleResolve
@@ -467,6 +491,12 @@ final class Ink3D: NSObject, MTKViewDelegate {
         pass.stencilAttachment.loadAction = .clear
         pass.stencilAttachment.storeAction = .dontCare
         guard let e = cmd.makeRenderCommandEncoder(descriptor: pass) else { cmd.commit(); return }
+        if let t = town {
+            t.paint(e, self)
+            e.endEncoding()
+            compose(cmd, out, target, flat, mid1, mid2, far1, far2)
+            return
+        }
         let h = land(fireAt)
         let zero = SIMD4<Float>.zero
         var u = Uni(vp: sight, cam: SIMD4(eye, night), fire: SIMD4(h.x, 1.3, h.y, power), shake: shake,
@@ -573,7 +603,10 @@ final class Ink3D: NSObject, MTKViewDelegate {
         e.setDepthStencilState(veil)
         scatter(live + sparks.raw(ground: false))
         e.endEncoding()
+        compose(cmd, out, target, flat, mid1, mid2, far1, far2)
+    }
 
+    private func compose(_ cmd: MTLCommandBuffer, _ out: MTLRenderPassDescriptor, _ target: CAMetalDrawable, _ flat: MTLTexture, _ mid1: MTLTexture, _ mid2: MTLTexture, _ far1: MTLTexture, _ far2: MTLTexture) {
         // Lọc chỗ sáng, làm nhoè hai cỡ, rồi ghép lại và chỉnh màu
         func wash(_ p: MTLRenderPipelineState, _ from: MTLTexture, _ to: MTLTexture, _ px: SIMD2<Float>) {
             let d = MTLRenderPassDescriptor()

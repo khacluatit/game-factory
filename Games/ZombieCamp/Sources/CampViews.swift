@@ -904,6 +904,7 @@ struct SettingsSheet: View {
                 BigButton(title: T("Thử đánh căn cứ", "Try base attack"), fill: Theme.yellow, height: 54, size: 18) { game.openSiege() }
                 BigButton(title: T("Thử đột kích", "Try a raid"), fill: Theme.grass, height: 54, size: 18) { game.openRaid() }
             }
+            BigButton(title: T("Dạo phố núi 3D (thử)", "Stroll the 3D hill town (test)"), fill: Theme.sky, height: 54, size: 20) { game.openTown() }
             InkButton()
             BigButton(title: suit ? T("Áo Minh khi 3D: Người Giữ Lửa", "Minh's 3D outfit: Fire Keeper") : T("Áo Minh khi 3D: Thường", "Minh's 3D outfit: Normal"), fill: Theme.white, height: 54, size: 20) {
                 suit.toggle()
