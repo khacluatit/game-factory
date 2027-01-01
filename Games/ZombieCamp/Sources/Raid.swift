@@ -57,7 +57,7 @@ final class RaidModel: ObservableObject {
         start(seed: s == "raid_loop" ? 1 : 7)
         auto = s != "raid"
         // Tua tới đoạn cần soi
-        let until = s == "raid" ? 0.0 : s == "raid_fire" ? 90 : s == "raid_over" ? 90 : s == "raid_lose" ? 0 : s == "raid_loop" ? 0 : 9
+        let until = s == "raid" || s == "raid_auto" ? 0.0 : s == "raid_fire" ? 90 : s == "raid_over" ? 90 : s == "raid_lose" ? 0 : s == "raid_loop" ? 0 : 9
         while let g = game, g.result == nil, g.time < until, !(s == "raid_fire" && g.flame > 0.5) { pilot.think(g, 0.05); g.step(0.05) }
         if let g = game { for e in g.drainEvents() { count(e) }; if g.result != nil { finish() } }
         if s == "raid_lose" { won = false; stage = .over }
@@ -67,13 +67,14 @@ final class RaidModel: ObservableObject {
     /// Cấp hai bên theo mức khó: đội mình luôn cấp 10.
     func start(seed: UInt64 = .random(in: 1...UInt64.max / 2)) {
         guard team.count == 3 else { return }
-        let n = hard == 0 ? 2 : 3, level = [10, 4, 10][hard]
+        let n = hard == 0 ? 2 : 3, level = [10, 7, 13][hard]
         let camp = WorldCamp(temper: foe, team: foe.squad.prefix(n).map { Fighter(look: $0, level: level) })
         captain = (0..<12).filter { !foe.squad.contains($0) && !team.contains($0) }[foe.rawValue % 5]
         game = RaidGame(mine: team.map { Fighter(look: $0, level: 10) }, camp: camp, seed: seed)
         pilot = RaidPilot(seed: seed)
         scene = RaidScene.make()
         scene.model = self
+        scene.game = game
         acc = 0; freeze = 0; endWait = 0; hint = 0; hintText = ""; dealt = [:]; used = false; called = false; best = nil
         paused = false
         stage = .fight
@@ -124,7 +125,8 @@ final class RaidModel: ObservableObject {
         case .hit(let a, _, let d, _): if game?.units[a].side == 0 { dealt[a, default: 0] += d }
         case .counter: say(T("Bên kia phản công!", "They strike back!")); Sound.play("whistle")
         case .skill(let id, _, _): if game?.units[id].side == 0 { used = true }
-        case .down(0): say(T("Minh gục rồi! Đồng đội vẫn đánh tiếp", "Minh is down! The team fights on"))
+        case .rise: say(T("Minh dậy rồi!", "Minh is back up!")); Sound.play("rise")
+        case .down(0): say(T("Minh ngồi thở, lát nữa dậy. Tung chiêu giúp đội!", "Minh catches his breath. Use skills!"))
         case .won: endWait = 1.5; Sound.play("fire_burst"); Sound.winHaptic()
         case .lost: endWait = 1.1; Sound.play("lose")
         default: break
@@ -299,7 +301,7 @@ private struct RaidPlay: View {
         .animation(.easeOut(duration: 0.2), value: raid.hud.tip)
     }
 
-    private func fit(_ top: CGFloat, _ low: CGFloat) { raid.scene.inset = (top: max(top, 10) + 62, bottom: max(low, 10) + 104) }
+    private func fit(_ top: CGFloat, _ low: CGFloat) { raid.scene.inset = (top: max(top, 10) + 62, bottom: max(low, 10) + 108) }
 
     private var bar: some View {
         HStack(spacing: 8) {
@@ -332,7 +334,7 @@ private struct RaidPlay: View {
     }
 
     private var buttons: some View {
-        HStack(alignment: .bottom, spacing: 10) {
+        HStack(alignment: .bottom, spacing: 7) {
             ForEach(Array(raid.hud.faces.enumerated()), id: \.offset) { i, f in skill(i, f) }
             Spacer(minLength: 0)
             Button { Sound.play("ui_tap"); raid.auto.toggle() } label: {
@@ -353,8 +355,8 @@ private struct RaidPlay: View {
                     if f.up { Circle().trim(from: 0, to: f.ready).stroke(Theme.flame, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)).padding(4) }
                 }
                 .frame(width: 70, height: 70)
-                Text(f.up ? RaidText.about(f.look) : T("Đã gục", "Down")).font(Theme.hand(13)).lineLimit(2).multilineTextAlignment(.center).minimumScaleFactor(0.8)
-                    .frame(width: 78, height: 28).background(SketchRect(radius: 8).fill(Theme.white.opacity(0.88)))
+                Text(f.up ? RaidText.about(f.look) : T("Đã gục", "Down")).font(Theme.hand(13)).lineLimit(2).lineSpacing(-3).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 80, height: 34).background(SketchRect(radius: 8).fill(Theme.white.opacity(0.88)))
             }
             .contentShape(Rectangle())
         }

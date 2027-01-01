@@ -15,6 +15,7 @@ private final class RaidDoll {
     var facing: CGFloat = 1
     /// Thanh máu chỉ hiện khi bị thương (zombie, rào, tháp).
     let quiet: Bool
+    private let foe: Bool
     let walker: Bool
 
     init(_ u: RaidUnit, captain: Int) {
@@ -34,6 +35,7 @@ private final class RaidDoll {
             tall = art.height * 0.95
         }
         quiet = u.side == 2 || !u.walks
+        foe = u.side == 1 && u.walks
         let c = mine ? UIColor(red: 0.35, green: 0.68, blue: 0.26, alpha: 1) : UIColor(red: 0.84, green: 0.23, blue: 0.2, alpha: 1)
         if u.side != 2 && u.walks {
             // Vòng dưới chân: xanh là mình, đỏ là bên kia
@@ -76,8 +78,9 @@ private final class RaidDoll {
             case .stun: body.color = UIColor(red: 1, green: 0.9, blue: 0.4, alpha: 1); body.colorBlendFactor = 0.45
             case .slow: body.color = UIColor(red: 0.45, green: 0.7, blue: 1, alpha: 1); body.colorBlendFactor = 0.4
             default:
-                body.color = UIColor(red: 1, green: 0.55, blue: 0.15, alpha: 1)
-                body.colorBlendFactor = u.rage > 0 ? 0.22 : 0
+                // Người bên kia ám đỏ nhẹ để không lẫn với người mình khi trùng mặt
+                body.color = u.rage > 0 ? UIColor(red: 1, green: 0.55, blue: 0.15, alpha: 1) : UIColor(red: 0.8, green: 0.2, blue: 0.2, alpha: 1)
+                body.colorBlendFactor = u.rage > 0 ? 0.25 : foe ? 0.2 : 0
             }
         }
     }
@@ -127,6 +130,16 @@ private final class RaidDoll {
         body.run(.sequence([.group([.move(to: CGPoint(x: d.dx * 9 * p, y: d.dy * 6 * p), duration: 0.05), .scaleY(to: 0.9, duration: 0.05)]), .group([.move(to: .zero, duration: 0.14), .scaleY(to: 1, duration: 0.14)])]), withKey: "act")
     }
 
+    func hideBar() { bar.isHidden = true }
+
+    /// Minh đứng dậy.
+    func wake() {
+        guard let n = actor?.root else { return }
+        n.removeAllActions()
+        n.run(.group([.rotate(toAngle: 0, duration: 0.18), .move(to: .zero, duration: 0.18), .fadeAlpha(to: 1, duration: 0.1)]))
+        actor?.bump(3)
+    }
+
     func fall(_ d: CGVector, look: Int) {
         bar.isHidden = true
         if look == -3 { actor?.fall(dx: d.dx * 22, up: 26); root.run(.sequence([.wait(forDuration: 1.8), .removeFromParent()])); return }
@@ -149,6 +162,8 @@ enum RaidArt {
 /// Màn trận đột kích: chỉ vẽ và báo chạm, mọi luật nằm trong RaidGame.
 final class RaidScene: SKScene {
     weak var model: RaidModel?
+    /// Giữ riêng trận của màn này: bấm Đánh lại thì màn cũ không đụng vào trận mới.
+    var game: RaidGame?
     /// Chỗ bảng trên và hàng nút dưới che, tính bằng điểm.
     var inset = (top: CGFloat(120), bottom: CGFloat(140))
 
@@ -161,6 +176,7 @@ final class RaidScene: SKScene {
     private var dolls: [RaidDoll] = []
     private var was: [Vec] = [], drawn: [Vec] = []
     private var gone: Set<Int> = []
+    private var off: [Vec] = []
     private var camY = 700.0, zoom = 1.0, kick = 0.0
     private var shakeLeft = 0.0, shakePower: CGFloat = 0
     private var lastTime = 0.0, clock = 0.0
@@ -249,6 +265,9 @@ final class RaidScene: SKScene {
         }
         was = g.units.map { $0.pos }
         drawn = was
+        off = was.map { _ in Vec(x: 0, y: 0) }
+        // Mở màn giữa chừng khi kiểm tra: ai đã gục thì không dựng lại
+        for (i, u) in g.units.enumerated() where !u.up { gone.insert(i); dolls[i].root.isHidden = true }
         camY = g.minh.pos.y
         place(0)
     }
@@ -256,14 +275,14 @@ final class RaidScene: SKScene {
     override func didChangeSize(_ oldSize: CGSize) { super.didChangeSize(oldSize); if !dolls.isEmpty { place(0) } }
 
     /// Nhớ chỗ cũ ngay trước mỗi bước luật để vẽ mượt giữa hai bước.
-    func remember() { if let g = model?.game { was = g.units.map { $0.pos } } }
+    func remember() { if let g = game { was = g.units.map { $0.pos } } }
 
     // MARK: Mỗi khung hình
 
     override func update(_ now: TimeInterval) {
         let dt = lastTime == 0 ? 0 : min(now - lastTime, 0.1)
         lastTime = now
-        guard let m = model, !dolls.isEmpty else { return }
+        guard let m = model, m.scene === self, !dolls.isEmpty else { return }
         if world.isPaused != m.paused { world.isPaused = m.paused }
         m.tick(dt)
         if m.paused { return }
@@ -271,16 +290,17 @@ final class RaidScene: SKScene {
     }
 
     private func draw(_ m: RaidModel, _ dt: Double) {
-        guard let g = m.game else { return }
+        guard let g = game else { return }
         clock += dt
+        spread(g, dt)
         let k = m.blend
         for (i, u) in g.units.enumerated() where !gone.contains(i) {
             let d = dolls[i], a = was[i], p = Vec(x: a.x + (u.pos.x - a.x) * k, y: a.y + (u.pos.y - a.y) * k)
             let dx = p.x - drawn[i].x, moved = CGFloat(p.distance(to: drawn[i]))
             if abs(dx) > 0.25 { d.facing = dx < 0 ? -1 : 1 }
             drawn[i] = p
-            d.root.position = at(p)
-            d.root.zPosition = 10 + CGFloat(p.y) / 10 + CGFloat(i) * 0.003
+            d.root.position = CGPoint(x: p.x + off[i].x, y: -p.y - off[i].y)
+            d.root.zPosition = 10 + CGFloat(p.y + off[i].y) / 10 + CGFloat(i) * 0.003
             d.refresh(u)
             d.update(CGFloat(dt), moved: moved, look: u.look, stunned: u.stun > 0)
             if i == 0 {
@@ -304,9 +324,34 @@ final class RaidScene: SKScene {
         place(dt)
     }
 
+    /// Chỉ trên hình: đứng giãn ra để không đè lên nhau. Chỗ đứng trong luật không đổi.
+    private func spread(_ g: RaidGame, _ dt: Double) {
+        let ids = g.units.indices.filter { !gone.contains($0) }
+        for i in ids { let k = max(0, 1 - dt * 2.5); off[i].x *= k; off[i].y *= k }
+        for a in ids {
+            for b in ids where b > a {
+                let p = drawn[a], q = drawn[b], dx = q.x + off[b].x - p.x - off[a].x, dy = q.y + off[b].y - p.y - off[a].y
+                let wide = g.units[a].walks && g.units[b].walks ? 44.0 : 52
+                guard abs(dx) < wide, abs(dy) < 30 else { continue }
+                let s = dx == 0 ? (a % 2 == 0 ? 1.0 : -1) : dx < 0 ? -1.0 : 1, t = dy < 0 ? -1.0 : 1
+                let px = (wide - abs(dx)) * s * min(1, dt * 7), py = (30 - abs(dy)) * t * min(1, dt * 4)
+                // Minh và công trình đứng nguyên chỗ
+                if a != 0, g.units[a].walks { off[a].x -= px; off[a].y -= py }
+                if g.units[b].walks { off[b].x += px; off[b].y += py }
+            }
+            // Không ai đứng giữa đống lửa
+            if a != 0, g.units[a].walks {
+                let p = drawn[a], dx = p.x + off[a].x - RaidGame.beacon.x, dy = p.y + off[a].y - RaidGame.beacon.y
+                if abs(dx) < 50, abs(dy) < 24 { off[a].x += (50 - abs(dx)) * (dx < 0 ? -1 : 1) * min(1, dt * 7) }
+            }
+            off[a].x = min(48, max(-48, off[a].x))
+            off[a].y = min(26, max(-26, off[a].y))
+        }
+    }
+
     /// Góc máy: theo Minh, nhìn trước về phía đài; nhích vào khi tung chiêu.
     private func place(_ dt: Double) {
-        guard size.width > 10, let g = model?.game else { return }
+        guard size.width > 10, let g = game else { return }
         kick = max(0, kick - dt)
         zoom += ((kick > 0 && !Self.calm ? 1.07 : 1) - zoom) * min(1, dt * 9)
         let k = Double(size.width) / 390 * 0.87 * zoom
@@ -334,7 +379,7 @@ final class RaidScene: SKScene {
     private func chest(_ i: Int) -> CGPoint { let p = dolls[i].root.position; return CGPoint(x: p.x, y: p.y + min(42, dolls[i].tall * 0.5)) }
 
     func apply(_ events: [RaidEvent]) {
-        guard !dolls.isEmpty, let g = model?.game else { return }
+        guard !dolls.isEmpty, let g = game else { return }
         var casting: Set<Int> = []
         for case .skill(let id, _, _) in events { casting.insert(id) }
         for e in events {
@@ -370,6 +415,11 @@ final class RaidScene: SKScene {
                 let mine = from.side == 0, hero = a == 0
                 run(.sequence([.wait(forDuration: wait), .run { [weak self] in self?.land(b, d, damage, mine: mine, hero: hero, strong: strong, skill: skill, look: to.look) }]))
             case .down(let i): down(i)
+            case .rise(let i):
+                gone.remove(i)
+                drawn[i] = g.units[i].pos
+                dolls[i].wake()
+                fx("fx_shine", at: chest(i), z: 230, 0.5, 1.6, 0.5)
             case .skill(let id, let look, _): cast(id, look)
             case .counter: shake(5, 0.3)
             case .won:
@@ -396,13 +446,14 @@ final class RaidScene: SKScene {
     }
 
     private func down(_ i: Int) {
-        guard let g = model?.game, !gone.contains(i) else { return }
+        guard let g = game, !gone.contains(i) else { return }
         gone.insert(i)
         let u = g.units[i], d = dolls[i], dir: CGFloat = u.side == 0 ? -1 : 1
         d.refresh(u)
         d.root.zPosition -= 6
         if !u.walks {
             d.body.removeAllActions()
+            d.hideBar()
             d.body.texture = Art.texture("rubble")
             d.body.size = CGSize(width: 96, height: 46)
             d.body.colorBlendFactor = 0
@@ -424,7 +475,7 @@ final class RaidScene: SKScene {
 
     /// Chiêu: mỗi kiểu một dấu hiệu riêng để nhìn là biết.
     private func cast(_ id: Int, _ look: Int) {
-        guard let g = model?.game else { return }
+        guard let g = game else { return }
         let u = g.units[id], p = dolls[id].root.position, mine = u.side == 0
         fx("fx_shine", at: CGPoint(x: p.x, y: p.y + 42), z: dolls[id].root.zPosition - 0.5, 0.5, 1.9, 0.6)
         word(RaidText.skill(look), CGPoint(x: p.x, y: p.y + dolls[id].tall + 26), mine)
@@ -546,7 +597,7 @@ final class RaidScene: SKScene {
 
     private func go(_ t: UITouch) {
         let p = t.location(in: world), v = Vec(x: Double(p.x), y: Double(-p.y))
-        guard model?.lead(v) == true, let g = model?.game else { return }
+        guard model?.lead(v) == true, let g = game else { return }
         mark.removeAllActions()
         mark.isHidden = false
         mark.position = at(Vec(x: min(370, max(20, v.x)), y: min(810, max(60, v.y))))

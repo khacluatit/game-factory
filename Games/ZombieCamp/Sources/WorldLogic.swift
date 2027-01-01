@@ -129,6 +129,7 @@ struct RaidUnit {
 enum RaidEvent {
     case hit(from: Int, to: Int, damage: Int, strong: Bool)
     case down(Int)
+    case rise(Int)
     case skill(unit: Int, look: Int, star: Int)
     case counter
     case won, lost
@@ -137,7 +138,10 @@ enum RaidEvent {
 final class RaidGame {
     static let beacon = Vec(x: 195, y: 170)
     static let length = 90.0
-    static let zeal = 1.10
+    static let zeal = 0.92
+    /// Minh gục thì ngồi thở chừng này giây rồi đứng dậy với nửa máu, để người chơi luôn còn việc làm.
+    static let rest = 7.0
+    private(set) var nap = 0.0
     private(set) var units: [RaidUnit] = []
     private(set) var time = 0.0
     /// Lửa ở đài: đầy là chiếm được điểm.
@@ -152,9 +156,9 @@ final class RaidGame {
     init(mine: [Fighter], camp: WorldCamp, station: Int = 0, seed: UInt64) {
         rng = SeededRandom(seed: seed)
         let lead = { (t: [Fighter]) in t.isEmpty ? 1 : t.map { WorldRule.might($0) }.reduce(0, +) / Double(t.count) }
-        // Bên đột kích hăng hơn bên ngồi giữ, bù cho Tháp và zombie dọc đường
+        // Bù cho việc Minh gục rồi lại dậy được, còn bên giữ đài thì không
         let extra = pow(1 + 0.01 * Double(station), 0.25) * Self.zeal
-        add(side: 0, look: -1, role: nil, star: 0, at: Vec(x: 195, y: 760), hp: 400, damage: 24, range: 62, speed: 118, k: lead(mine) * extra)
+        add(side: 0, look: -1, role: nil, star: 0, at: Vec(x: 195, y: 760), hp: 600, damage: 18, range: 62, speed: 118, k: lead(mine) * extra)
         for (i, f) in mine.enumerated() { add(f, side: 0, at: Vec(x: [130, 260, 195][i % 3], y: 790), k: extra) }
         add(side: 1, look: -2, role: nil, star: 0, at: Vec(x: 195, y: 215), hp: 330, damage: 17, range: 62, speed: 96, k: lead(camp.team))
         for (i, f) in camp.team.enumerated() { add(f, side: 1, at: Vec(x: [115, 275, 195][i % 3], y: i == 2 ? 130 : 235)) }
@@ -247,6 +251,10 @@ final class RaidGame {
     func step(_ dt: Double) {
         guard result == nil else { return }
         time += dt
+        if !units[0].up {
+            nap += dt
+            if nap >= Self.rest { nap = 0; units[0].hp = units[0].maxHP * 0.5; units[0].stun = 0; units[0].slow = 0; target = nil; events.append(.rise(0)) }
+        }
         if time > 45, !countered { countered = true; events.append(.counter) }
         for i in units.indices where units[i].up {
             units[i].cooldown -= dt * (units[i].haste > 0 ? 1.35 : 1)
