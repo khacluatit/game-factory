@@ -95,10 +95,15 @@ PY
   fi
   # SHOT_VIDEO="wave": quay 14 giây để soi hoạt ảnh (chỉ để kiểm tra, không nộp App Store)
   if [[ -n "${SHOT_VIDEO:-}" ]]; then
-    xcrun simctl launch "$UDID" "$BUNDLE_ID" -shot "$SHOT_VIDEO" -AppleLanguages "(vi)" >/dev/null
-    sleep 2
-    xcrun simctl io "$UDID" recordVideo --codec h264 --force "$LOUT/clip.mp4" & REC=$!
-    sleep 16; kill -INT $REC; wait $REC || true
+    for v in $SHOT_VIDEO; do
+      lim 30 xcrun simctl terminate "$UDID" "$BUNDLE_ID" || true
+      sleep 3
+      lim 90 xcrun simctl launch "$UDID" "$BUNDLE_ID" -shot "$v" ${SHOT_ARGS:-} -ink3DStat 1 -AppleLanguages "(vi)" -AppleLocale vi >/dev/null || true
+      sleep "${SHOT_VIDEO_LEAD:-4}"
+      xcrun simctl io "$UDID" recordVideo --codec h264 --force "$LOUT/clip_$v.mp4" & REC=$!
+      sleep "${SHOT_VIDEO_LEN:-16}"; kill -INT $REC; wait $REC || true
+      echo "::notice title=$v::$(defaults read "$(xcrun simctl get_app_container "$UDID" "$BUNDLE_ID" data)/Library/Preferences/$BUNDLE_ID" ink3DNote 2>/dev/null || echo 'không có số đo')"
+    done
     ls -la "$LOUT"
   fi
   echo "✅ Screenshots: $GAME_DIR/screenshots"
