@@ -268,7 +268,7 @@ final class GameModel: ObservableObject {
 
     func tick(_ raw: Double) {
         let dt = raw * timeScale
-        guard !paused, !atHome, raid == nil, shot != "clear" else { return }
+        guard !paused, !atHome, raid == nil, siege == nil, shot != "clear" else { return }
         if CampModel.demo { demoStep(dt) }
         if autopilot, fighting {
             autoTimer -= dt
@@ -516,7 +516,19 @@ final class GameModel: ObservableObject {
         if name == nil { Sound.music(.night, volume: 0.3) }
     }
 
+    /// Đánh căn cứ trên bản đồ (bản thử).
+    @Published private(set) var siege: SiegeModel?
+    func openSiege(shot name: String? = nil) {
+        camp.panel = nil
+        siege = SiegeModel(shot: name) { [weak self] in
+            self?.siege = nil
+            self?.camp.wake()
+        }
+        if name == nil { Sound.music(.night, volume: 0.3) }
+    }
+
     private func setShot(_ name: String) {
+        if name.hasPrefix("siege") { openSiege(shot: name); return }
         if name.hasPrefix("raid") { openRaid(shot: name); return }
         if ["home", "settings", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night", "board", "book", "chapter", "talk", "radio", "night", "tree", "cook", "album"].contains(name) || name.hasPrefix("ftu") { return }
         stage = name == "sizes" || name == "fx" || name == "loot" || name == "prep" ? 0 : 7
