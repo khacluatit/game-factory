@@ -60,6 +60,12 @@ for h in hands {
     for g in [1.0, 1.2, 1.4, 1.6, 1.8, 2.0] { let x = (0..<120).map { war(g, h.1, UInt64($0 + 1)) }; line += " x\(g) \(x.filter { $0.won }.count * 100 / 120)% \(Int(x.map { $0.time }.reduce(0, +) / 120))s \(x.map { $0.trips }.reduce(0, +) / 120) chuyen |" }
     print(line)
 }
+do {
+    // Lính còn lại sau từng mốc nhịp khi khắc chế, trại mạnh 1,6: xem vì sao lì lại có lợi
+    let w = SiegeWar(grit: 1.6, seed: 4); w.send(2); var at = -1, line = "khac che x1.6:"
+    while w.time < 60, w.result == nil { w.step(0.05); _ = w.drain(); if let t = w.trip { if t.open, t.loaded { w.shoot() }; if t.beat != at { at = t.beat; if [1, 10, 11, 13, 14, 20, 21, 24].contains(at) { line += " n\(at) \(Int(t.mine.count))-\(Int(t.foe.count))" } } } else if at > 0 { break } }
+    print(line)
+}
 print("== D. Kiem ca tran")
 do {
     var even = true, done = true, aid = true
