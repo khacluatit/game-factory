@@ -132,6 +132,14 @@ private final class RaidDoll {
         body.run(.sequence([.group([.move(to: CGPoint(x: d.dx * 9 * p, y: d.dy * 6 * p), duration: 0.05), .scaleY(to: 0.9, duration: 0.05)]), .group([.move(to: .zero, duration: 0.14), .scaleY(to: 1, duration: 0.14)])]), withKey: "act")
     }
 
+    /// Nhảy mừng.
+    func cheer() {
+        let n: SKNode = actor?.root ?? body, up = SKAction.moveBy(x: 0, y: 18, duration: 0.15), down = SKAction.moveBy(x: 0, y: -18, duration: 0.15)
+        up.timingMode = .easeOut
+        down.timingMode = .easeIn
+        n.run(.sequence([.move(to: .zero, duration: 0), .repeat(.sequence([up, down]), count: 4)]), withKey: "act")
+    }
+
     func hideBar() { bar.isHidden = true }
 
     /// Minh đứng dậy.
@@ -310,7 +318,7 @@ final class RaidScene: SKScene {
             if i == 0 {
                 stepDust += moved
                 if stepDust > 41 { stepDust = 0; puff(CGPoint(x: p.x, y: -p.y + 2), z: d.root.zPosition - 0.6, 0.5); Sound.play("step", volume: 0.3) }
-                if moved < 0.05 { mark.isHidden = true }
+                if !g.heading { mark.isHidden = true }
             }
         }
         // Đài: củi nguội, lửa lớn dần theo phần đã giữ
@@ -417,7 +425,7 @@ final class RaidScene: SKScene {
                     wait = 0.06
                 }
                 let mine = from.side == 0, hero = a == 0
-                run(.sequence([.wait(forDuration: wait), .run { [weak self] in self?.land(b, d, damage, mine: mine, hero: hero, strong: strong, skill: skill, look: to.look) }]))
+                world.run(.sequence([.wait(forDuration: wait), .run { [weak self] in self?.land(b, d, damage, mine: mine, hero: hero, strong: strong, skill: skill, look: to.look) }]))
             case .down(let i): down(i)
             case .rise(let i):
                 gone.remove(i)
@@ -431,7 +439,7 @@ final class RaidScene: SKScene {
                 fx("fx_shine", at: CGPoint(x: fire.position.x, y: fire.position.y + 40), z: 300, 0.6, 3, 0.9)
                 shake(5, 0.28)
                 for (i, u) in g.units.enumerated() where u.side == 0 && u.up {
-                    dolls[i].root.run(.repeat(.sequence([.moveBy(x: 0, y: 16, duration: 0.15), .moveBy(x: 0, y: -16, duration: 0.15)]), count: 3))
+                    dolls[i].cheer()
                 }
             case .lost: shake(4, 0.25)
             }
@@ -491,7 +499,7 @@ final class RaidScene: SKScene {
             wave(p, look == 9 ? UIColor(red: 0.4, green: 0.7, blue: 1, alpha: 1) : look == 10 ? UIColor(red: 0.5, green: 0.85, blue: 0.4, alpha: 1) : UIColor(red: 1, green: 0.78, blue: 0.3, alpha: 1), 150)
         } else if [4, 5, 7, 11, 12].contains(look) {
             wave(p, look == 4 ? UIColor(red: 0.45, green: 0.7, blue: 1, alpha: 1) : look == 12 ? UIColor(red: 0.75, green: 0.58, blue: 0.36, alpha: 1) : UIColor(red: 1, green: 0.88, blue: 0.3, alpha: 1), 235)
-            for i in foes.prefix(4) { icon(look == 4 ? "a_4" : look == 12 ? "fx_ko" : "a_\(look)", over: i) }
+            for i in foes where look == 4 ? g.units[i].walks : g.units[i].stun > 1 { icon(RaidArt.tool(look), over: i) }
         } else {
             wave(p, UIColor(red: 1, green: 0.55, blue: 0.2, alpha: 1), 120)
         }

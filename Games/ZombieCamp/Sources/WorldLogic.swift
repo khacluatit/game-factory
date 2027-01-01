@@ -163,7 +163,7 @@ final class RaidGame {
         add(side: 1, look: -2, role: nil, star: 0, at: Vec(x: 195, y: 215), hp: 330, damage: 17, range: 62, speed: 96, k: lead(camp.team))
         for (i, f) in camp.team.enumerated() { add(f, side: 1, at: Vec(x: [115, 275, 195][i % 3], y: i == 2 ? 130 : 235)) }
         let k = lead(camp.team)
-        // Chỗ đứng, có phải Hàng rào không (không thì là Tháp), máu. Số theo D17
+        // Chỗ đứng, có phải Hàng rào không (không thì là Tháp), máu. Số ở D17; thưởng đủ ba vai và Vết nứt còn chờ GD duyệt
         let walls: [(Double, Double, Bool, Double)]
         switch camp.temper {
         case .iron: walls = [(115, 420, true, 315), (275, 420, true, 315)]
@@ -192,6 +192,8 @@ final class RaidGame {
 
     func drainEvents() -> [RaidEvent] { defer { events.removeAll(keepingCapacity: true) }; return events }
     var minh: RaidUnit { units[0] }
+    /// Minh đang đi tới chỗ người chơi chạm.
+    var heading: Bool { target != nil }
     var timeLeft: Double { max(0, Self.length - time) }
     func foes(of side: Int) -> [RaidUnit] { units.filter { $0.up && $0.side != side } }
     func ready(_ id: Int) -> Bool { units[id].up && units[id].look >= 0 && units[id].skillLeft <= 0 && units[id].stun <= 0 }
@@ -207,9 +209,11 @@ final class RaidGame {
         let u = units[id], k = u.star >= 1 ? 1.15 : 1, three = u.star >= 3, five = u.star >= 5
         let near = units.indices.filter { units[$0].up && units[$0].side != u.side && units[$0].pos.distance(to: u.pos) < 240 }.sorted { units[$0].pos.distance(to: u.pos) < units[$1].pos.distance(to: u.pos) }
         guard !near.isEmpty || u.look == 10 else { return false }
+        // Chiêu chỉ để choáng thì không phí vào Tháp và Hàng rào
+        if u.look == 5 || u.look == 11, !near.contains(where: { units[$0].walks }) { return false }
         let own = units.indices.filter { units[$0].up && units[$0].side == u.side }
         func blast(_ n: Int, _ m: Double) { for i in near.prefix(n) { hurt(i, by: id, u.damage * m * k) } }
-        func hold(_ n: Int, _ s: Double) { for i in near.prefix(n) where units[i].walks { units[i].stun = max(units[i].stun, s) } }
+        func hold(_ n: Int, _ s: Double) { for i in near.filter({ units[$0].walks }).prefix(n) { units[i].stun = max(units[i].stun, s) } }
         func guardAll(_ x: Double) { for i in own { units[i].shield = max(units[i].shield, units[i].maxHP * x * k) } }
         func mend(_ x: Double) { for i in own { units[i].hp = min(units[i].maxHP, units[i].hp + units[i].maxHP * x * k) } }
         switch u.look {
@@ -255,7 +259,7 @@ final class RaidGame {
             nap += dt
             if nap >= Self.rest { nap = 0; units[0].hp = units[0].maxHP * 0.5; units[0].stun = 0; units[0].slow = 0; target = nil; events.append(.rise(0)) }
         }
-        if time > 45, !countered { countered = true; events.append(.counter) }
+        if time > 45, !countered { countered = true; if units.contains(where: { $0.side == 1 && $0.up && $0.walks }) { events.append(.counter) } }
         for i in units.indices where units[i].up {
             units[i].cooldown -= dt * (units[i].haste > 0 ? 1.35 : 1)
             units[i].skillLeft -= dt

@@ -2,8 +2,8 @@ Bản 0.8.6: đánh thử trận đột kích (bản nháp của Thế giới).
 
 - Vào Trại > Cài đặt > "Đánh thử trận đột kích". Chọn một trong 6 trại máy, chọn 3 người đi cùng Minh, chọn Dễ, Vừa hay Khó rồi xuất phát.
 - Chạm hoặc kéo để dẫn cả đội đi tự do. Lại gần địch là tự đánh. Chạm mặt đồng đội ở dưới để tung chiêu.
-- Hạ hết người giữ đài rồi đứng trong vòng lửa tới khi cháy đủ là thắng. Có 90 giây.
-- Minh gục thì ngồi thở 7 giây rồi tự dậy. Có nút "Tự đánh".
+- Đẩy hết người giữ khỏi đài rồi giữ vòng lửa tới khi cháy đủ là thắng. Có 90 giây.
+- Minh gục thì ngồi thở 7 giây rồi tự dậy. Cả đội cùng gục thì thua. Có nút "Tự đánh".
 - Hình tạm dùng tranh 2D đang có; bản 3D của trận này làm sau. Chưa có thưởng, không đổi gì ở trại của bạn.
 
 Nhờ bạn để ý:

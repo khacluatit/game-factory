@@ -66,7 +66,7 @@ final class RaidModel: ObservableObject {
 
     /// Cấp hai bên theo mức khó: đội mình luôn cấp 10.
     func start(seed: UInt64 = .random(in: 1...UInt64.max / 2)) {
-        guard team.count == 3 else { return }
+        guard team.count == 3, !left else { return }
         let n = hard == 0 ? 2 : 3, level = [10, 7, 13][hard]
         let camp = WorldCamp(temper: foe, team: foe.squad.prefix(n).map { Fighter(look: $0, level: level) })
         captain = (0..<12).filter { !foe.squad.contains($0) && !team.contains($0) }[foe.rawValue % 5]
@@ -85,7 +85,8 @@ final class RaidModel: ObservableObject {
     /// App ra nền thì dừng trận.
     func hold() { if stage == .fight, shot == nil { paused = true } }
     func back() { game = nil; paused = false; stage = .pick; if shot == nil { Sound.music(.night, volume: 0.3) } }
-    func quit() { game = nil; Sound.ambient(); leave() }
+    private var left = false
+    func quit() { left = true; game = nil; Sound.ambient(); leave() }
 
     /// Phần đã trôi giữa hai bước luật, để vẽ mượt.
     var blend: Double { min(1, acc / 0.05) }
@@ -164,7 +165,9 @@ final class RaidModel: ObservableObject {
 
     func cast(_ i: Int) {
         guard stage == .fight, !paused, let g = game, g.result == nil else { return }
-        if g.useSkill(i + 1) { flush(g); sync() } else if g.ready(i + 1) { Sound.play("ui_no"); say(T("Lại gần địch hơn rồi tung chiêu", "Get closer, then use it")) }
+        if g.useSkill(i + 1) { flush(g); sync(); return }
+        Sound.play("ui_no")
+        if g.ready(i + 1) { say(T("Lại gần địch hơn rồi tung chiêu", "Get closer, then use it")) }
     }
 
     func toggle(_ look: Int) {
@@ -181,7 +184,7 @@ final class RaidModel: ObservableObject {
         h.foes = g.units.filter { $0.side == 1 && $0.up && $0.walks }.count
         h.faces = g.units.dropFirst().prefix(3).map { u in
             let all = Roster.cool[u.look % Roster.count]
-            return Face(look: u.look, hp: (u.hp / u.maxHP * 25).rounded(.up) / 25, ready: (min(1, max(0, 1 - u.skillLeft / all)) * 60).rounded(.down) / 60, up: u.up)
+            return Face(look: u.look, hp: (u.hp / u.maxHP * 25).rounded(.up) / 25, ready: min(u.stun > 0 ? 0.95 : 1, (min(1, max(0, 1 - u.skillLeft / all)) * 60).rounded(.down) / 60), up: u.up)
         }
         h.tip = tip(g)
         if h != hud { hud = h }
@@ -330,7 +333,7 @@ private struct RaidPlay: View {
             .padding(.horizontal, 10).frame(height: 50).panel(radius: 15)
             Button { Sound.play("ui_open"); raid.paused = true } label: {
                 HStack(spacing: 6) { Capsule().frame(width: 6, height: 20); Capsule().frame(width: 6, height: 20) }.frame(width: 50, height: 50).panel(radius: 15)
-            }.buttonStyle(.plain).accessibilityLabel(T("Tạm dừng", "Pause"))
+            }.buttonStyle(.plain).disabled(raid.stage != .fight).accessibilityLabel(T("Tạm dừng", "Pause"))
         }
     }
 
