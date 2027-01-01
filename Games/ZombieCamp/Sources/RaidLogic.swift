@@ -101,6 +101,8 @@ final class RaidGame {
     static let rest = 6.0
     static let rollEvery = 1.9
     static let track = 405.0
+    /// Lửa tới các mốc này thì zombie kéo về.
+    static let calls = [0.1, 0.4, 0.7]
     let temper: Temper
     private(set) var nap = 0.0
     private(set) var units: [RaidUnit] = []
@@ -471,7 +473,7 @@ final class RaidGame {
         let theirs = units.contains { $0.side == 1 && $0.up && $0.walks && $0.pos.distance(to: Self.beacon) < 120 }
         let smother = units.contains { $0.side == 2 && $0.up && $0.stun <= 0 && $0.pos.distance(to: Self.beacon) < 48 }
         if mine, !theirs { flame = min(1, max(0, flame + (smother ? -0.05 : 1 / Self.hold) * dt)) }
-        if hordes < 3, flame > [0.1, 0.4, 0.7][hordes] {
+        if hordes < 3, flame > Self.calls[hordes] {
             let n = hordes
             hordes += 1
             for i in 0..<(n == 2 ? 4 : 3) {
