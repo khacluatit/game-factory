@@ -17,6 +17,7 @@ private final class RaidDoll {
     let quiet: Bool
     private let foe: Bool
     let walker: Bool
+    private var mark: SKNode?
 
     init(_ u: RaidUnit, captain: Int) {
         let mine = u.side == 0
@@ -46,6 +47,7 @@ private final class RaidDoll {
             ring.zPosition = -0.8
             ring.position = CGPoint(x: 0, y: 2)
             root.addChild(ring)
+            mark = ring
         } else if u.walks == false {
             let s = SKSpriteNode(texture: Art.shadow, size: CGSize(width: art.width * 0.95, height: 20))
             s.zPosition = -0.8
@@ -135,6 +137,7 @@ private final class RaidDoll {
     /// Minh đứng dậy.
     func wake() {
         guard let n = actor?.root else { return }
+        mark?.isHidden = false
         n.removeAllActions()
         n.run(.group([.rotate(toAngle: 0, duration: 0.18), .move(to: .zero, duration: 0.18), .fadeAlpha(to: 1, duration: 0.1)]))
         actor?.bump(3)
@@ -142,6 +145,7 @@ private final class RaidDoll {
 
     func fall(_ d: CGVector, look: Int) {
         bar.isHidden = true
+        mark?.isHidden = true
         if look == -3 { actor?.fall(dx: d.dx * 22, up: 26); root.run(.sequence([.wait(forDuration: 1.8), .removeFromParent()])); return }
         body.removeAllActions()
         body.colorBlendFactor = 0
@@ -149,7 +153,7 @@ private final class RaidDoll {
         if look == -1 { body.texture = Art.texture("hero_hit") }
         // Ngồi bệt rồi ngủ gục: không có ai chết trong game
         let s: CGFloat = d.dx < 0 ? 1 : -1
-        host.run(.sequence([.group([.rotate(toAngle: s * 1.35, duration: 0.3), .moveBy(x: d.dx * 20, y: 8, duration: 0.3)]), .wait(forDuration: 1.1), .fadeAlpha(to: 0.45, duration: 0.5)]))
+        host.run(.sequence([.group([.rotate(toAngle: s * 1.35, duration: 0.3), .moveBy(x: d.dx * 20, y: 8, duration: 0.3)]), .wait(forDuration: 1.1), .fadeAlpha(to: look == -1 ? 0.7 : 0, duration: 0.5)]))
     }
 }
 

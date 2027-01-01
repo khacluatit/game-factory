@@ -126,14 +126,14 @@ final class RaidModel: ObservableObject {
         case .counter: say(T("Bên kia phản công!", "They strike back!")); Sound.play("whistle")
         case .skill(let id, _, _): if game?.units[id].side == 0 { used = true }
         case .rise: say(T("Minh dậy rồi!", "Minh is back up!")); Sound.play("rise")
-        case .down(0): say(T("Minh ngồi thở, lát nữa dậy. Tung chiêu giúp đội!", "Minh catches his breath. Use skills!"))
+        case .down(0): say(T("Minh ngồi thở! Tung chiêu giúp đội", "Minh needs a breath! Use skills"))
         case .won: endWait = 1.5; Sound.play("fire_burst"); Sound.winHaptic()
         case .lost: endWait = 1.1; Sound.play("lose")
         default: break
         }
     }
 
-    private func say(_ t: String) { hintText = t; hint = 2.6 }
+    private func say(_ t: String) { hintText = t; hint = 1.9 }
 
     private func finish() {
         guard let g = game, let r = g.result else { return }
@@ -188,6 +188,7 @@ final class RaidModel: ObservableObject {
     }
 
     private func tip(_ g: RaidGame) -> String {
+        if shot == "raid_loop" { return "\(loops)" }
         if g.result != nil { return "" }
         if hint > 0 { return hintText }
         let near = g.minh.up && g.minh.pos.distance(to: RaidGame.beacon) < 85
