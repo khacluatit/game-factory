@@ -46,4 +46,18 @@ do {
     let u = s.set(.sling, seed: 9), v = s.set(.sling, seed: 9); while u.end == nil { u.step() }; while v.end == nil { v.step() }
     check(u.mine == v.mine && u.foes == v.foes, "cung hat giong thi ra cung ket qua")
 }
+print("== C. Ca tran tren ban do, 210 giay, ba doi")
+func war(_ g: Double, _ set: (inout WarPilot) -> Void, _ seed: UInt64) -> (won: Bool, time: Double, trips: Int) {
+    let w = SiegeWar(grit: g, seed: seed); var p = WarPilot(seed: seed); set(&p)
+    while w.result == nil { p.think(w, 0.05); w.step(0.05); _ = w.drain() }
+    return (w.result!, w.time, w.trips)
+}
+let hands: [(String, (inout WarPilot) -> Void)] = [
+    ("lieu, lua bua, o xa", { $0.smart = false; $0.out = false; $0.shot = false; $0.near = false }), ("lieu, lua bua, doi trai sat", { $0.smart = false; $0.out = false; $0.shot = false }),
+    ("lieu, khac che, ban xe", { $0.out = false }), ("rut, lua bua", { $0.smart = false; $0.shot = false }), ("rut, khac che", { $0.shot = false }), ("du ca", { _ in }), ("du ca, o xa", { $0.near = false })]
+for h in hands {
+    var line = h.0 + ":"
+    for g in [1.0, 1.2, 1.4, 1.6, 1.8, 2.0] { let x = (0..<120).map { war(g, h.1, UInt64($0 + 1)) }; line += " x\(g) \(x.filter { $0.won }.count * 100 / 120)% \(Int(x.map { $0.time }.reduce(0, +) / 120))s \(x.map { $0.trips }.reduce(0, +) / 120) chuyen |" }
+    print(line)
+}
 if bad > 0 { exit(1) }
