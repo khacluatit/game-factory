@@ -18,6 +18,10 @@ on:
         default: check
         type: choice
         options: [check, screenshots, beta, metadata, all, submit, resubmit, iaploc, store, testers, register]
+      intel:
+        description: "Chạy trên máy Intel khi máy ARM hết chỗ"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -25,7 +29,7 @@ permissions:
 jobs:
   ship:
     # Lane chỉ gọi API Apple chạy trên Linux (luôn có máy trống); còn lại cần macOS
-    runs-on: ${{ (inputs.lane == 'testers' || contains(github.event.head_commit.message, '[ship:testers]')) && 'ubuntu-latest' || contains(github.event.head_commit.message, '[intel]') && 'macos-26-intel' || 'macos-26' }}
+    runs-on: ${{ (inputs.lane == 'testers' || contains(github.event.head_commit.message, '[ship:testers]')) && 'ubuntu-latest' || (inputs.intel || contains(github.event.head_commit.message, '[intel]')) && 'macos-26-intel' || 'macos-26' }}
     timeout-minutes: 60
     env:
       GAME: ${{ inputs.game || 'OrbitDodge' }}

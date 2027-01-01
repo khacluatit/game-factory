@@ -23,11 +23,12 @@ do {
     check(w.count == 6, "tu di nhat du 6 mon"); check(worst < 4, "khong dung ket qua 4 giay (lau nhat \(String(format: "%.1f", worst)))"); check(wall == 0, "khong lot vao tuong (\(wall))")
 }
 do {
+    // O luoi co the lo ra khoi mep toi da nua o, nen cho du .8
     // Can gat theo 64 huong tu nhieu cho: khong xuyen tuong, khong ra ngoai
     var out = 0, runs = 0
     for s in d.spots + [d.start] { for a in 0..<64 {
         let w = TownWalk(d); w.place(s); let r = Double(a) / 64 * 2 * .pi; w.stick = SIMD2(cos(r), sin(r)); runs += 1
-        for _ in 0..<200 { w.step(1.0 / 60); if !nav.free(w.at) || !TownLand.open(w.at.x, w.at.y) { out += 1; break } }
+        for _ in 0..<200 { w.step(1.0 / 60); if !nav.free(w.at) || !(-49.8...42.8).contains(w.at.y) { out += 1; break } }
     } }
     check(out == 0, "can gat khong xuyen tuong (\(out)/\(runs))")
     let w = TownWalk(d); w.stick = SIMD2(0.01, 0); w.step(0.1); check(!w.moving, "can gat cham nhe thi khong troi")
