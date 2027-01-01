@@ -461,7 +461,7 @@ final class RaidScene: SKScene {
     private func perils(_ g: RaidGame, _ dt: Double) {
         let ahead = model?.blend ?? 0
         for d in g.dangers {
-            if zones[d.id] == nil, !d.live { show(d) }
+            if zones[d.id] == nil, !d.live, !d.off { show(d) }
             if let z = zones[d.id], !d.live { let k = CGFloat(min(1, (d.t + ahead * 0.05) / d.warn)); if d.a == d.b { z.grow.setScale(max(0.02, k)) } else { z.grow.alpha = k } }
             guard let m = movers[d.id] else { continue }
             let t = min(1, max(0, (d.t + ahead * 0.05 - d.warn) / max(0.01, d.run))), h = at(Vec(x: d.a.x + (d.b.x - d.a.x) * t, y: d.a.y + (d.b.y - d.a.y) * t))

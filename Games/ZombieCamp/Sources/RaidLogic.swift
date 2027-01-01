@@ -53,8 +53,10 @@ struct Danger {
     var near = false
     /// Minh từng đứng trong vùng lúc báo đòn: có vậy thì né mới tính.
     var aimed = false
+    /// Bị ngắt giữa chừng; dọn ở cuối bước, không xóa lúc đang duyệt.
+    var off = false
     var live: Bool { t >= warn }
-    var done: Bool { t >= warn + run + 0.001 }
+    var done: Bool { off || t >= warn + run + 0.001 }
     /// Đầu đang chạy, 0 tới 1.
     var gone: Double { run <= 0 ? 1 : min(1, max(0, (t - warn) / run)) }
     var head: Vec { Vec(x: a.x + (b.x - a.x) * gone, y: a.y + (b.y - a.y) * gone) }
@@ -241,7 +243,7 @@ final class RaidGame {
         return true
     }
     /// Người ra đòn bị choáng hoặc gục thì đòn đang báo bị bỏ.
-    private func breakOff(_ i: Int) { dangers.removeAll { $0.by == i && !$0.live } }
+    private func breakOff(_ i: Int) { for n in dangers.indices where dangers[n].by == i && !dangers[n].live { dangers[n].off = true } }
     private func warm(_ x: Double) { heat = min(100, heat + x) }
 
     // MARK: Chiêu
@@ -318,7 +320,7 @@ final class RaidGame {
     }
 
     private func perils(_ dt: Double) {
-        for n in dangers.indices {
+        for n in dangers.indices where !dangers[n].off {
             let was = dangers[n].live
             dangers[n].t += dt
             let d = dangers[n]
@@ -338,7 +340,7 @@ final class RaidGame {
                 lose(i, x)
             }
         }
-        for d in dangers where d.done {
+        for d in dangers where d.done && !d.off {
             let clean = units[0].up && !d.struck.contains(0)
             if clean, d.near { dodges += 1; warm(22); events.append(.dodge) }
             if let c = d.by, units[c].up, clean, d.aimed { units[c].open = 2.8; events.append(.opened(c)) }
@@ -425,7 +427,7 @@ final class RaidGame {
         }
         schemes(dt)
         perils(dt)
-        let casting = Set(dangers.compactMap { $0.by })
+        let casting = Set(dangers.compactMap { $0.off ? nil : $0.by })
         for i in units.indices where units[i].up {
             units[i].cooldown -= dt * (units[i].haste > 0 ? 1.35 : 1)
             units[i].skillLeft -= dt

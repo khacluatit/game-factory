@@ -456,6 +456,7 @@ struct Bob: ViewModifier {
             .offset(y: up ? -amount : amount)
             .animation(still || amount == 0 ? nil : .easeInOut(duration: 0.95 + 0.07 * seed.truncatingRemainder(dividingBy: 4)).repeatForever(autoreverses: true), value: up)
             .onAppear { if !still, amount > 0 { up = true } }
+            .onChange(of: amount) { a in up = !still && a > 0 }
     }
 }
 
