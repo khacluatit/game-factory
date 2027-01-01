@@ -6,6 +6,7 @@ import { Brick } from './brick.js';
 import { make, templates, ITEMS, SIGNS } from './scene.js';
 import { land, road, landGLSL, X, Z0, Z1 } from './land.js';
 import { Nav } from './nav.js';
+import { clear } from './eye.js';
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, $ = i => document.getElementById(i), { sin, cos, abs, max, min, hypot, PI } = Math, clamp = (v, a, b) => max(a, min(b, v)), manual = location.hash === '#still';
 const canvas = $('stage'), R = new T.WebGLRenderer({ canvas, antialias: true, stencil: true, powerPreference: 'high-performance', preserveDrawingBuffer: manual });
@@ -54,9 +55,9 @@ const fog = Array.from({ length: 16 }, (_, i) => { const g = new T.Sprite(new T.
 const items = town.spots.map(([x, z], i) => { const m = dress(TPL[ITEMS[i]]); m.scale.setScalar(1.35); m.position.set(x, land(x, z), z); const g = new T.Sprite(new T.SpriteMaterial({ map: warm, blending: T.AdditiveBlending, depthWrite: false, transparent: true, opacity: .8 })); g.scale.setScalar(2.2); g.position.y = .4; m.add(g); scene.add(m); return m; });
 const WORDS = ['Nhúm lá thông', 'Bó gỗ khô', 'Gói hạt giống', 'Tấm ảnh cũ', 'Bưu thiếp', 'Lon thiếc sạch'];
 
-const nav = new Nav(town.solids, 54, .42, (x, z) => z > -49 && z < 42 && (abs(x - road(z)) < 15 || (x > road(0) && abs(z - 1) < 4 && x < road(0) + 27)));
+const nav = new Nav([...town.solids, ...town.tall.map(t => t.slice(0, 5))], 54, .42, (x, z) => z > -49 && z < 42 && (abs(x - road(z)) < 15 || (x > road(0) && abs(z - 1) < 4 && x < road(0) + 27)));
 const hero = new Actor(minh()); hero.stride = 3.4;
-const HOME = { yaw: .42, pitch: .5, dist: 25 }, AIR = { yaw: .6, pitch: .62, dist: 118 }, day = new T.Color('#d3dccb'), dusk = new T.Color('#1b2540'), view = { ...HOME, x: 0, y: 1.2, z: 0 }, goal = { ...view };
+const HOME = { yaw: .1, pitch: .46, dist: 27 }, AIR = { yaw: .6, pitch: .62, dist: 118 }, day = new T.Color('#d3dccb'), dusk = new T.Color('#1b2540'), view = { ...HOME, x: 0, y: 1.2, z: 0 }, goal = { ...view };
 let got = 0, target = null, air = false, auto = false, night = 0, nightGoal = 0; const keys = new Set(), press = (id, on) => $(id).setAttribute('aria-pressed', !!on);
 const tell = s => { $('score').textContent = s || (got === 6 ? 'Đủ sáu món. Phố yên rồi, cứ đi dạo thôi' : `Kỷ niệm ${got}/6`); };
 function begin() { [hero.x, hero.z] = nav.snap(...town.start); hero.yaw = .3; hero.act = ''; got = 0; target = null; items.forEach(m => m.visible = true); nav.flood(nav.hero, hero.x, hero.z); tell(); }
@@ -83,8 +84,8 @@ function frame(dt, t) { night += clamp(nightGoal - night, -dt * .8, dt * .8); co
   U.night.value = n; U.power.value = fl; U.time.value = calm ? 0 : t; bg.lerpColors(day, dusk, n); U.sky.value.copy(bg); U.fire.value.set(town.fire[0], fy + 1.5, town.fire[1]); U.who.value.set(hero.x, hero.y0 + 1.5, hero.z);
   const lit = town.lamps.map(l => [hypot(l[0] - hero.x, l[2] - hero.z), l]).sort((a, b) => a[0] - b[0]); U.lamps.value.forEach((l, i) => { const f = lit[i]; l.set(f[1][0], f[1][1], f[1][2], .8); });
   for (const g of glows) { const s = g.userData.s * (.55 + .6 * n) * fl; g.scale.set(s, s, 1); g.material.opacity = .15 + .6 * n; } fog.forEach((g, i) => { const [x, z] = g.userData.at, a = x + (calm ? 0 : sin(t * .05 + i) * 8); g.position.set(a, land(a, z) + 2.2, z); g.material.opacity = air ? 0 : .2 - .1 * n; g.material.color.copy(bg); });
-  if (air && !calm && !fingers.size) goal.yaw += dt * .05; Object.assign(goal, air ? { x: 0, y: 2, z: -2 } : { x: hero.x, y: hero.y0 + 1.6, z: hero.z }); const k = 1 - Math.exp(-dt * 5); for (const i in goal) view[i] += (goal[i] - view[i]) * k;
-  const tall = cam.aspect < .8 ? 1 + (.8 - cam.aspect) * (air ? 1.4 : .5) : 1, D = view.dist * tall; U.far.value = view.dist > 45 ? D + 60 : D + 14; U.cut.value = clamp((60 - view.dist) / 20, 0, 1);
+  if (air && !calm && !fingers.size) goal.yaw += dt * .05; Object.assign(goal, air ? { x: 0, y: 2, z: -2 } : { x: hero.x, y: hero.y0 + 1.6, z: hero.z }); const k = 1 - Math.exp(-dt * 5); const safe = air ? goal : clear(town.tall, goal, goal); for (const i in goal) view[i] += ((safe[i] ?? goal[i]) - view[i]) * k;
+  const tall = cam.aspect < .8 ? 1 + (.8 - cam.aspect) * (air ? 1.4 : .5) : 1, D = view.dist * tall; U.far.value = view.dist > 45 ? D + 60 : D + 26; U.cut.value = 0;
   cam.near = max(1, D * .08); cam.updateProjectionMatrix(); const px = view.x + sin(view.yaw) * cos(view.pitch) * D, pz = view.z + cos(view.yaw) * cos(view.pitch) * D; cam.position.set(px, max(view.y + sin(view.pitch) * D, land(px, pz) + 2), pz); cam.lookAt(view.x, view.y, view.z);
   for (const c of city.children) { const s = c.children[0].geometry.boundingSphere; c.visible = cam.position.distanceTo(s.center) - s.radius < U.far.value * 1.35 + 8; }
   scene.traverse(o => { if (o.userData.shade !== undefined) o.visible = o.userData.shade ? n > .03 && view.dist < 60 : n < .97; }); R.render(scene, cam); }
@@ -92,7 +93,7 @@ function size() { const w = innerWidth, h = innerHeight; R.setSize(w, h, false);
 let last = 0, clock = 0, count = 0, since = 0, slow = 0;
 function loop(now) { requestAnimationFrame(loop); const dt = min(.05, (now - last) / 1000 || 0); last = now; clock += dt; frame(dt, clock); count++; if (now - since > 1000) { const f = Math.round(count * 1000 / (now - since)); $('fps').textContent = `${f} hình/giây, ${Math.round(R.info.render.triangles / 1000)} nghìn tam giác`; count = 0; since = now; slow = f < 40 ? slow + 1 : 0; if (slow > 3 && sharp > 1) { sharp = max(1, sharp - .4); R.setPixelRatio(sharp); size(); slow = 0; } } }
 if (!manual) requestAnimationFrame(loop);
-window.demo = { frame, live, hero, items, town, TPL, view, goal, U, R, nav, goTo, setAir, setAuto, begin, get ms() { return 0; }, get got() { return got; }, set: o => { if ('night' in o) night = nightGoal = o.night; if ('air' in o) setAir(o.air); if (o.at) { [hero.x, hero.z] = nav.snap(...o.at); hero.y0 = land(hero.x, hero.z); } Object.assign(goal, o.view, air ? {} : { x: hero.x, y: land(hero.x, hero.z) + 1.6, z: hero.z }); Object.assign(view, goal); } };
+window.demo = { clear, frame, live, hero, items, town, TPL, view, goal, U, R, nav, goTo, setAir, setAuto, begin, get ms() { return 0; }, get got() { return got; }, set: o => { if ('night' in o) night = nightGoal = o.night; if ('air' in o) setAir(o.air); if (o.at) { [hero.x, hero.z] = nav.snap(...o.at); hero.y0 = land(hero.x, hero.z); } Object.assign(goal, o.view, air ? {} : { x: hero.x, y: land(hero.x, hero.z) + 1.6, z: hero.z }); Object.assign(view, goal); } };
 
 /** Gói cảnh thành tệp cho app iOS (đọc ở TownLogic.swift). */
 window.bake = () => { const names = Object.keys(TPL), parts = [], i32 = (...a) => parts.push(new Uint8Array(new Int32Array(a).buffer)), f32 = (...a) => parts.push(new Uint8Array(new Float32Array(a).buffer)), col = new T.Color(), hex = c => { const n = parseInt(c.slice(1).length === 3 ? [...c.slice(1)].map(x => x + x).join('') : c.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
@@ -100,5 +101,5 @@ window.bake = () => { const names = Object.keys(TPL), parts = [], i32 = (...a) =
   for (const n of names) { const g = TPL[n], a = g.attributes, c = a.position.count, id = new Uint8Array(16); [...n].forEach((x, i) => id[i] = x.charCodeAt(0)); parts.push(id); i32(c, g.index.count); const b = new ArrayBuffer(c * 44), v = new DataView(b); for (let i = 0; i < c; i++) { const o = i * 44; for (const [k, at] of [['position', 0], ['normal', 12], ['rim', 24]]) { v.setFloat32(o + at, a[k].getX(i), true); v.setFloat32(o + at + 4, a[k].getY(i), true); v.setFloat32(o + at + 8, a[k].getZ(i), true); } col.setRGB(a.color.getX(i), a.color.getY(i), a.color.getZ(i)).convertLinearToSRGB(); [col.r, col.g, col.b, 1].forEach((x, j) => v.setUint8(o + 36 + j, Math.round(x * 255))); v.setUint8(o + 40, Math.round(a.kind.getX(i) * 200)); v.setUint8(o + 41, a.kind.getY(i)); } parts.push(new Uint8Array(b), new Uint8Array(new Uint32Array(g.index.array).buffer)); }
   i32(town.boxes.length); const q = new T.Quaternion(), e = new T.Euler(); for (const b of town.boxes) { q.setFromEuler(e.set(b.rx, b.ry, b.rz, 'YXZ')); f32(b.w, b.h, b.d, b.x, b.y, b.z, q.x, q.y, q.z, q.w); parts.push(new Uint8Array([...hex(b.col), 255, Math.round(b.line * 200), b.kind, 0, 0])); }
   i32(town.props.length); for (const p of town.props) { const c = hex(p.tint); f32(names.indexOf(p.n), p.x, p.y, p.z, p.ry, ...p.s, ...c.map(x => x / 255)); }
-  i32(town.signs.length); for (const s of town.signs) f32(...s); i32(town.solids.length); for (const s of town.solids) f32(...s); i32(town.lamps.length); for (const s of town.lamps) f32(...s); i32(town.spots.length); for (const s of town.spots) f32(...s); f32(...town.fire, ...town.start);
+  i32(town.signs.length); for (const s of town.signs) f32(...s); i32(town.solids.length); for (const s of town.solids) f32(...s); i32(town.tall.length); for (const s of town.tall) f32(...s); i32(town.lamps.length); for (const s of town.lamps) f32(...s); i32(town.spots.length); for (const s of town.spots) f32(...s); f32(...town.fire, ...town.start);
   let n = 0; for (const p of parts) n += p.length; const u = new Uint8Array(n); n = 0; for (const p of parts) { u.set(p, n); n += p.length; } let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };

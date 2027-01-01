@@ -86,7 +86,10 @@ final class TownModel: ObservableObject {
         }
         if wordLeft > 0 { wordLeft -= dt; if wordLeft <= 0 { word = "" } }
         follow()
-        if high { want.yaw += Float(dt) * 0.05 }
+        if high { want.yaw += Float(dt) * 0.05 } else {
+            let c = TownEye.clear(w.data.tall, SIMD3(Double(want.focus.x), Double(want.focus.y), Double(want.focus.z)), yaw: Double(want.yaw), pitch: Double(want.pitch), dist: Double(s.reach(want.dist, ink.view.bounds.size)))
+            want.yaw = Float(c.yaw); want.pitch = Float(c.pitch); want.dist = Float(c.dist) / s.reach(1, ink.view.bounds.size)
+        }
         let f = Float(dt), k = 1 - exp(-f * 5)
         s.clock += f
         s.eye.focus += (want.focus - s.eye.focus) * k

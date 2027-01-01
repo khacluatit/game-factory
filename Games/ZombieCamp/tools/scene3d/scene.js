@@ -43,7 +43,7 @@ export const SIGNS = [['TẠP HÓA', '#4f7a42', '#fdf6e3'], ['PHỞ NÚI', '#c84
 /** Cảnh gồm: hộp, đồ vật, tấm chữ, vật cản, đèn, chỗ để đồ kỷ niệm. */
 export function make() {
   let s = 4711; const r = () => (s = s * 16807 % 2147483647) / 2147483647, ra = (a, b) => a + r() * (b - a), pick = a => a[r() * a.length | 0];
-  const out = { boxes: [], props: [], signs: [], solids: [], lamps: [], spots: [], fire: [road(-1) - .4, -1.5], start: [road(9) + 1, 9] };
+  const out = { boxes: [], props: [], signs: [], solids: [], lamps: [], spots: [], tall: [], fire: [road(-1) - .4, -1.5], start: [road(9) + 1, 9] };
   const bx = (w, h, d, col, p, o = {}) => out.boxes.push({ w, h, d, col, x: p[0], y: p[1] + h / 2, z: p[2], rx: 0, ry: 0, rz: 0, line: 1, kind: 0, ...o });
   const put = (n, x, z, ry = 0, s = 1, tint = '#fff', dy = 0) => out.props.push({ n, x, y: land(x, z) + dy, z, ry, s: Array.isArray(s) ? s : [s, s, s], tint });
   const solid = (x, z, hw, hd, a = 0) => out.solids.push([x, z, hw, hd, a]);
@@ -57,7 +57,7 @@ export function make() {
     B(w, H, d, col, 0, 0, dz); if (wood) for (let y = .45; y < H - .1; y += .45) { B(w + .02, .035, d + .02, '#5d4230', 0, y, dz, { line: 0 }); } else B(w + .05, .5, d + .05, trim, 0, 0, dz, { line: .7 });
     for (const k of [-1, 1]) for (const q of [0, -d]) B(.2, H, .2, trim, k * (w / 2), 0, q, { line: .7 });
     // mái tôn: hai tấm nghiêng có gân, diềm gỗ
-    const rise = o.rise, over = .65, half = (o.front ? w : d) / 2 + over, len = Math.hypot(half, rise * half / (half - over)), ang = Math.atan2(rise, half - over), run = (o.front ? d : w) + 1.3, tip = H + rise;
+    const rise = o.rise, over = .65, tallAt = out.tall.push([ctr[0], ctr[1], w / 2 + .75, d / 2 + .75, a, base + H + rise + .2]), half = (o.front ? w : d) / 2 + over, len = Math.hypot(half, rise * half / (half - over)), ang = Math.atan2(rise, half - over), run = (o.front ? d : w) + 1.3, tip = H + rise;
     if (o.front) P('gable', 0, H, dz, 0, [w, rise, d], col); else P('gable', 0, H, dz, Math.PI / 2, [d, rise, w], col);
     for (const k of [-1, 1]) { const my = tip - Math.sin(ang) * len / 2 + .02, mo = Math.cos(ang) * len / 2;
       const slab = (wd, h, dp, cl, along, up, q) => o.front ? B(dp, h, wd, cl, k * mo + up * Math.sin(ang) * k, my + up, dz + along, { ...q, rz: -k * ang }) : B(wd, h, dp, cl, along, my + up, dz + k * mo + up * Math.sin(ang) * k, { ...q, rx: k * ang });
@@ -100,7 +100,7 @@ export function make() {
   for (const k of [-1, 1]) for (let i = 0; i < 9; i++) { const x = road(0) + 10.5 + i * 2.3, z = 1 + k * 3.1 + Math.sin(i * .7) * .3, y = land(x, z); bx(.16, 1.15, .16, WOOD, [x, y - .15, z], { rz: ra(-.05, .05) }); if (i < 8) for (const h of [.4, .8]) { const y2 = land(x + 2.3, 1 + k * 3.1 + Math.sin((i + 1) * .7) * .3); bx(2.3, .1, .07, '#b07d4d', [x + 1.15, (y + y2) / 2 + h, z], { rz: Math.atan2(y2 - y, 2.3), line: .7 }); } solid(x + 1.15, z, 1.2, .12); }
   // Thông, bụi, cỏ: rừng phủ hai sườn, cỏ mọc kẽ đường
   const free = (x, z, q) => out.solids.every(([a, b, hw, hd, t]) => { const dx = x - a, dz = z - b, c = Math.cos(t), n = Math.sin(t); return Math.abs(dx * c - dz * n) > hw + q || Math.abs(dx * n + dz * c) > hd + q; }), lane = (x, z) => x > road(0) && Math.abs(z - 1) < 2.9 && x < road(0) + 40, yard = (x, z) => Math.hypot((x - road(-1) + 1.5) / 10.2, (z + .6) / 10.2) < 1;
-  const pines = []; for (let i = 0; i < 1500 && pines.length < 120; i++) { const x = ra(-44, 44), z = ra(-50, 44), q = Math.abs(x - road(z)); if (q < 9 || lane(x, z) || yard(x, z) || !free(x, z, 1.5) || pines.some(p => Math.hypot(p[0] - x, p[1] - z) < (q > 24 ? 2.9 : 3.6))) continue; pines.push([x, z]); put('pine', x, z, r() * 6, ra(1, 1.55)); solid(x, z, .35, .35); }
+  const pines = []; for (let i = 0; i < 1500 && pines.length < 120; i++) { const x = ra(-44, 44), z = ra(-50, 44), q = Math.abs(x - road(z)); if (q < 9 || lane(x, z) || yard(x, z) || !free(x, z, 1.5) || pines.some(p => Math.hypot(p[0] - x, p[1] - z) < (q > 24 ? 2.9 : 3.6))) continue; pines.push([x, z]); const k = ra(1, 1.55); put('pine', x, z, r() * 6, k); solid(x, z, .35, .35); out.tall.push([x, z, k, k, 0, land(x, z) + 6.1 * k]); }
   for (let i = 0, n = 0; i < 900 && n < 110; i++) { const x = ra(-40, 40), z = ra(-48, 42), q = Math.abs(x - road(z)); if (q < 4.9 || lane(x, z) || (yard(x, z) && q < 9) || !free(x, z, .7)) continue; n++; put(pick(['bush', 'fern', 'fern', 'rock']), x, z, r() * 6, ra(.7, 1.2)); }
   for (let i = 0, n = 0; i < 900 && n < 170; i++) { const z = ra(-48, 42), x = road(z) + ra(-11, 11); if (!free(x, z, .15)) continue; const q = Math.abs(x - road(z)); if (q < 2.9 && r() < .75) continue; n++; put('tuft', x, z, r() * 6, ra(.7, 1.2)); }
   for (let i = 0; i < 240; i++) { const z = ra(-48, 42), x = road(z) + ra(-9, 9); if (free(x, z, .1)) bx(ra(.12, .3), .025, ra(.05, .1), pick(['#a8803f', '#b98f4a', '#8a6a3a', '#c9a25a']), [x, land(x, z) + .02, z], { ry: r() * 6, line: .25 }); } // lá thông khô

@@ -6,7 +6,7 @@ import UIKit
 @MainActor
 final class Town3D {
     /// Máy quay nhìn vào `focus`, đứng cách `dist`, xoay `yaw`, chúi `pitch`.
-    struct Eye { var focus = SIMD3<Float>.zero, yaw: Float = 0.42, pitch: Float = 0.5, dist: Float = 25 }
+    struct Eye { var focus = SIMD3<Float>.zero, yaw: Float = 0.1, pitch: Float = 0.46, dist: Float = 27 }
     private struct Uni4 { var who, sky, rt, up: SIMD4<Float> }
     private struct PropI { var m: simd_float4x4, tint: SIMD4<Float> }
     /// Một ô đất và đoạn vật nằm trong ô đó, để bỏ qua ô ngoài khung nhìn.
@@ -42,7 +42,7 @@ final class Town3D {
     var eye = Eye()
     /// 0 ngày, 1 đêm.
     var night: Float = 0
-    /// Lúc bay lên nhìn toàn cảnh thì không khoét tường và sương lùi ra xa.
+    /// Lúc bay lên nhìn toàn cảnh thì sương lùi ra xa.
     var high: Float = 0
     var clock: Float = 0
     var body: Body3D
@@ -165,7 +165,8 @@ final class Town3D {
 
     private static let lens: Float = 18 * .pi / 180
     /// Màn dọc thì lùi ra để vẫn thấy hai bên phố.
-    private func reach(_ s: CGSize) -> Float { let a = Float(s.width / max(1, s.height)); return eye.dist * (a < 0.8 ? 1 + (0.8 - a) * (0.5 + 0.9 * high) : 1) }
+    private func reach(_ s: CGSize) -> Float { reach(eye.dist, s) }
+    func reach(_ dist: Float, _ s: CGSize) -> Float { let a = Float(s.width / max(1, s.height)); return dist * (a < 0.8 ? 1 + (0.8 - a) * (0.5 + 0.9 * high) : 1) }
     private func basis(_ s: CGSize) -> (at: SIMD3<Float>, r: SIMD3<Float>, u: SIMD3<Float>, f: SIMD3<Float>) {
         let d = reach(s), back = SIMD3<Float>(sin(eye.yaw) * cos(eye.pitch), sin(eye.pitch), cos(eye.yaw) * cos(eye.pitch))
         var at = eye.focus + back * d
@@ -207,7 +208,7 @@ final class Town3D {
             func tone(_ i: Int) -> SIMD4<Float> { SIMD4(1.3, 0.72, 0.3, (0.12 + 0.95 * night) * max(0, min(1, (edge - lit[i].0) / 4))) }
             u.lp = (lit[0].1, lit[1].1, lit[2].1, lit[3].1); u.lc = (tone(0), tone(1), tone(2), tone(3))
         }
-        var t = Uni4(who: SIMD4(bodyAt + SIMD3(0, 1.5, 0), 1 - high), sky: SIMD4(sky, d + 30 + 90 * high), rt: SIMD4(b.r, 0), up: SIMD4(b.u, 0))
+        var t = Uni4(who: SIMD4(bodyAt, 0), sky: SIMD4(sky, d + 62 + 70 * high), rt: SIMD4(b.r, 0), up: SIMD4(b.u, 0))
         e.setVertexBytes(&u, length: MemoryLayout<Ink3D.Uni>.stride, index: 2)
         e.setFragmentBytes(&u, length: MemoryLayout<Ink3D.Uni>.stride, index: 2)
         e.setVertexBytes(&t, length: MemoryLayout<Uni4>.stride, index: 4)
@@ -219,7 +220,7 @@ final class Town3D {
         e.setCullMode(.none)
 
         // Ô nào lọt khung nhìn
-        let tx = tan(Self.lens) * Float(size.width / size.height), ty = tan(Self.lens), nx = (1 + tx * tx).squareRoot(), ny = (1 + ty * ty).squareRoot(), limit = d + 30 + 90 * high
+        let tx = tan(Self.lens) * Float(size.width / size.height), ty = tan(Self.lens), nx = (1 + tx * tx).squareRoot(), ny = (1 + ty * ty).squareRoot(), limit = d + 62 + 70 * high
         func seen(_ c: Cell) -> Bool {
             let q = c.mid - b.at, far = -dot(q, b.f), r = c.reach
             return far > -r && far < limit + r && abs(dot(q, b.r)) < far * tx + r * nx && abs(dot(q, b.u)) < far * ty + r * ny
@@ -298,7 +299,7 @@ final class Town3D {
         if high < 0.5 {
             for i in 0..<14 {
                 let k = Float(i), x = (Float(i % 4) - 1.5) * 22 + 8 * sin(clock * 0.05 + k), zz = -42 + k * 6
-                l.append(Spark3D.Raw(a: SIMD4(x, Float(TownLand.height(Double(x), Double(zz))) + 2, zz, 1), b: SIMD4(15, 3.2, 1, 0), c: SIMD4(sky, 0.34 - 0.14 * night), d: SIMD4(0, 0, 0, 1)))
+                l.append(Spark3D.Raw(a: SIMD4(x, Float(TownLand.height(Double(x), Double(zz))) + 2, zz, 1), b: SIMD4(15, 3.2, 1, 0), c: SIMD4(sky, 0.2 - 0.08 * night), d: SIMD4(0, 0, 0, 1)))
             }
         }
         if let p = torch {

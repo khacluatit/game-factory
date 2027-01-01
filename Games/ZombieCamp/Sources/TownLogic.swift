@@ -27,6 +27,10 @@ struct TownData {
     private(set) var props: [Prop] = []
     private(set) var signs: [Sign] = []
     private(set) var blocks: [Block] = []
+    /// Nhà và thông: thứ có thể che người trước máy quay.
+    private(set) var tall: [TownEye.Wall] = []
+    /// Chỗ không đi vào được, gồm cả dưới mái hiên và tán thông, để máy quay không phải chui theo.
+    var walls: [Block] { blocks + tall.map { Block(x: $0.x, z: $0.z, hw: $0.hw, hd: $0.hd, yaw: $0.yaw) } }
     /// x, y, z và tầm sáng.
     private(set) var lamps: [SIMD4<Float>] = []
     private(set) var spots: [SIMD2<Double>] = []
@@ -54,11 +58,47 @@ struct TownData {
         }
         for _ in 0..<many() { let at = SIMD3(f(), f(), f()), w = f(), h = f(), a = f(); signs.append(Sign(at: at, w: w, h: h, yaw: a, text: Int(f()))) }
         for _ in 0..<many() { let x = f(), z = f(), hw = f(), hd = f(), a = f(); blocks.append(Block(x: Double(x), z: Double(z), hw: Double(hw), hd: Double(hd), yaw: Double(a))) }
+        for _ in 0..<many() { let x = f(), z = f(), hw = f(), hd = f(), a = f(); tall.append(TownEye.Wall(x: Double(x), z: Double(z), hw: Double(hw), hd: Double(hd), yaw: Double(a), top: Double(f()))) }
         for _ in 0..<many() { lamps.append(SIMD4(f(), f(), f(), f())) }
         for _ in 0..<many() { let x = f(), z = f(); spots.append(SIMD2(Double(x), Double(z))) }
         let fx = f(), fz = f(), sx = f(), sz = f()
         fire = SIMD2(Double(fx), Double(fz)); start = SIMD2(Double(sx), Double(sz))
         if bad { return nil }
+    }
+}
+
+/// Máy quay không để nhà hay thông che người: nâng góc lên, rồi lách sang bên, cùng lắm mới lại gần. Cùng luật với `tools/scene3d/eye.js`.
+enum TownEye {
+    struct Wall { let x, z, hw, hd, yaw, top: Double }
+    static let most = 1.25
+    /// Từ người nhìn ra máy quay, chạm vật cao ở quãng nào; không chạm thì trả về `dist`.
+    static func sight(_ walls: [Wall], _ f: SIMD3<Double>, yaw: Double, pitch: Double, dist: Double) -> Double {
+        let c = cos(pitch), dx = sin(yaw) * c, dy = sin(pitch), dz = cos(yaw) * c
+        var best = dist
+        for w in walls {
+            let q = (w.hw * w.hw + w.hd * w.hd).squareRoot(), ox = w.x - f.x, oz = w.z - f.z
+            let m = min(dist, max(0, (ox * dx + oz * dz) / max(1e-6, c * c))), ex = ox - dx * m, ez = oz - dz * m
+            if ex * ex + ez * ez > q * q { continue }
+            let ca = cos(w.yaw), sa = sin(w.yaw)
+            let px = -(ox * ca - oz * sa), pz = -(ox * sa + oz * ca), vx = dx * ca - dz * sa, vz = dx * sa + dz * ca
+            var lo = 0.0, hi = best
+            func slab(_ p: Double, _ v: Double, _ h: Double) {
+                if abs(v) < 1e-6 { if abs(p) > h { hi = -1 }; return }
+                let a = (-h - p) / v, b = (h - p) / v
+                lo = max(lo, min(a, b)); hi = min(hi, max(a, b))
+            }
+            slab(px, vx, w.hw); slab(pz, vz, w.hd)
+            if dy > 0 { hi = min(hi, (w.top - f.y) / dy) }
+            if hi > lo { best = min(best, lo) }
+        }
+        return best
+    }
+    static func clear(_ walls: [Wall], _ f: SIMD3<Double>, yaw: Double, pitch: Double, dist: Double) -> (yaw: Double, pitch: Double, dist: Double) {
+        var p = pitch
+        while p <= most + 0.001 { if sight(walls, f, yaw: yaw, pitch: p, dist: dist) >= dist { return (yaw, p, dist) }; p += 0.05 }
+        for o in stride(from: 0.2, to: 1.7, by: 0.2) { for k in [1.0, -1.0] { for q in [0.7, 1, most] where q >= pitch && sight(walls, f, yaw: yaw + o * k, pitch: q, dist: dist) >= dist { return (yaw + o * k, q, dist) } } }
+        p = min(most, max(pitch, 0.9))
+        return (yaw, p, max(5, sight(walls, f, yaw: yaw, pitch: p, dist: dist) - 0.6))
     }
 }
 
@@ -153,7 +193,7 @@ final class TownWalk {
 
     init(_ d: TownData) {
         data = d
-        nav = TownNav(d.blocks)
+        nav = TownNav(d.walls)
         at = nav.snap(d.start)
         found = [Bool](repeating: false, count: d.spots.count)
     }
