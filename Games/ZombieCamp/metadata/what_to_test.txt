@@ -1,3 +1,14 @@
+Bản 0.8.9: dạo phố núi bằng 3D (bản thử đầu tiên của hướng 3D mới).
+
+- Vào Trại > Cài đặt > "Dạo phố núi 3D (thử)". Đây là phố núi ở ải 3, sau khi đã thắng và nhóm được lửa.
+- Chạm để đi, giữ và kéo để chạy. Hai ngón để xoay, nghiêng, phóng. Có ban đêm, bay lên, tự đi.
+- Nhặt đủ sáu món kỷ niệm. Không có zombie, chỉ để dạo.
+
+Nhờ bạn để ý:
+1. Số hình/giây ở góc trên bên trái là bao nhiêu? Chơi 10 phút máy có nóng không?
+2. Cách đi và xoay có thuận tay không?
+3. Cảnh có ra một phố núi đang ngủ quên không, có chỗ nào thấy lạc không?
+
 Bản 0.8.8: chế độ mới, đánh căn cứ có lính và xe.
 
 - Vào Trại > Cài đặt > "Thử đánh căn cứ". Mọi thứ diễn ra ngay trên bản đồ.
