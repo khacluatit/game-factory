@@ -16,7 +16,13 @@ final class Ink3D: NSObject, MTKViewDelegate {
         set { UserDefaults.standard.set(newValue, forKey: "ink3DSuit") }
     }
     /// nil khi máy không dựng được; khi đó game tự về 2D.
-    static let shared: Ink3D? = Ink3D(start: true)
+    static let shared: Ink3D? = {
+        let t = CACurrentMediaTime(), i = Ink3D(start: true)
+        i?.loaded = CACurrentMediaTime() - t
+        return i
+    }()
+    /// Giây dựng lớp vẽ lúc mở app, để soi khi kiểm tra.
+    private var loaded = 0.0, seenFrames = 0, seenTime = 0.0, worst = 0.0
     /// Lý do không dựng được, để đọc trên ảnh chụp.
     static var fault = ""
     static var active: Ink3D? { on ? shared : nil }
@@ -370,6 +376,13 @@ final class Ink3D: NSObject, MTKViewDelegate {
         let now = CACurrentMediaTime(), gap = now - lastTick
         lastTick = now
         guard gap > 0.001, gap < 0.2 else { return }
+        if UserDefaults.standard.bool(forKey: "ink3DStat") {
+            seenFrames += 1; seenTime += gap; worst = max(worst, gap)
+            if seenTime > 3 {
+                UserDefaults.standard.set(String(format: "nap %.2fs, %.0f hinh/giay, cham nhat %.0fms, net %.1f", loaded, Double(seenFrames) / seenTime, worst * 1000, Double(sharp)), forKey: "ink3DNote")
+                seenFrames = 0; seenTime = 0; worst = 0
+            }
+        }
         late = max(0, late + (gap > 0.0205 ? gap : -gap * 1.5))
         guard late > 1.5, sharp > 1.5 else { return }
         late = 0

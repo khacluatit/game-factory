@@ -62,7 +62,7 @@ fragment float4 paintF(PV in [[stage_in]], bool front [[front_facing]], constant
   float warm=ss(.56,.62,edge)*ss(.2,.3,dot(n,normalize(fire.xyz-vw)))*night*max(0.,1.-length(fire.xyz-vw)/15.); o+=warm*float3(.9,.42,.1)*fire.w*(.3+c);
   if(k>1.5&&k<2.5) o=c*mix(1.05,1.6,night);
   if(k>2.5&&k<3.5) o=mix(o,vc*mix(1.2,2.2,night),ss(.10,.30,vc.g)*(.35+.65*night)*(.85+.15*sin(misc.x*7.+vl.x*9.)));
-  o*=1.-fx.w; o=mix(o,mood.rgb,mood.a); o=mix(o,float3(1.7,1.6,1.35),fx.y);
+  o*=1.-fx.w; o=mix(o,mood.rgb,mood.a); o=mix(o,float3(1.2,1.08,.84),fx.y*.8);
   if(fy.x>0.) o=mix(o,mix(float3(.25,2.6,1.9),float3(2.6,1.2,.2),step(.5,fy.z)),ss(.16,.02,gone));
   O=float4(o,1.);  return O; }
 struct IV { float4 pos [[position]]; float3 vw; float4 fx [[flat]]; float4 fy [[flat]]; };

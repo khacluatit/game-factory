@@ -50,7 +50,7 @@ void main(){
   float warm=smoothstep(.56,.62,edge)*smoothstep(.2,.3,dot(n,normalize(fire.xyz-vw)))*night*max(0.,1.-length(fire.xyz-vw)/15.); o+=warm*vec3(.9,.42,.1)*fire.w*(.3+c);
   if(k>1.5&&k<2.5) o=c*mix(1.05,1.6,night);
   if(k>2.5&&k<3.5) o=mix(o,vc*mix(1.2,2.2,night),smoothstep(.10,.30,vc.g)*(.35+.65*night)*(.85+.15*sin(misc.x*7.+vl.x*9.)));
-  o*=1.-fx.w; o=mix(o,mood.rgb,mood.a); o=mix(o,vec3(1.7,1.6,1.35),fx.y);
+  o*=1.-fx.w; o=mix(o,mood.rgb,mood.a); o=mix(o,vec3(1.2,1.08,.84),fx.y*.8);
   if(fy.x>0.) o=mix(o,mix(vec3(.25,2.6,1.9),vec3(2.6,1.2,.2),step(.5,fy.z)),smoothstep(.16,.02,gone));
   O=vec4(o,1.); }`;
 export const inkV = HEAD + `
