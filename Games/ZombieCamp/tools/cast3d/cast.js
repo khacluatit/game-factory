@@ -3,19 +3,19 @@ import * as T from 'three';
 import { Clay, ball, pill, tube, ring, box, torn, lock, wire, cloth, plate, flameMat } from './ink.js';
 
 /** Khung xương: gốc → hông → thân → đầu, hai tay hai đốt, hai chân. L là bên +x. */
-function skeleton(o) {
+export function skeleton(o) {
   const J = {}, mk = (n, p, x, y, z = 0) => { const g = new T.Group(); g.position.set(x, y, z); (p ? J[p] : null)?.add(g); J[n] = g; };
   mk('root', null, 0, 0); mk('hip', 'root', 0, o.hip); mk('body', 'hip', 0, o.body - o.hip); mk('head', 'body', 0, o.neck - o.body, o.neckZ || 0);
   for (const [s, k] of [['L', 1], ['R', -1]]) { mk('arm' + s, 'body', k * o.shoulder[0], o.shoulder[1] - o.body); mk('fore' + s, 'arm' + s, 0, -o.elbow); mk('leg' + s, 'hip', k * o.leg, 0); }
   return J;
 }
 /** Dán chi tiết phẳng lên mặt bầu dục. */
-function sticker(clay, c, r, x, y, rx, ry, color, o = {}) {
+export function sticker(clay, c, r, x, y, rx, ry, color, o = {}) {
   const z = r[2] * Math.sqrt(Math.max(.02, 1 - (x / r[0]) ** 2 - (y / r[1]) ** 2)), n = new T.Vector3(x / r[0] ** 2, y / r[1] ** 2, z / r[2] ** 2).normalize();
   const e = new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 0, 1), n).multiply(new T.Quaternion().setFromEuler(new T.Euler(0, 0, o.turn || 0))));
   clay.add(o.geo || ball(18, 10), color, { at: [c[0] + x + n.x * (o.up || 0), c[1] + y + n.y * (o.up || 0), c[2] + z + n.z * (o.up || 0)], rot: [e.x, e.y, e.z], size: o.geo ? 1 : [rx, ry, .022], line: 0 });
 }
-const INK = '#17181b';
+export const INK = '#17181b';
 
 function minhHead(skin, hair) {
   const c = [0, .43, 0], r = [.53, .46, .47], h = new Clay().add(ball(28, 20), skin, { at: c, size: r });
@@ -90,13 +90,13 @@ export function minh() {
 }
 
 /** Ghim chi tiết lên thân: góc quanh trục đứng (0 là trước mặt), độ cao, bán kính tại đó. */
-function pin(clay, rad, flat, ang, y, geo, color, o = {}) {
+export function pin(clay, rad, flat, ang, y, geo, color, o = {}) {
   const n = new T.Vector3(Math.sin(ang), 0, Math.cos(ang) / flat).normalize();
   clay.add(geo, color, { at: [Math.sin(ang) * rad + n.x * (o.up || 0), y, Math.cos(ang) * rad * flat + n.z * (o.up || 0)], rot: [o.lean || 0, Math.atan2(n.x, n.z), o.turn || 0], line: o.line ?? .6, kind: o.kind || 0, size: o.size || 1 });
 }
-const rip = (r, seed) => plate(Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5, k = r * (i % 2 ? .5 : .85 + .3 * Math.sin(i * 3.7 + seed)); return [Math.cos(a) * k, Math.sin(a) * k * 1.25]; }), .012);
+export const rip = (r, seed) => plate(Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5, k = r * (i % 2 ? .5 : .85 + .3 * Math.sin(i * 3.7 + seed)); return [Math.cos(a) * k, Math.sin(a) * k * 1.25]; }), .012);
 const FLAME = [[0, -.5], [.3, -.42], [.43, -.12], [.36, .12], [.27, .3], [.24, .08], [.14, .22], [.1, .42], [-.02, .62], [-.05, .36], [-.18, .12], [-.24, .3], [-.38, .1], [-.42, -.14], [-.3, -.42]];
-const flameSign = (s, d = .015) => plate(FLAME.map(p => [p[0] * s, p[1] * s]), d);
+export const flameSign = (s, d = .015) => plate(FLAME.map(p => [p[0] * s, p[1] * s]), d);
 
 /** Skin VIP "Người Giữ Lửa". */
 export function minhVip() {
@@ -146,20 +146,20 @@ export function minhVip() {
 const teardrop = (h, r) => { const p = []; for (let i = 0; i <= 12; i++) { const t = i / 12; p.push(new T.Vector2(r * Math.pow(Math.sin(Math.PI * Math.pow(t, .62)), .9) + .001, t * h)); } return new T.LatheGeometry(p, 12); };
 
 /** Mắt lồi, mí sụp: `lid` 0 mở to, 1 nhắm. */
-function sleepyEye(h, c, r, x, y, s, lid, skin, o = {}) {
+export function sleepyEye(h, c, r, x, y, s, lid, skin, o = {}) {
   const z = r[2] * Math.sqrt(1 - (x / r[0]) ** 2 - (y / r[1]) ** 2), at = [c[0] + x, c[1] + y, c[2] + z - s * .45], yaw = Math.atan2(x / r[0], 1.5);
   h.add(ball(20, 14), o.white || '#f7f3de', { at, rot: [0, yaw, 0], size: [s * 1.12, s, s * .85], line: .8 });
   h.add(ball(10, 8), INK, { at: [at[0] + Math.sin(yaw) * s * .82 + (o.look || 0) * s, at[1] - s * .2, at[2] + Math.cos(yaw) * s * .84], size: [s * .21, s * .21, s * .07], line: 0 });
   h.add(new T.SphereGeometry(1, 20, 8, 0, 7, 0, .55 + lid * 1.1), skin, { at, rot: [.62, yaw, o.tilt || 0], size: [s * 1.2, s * 1.1, s * .97], line: .8 });
   h.add(ring(s * 1.02, s * .17, Math.PI * .86).rotateZ(Math.PI * 1.07), o.bag, { at: [at[0], at[1] - s * .12, at[2] + s * .28], rot: [.15, yaw, 0], size: [1.08, 1, 1], line: .5 });
 }
-const maw = (w, up, dn) => { const s = new T.Shape(); s.moveTo(-w, -dn * .4); s.quadraticCurveTo(-w * .8, up, 0, up); s.quadraticCurveTo(w * .8, up * .9, w, -dn * .5); s.quadraticCurveTo(w * .5, -dn, 0, -dn * .85); s.quadraticCurveTo(-w * .6, -dn, -w, -dn * .4); return new T.ExtrudeGeometry(s, { depth: .02, bevelEnabled: true, bevelSize: .012, bevelThickness: .008, bevelSegments: 1, curveSegments: 8 }); };
+export const maw = (w, up, dn) => { const s = new T.Shape(); s.moveTo(-w, -dn * .4); s.quadraticCurveTo(-w * .8, up, 0, up); s.quadraticCurveTo(w * .8, up * .9, w, -dn * .5); s.quadraticCurveTo(w * .5, -dn, 0, -dn * .85); s.quadraticCurveTo(-w * .6, -dn, -w, -dn * .4); return new T.ExtrudeGeometry(s, { depth: .02, bevelEnabled: true, bevelSize: .012, bevelThickness: .008, bevelSegments: 1, curveSegments: 8 }); };
 /** Tua cà vạt sọc. */
 function tie(b, x, y, z, len, col, dark, lean, p = -.06) {
   b.add(box(.12, .1, .07, .03), col, { at: [x, y, z], rot: [0, 0, lean] }).add(plate([[-.045, 0], [.045, 0], [.095, -len * .82], [0, -len], [-.095, -len * .82]], .03, .01), col, { at: [x, y - .04, z], rot: [p, 0, lean] });
   for (let i = 0; i < 4; i++) { const t = .2 + i * .19, w = .045 + .05 * t; b.add(plate([[-w, 0], [w, .05], [w, .085], [-w, .035]], .012), dark, { at: [x + Math.sin(lean) * len * t, y - .04 - len * t, z + .042 - Math.sin(p) * t * len], rot: [p, 0, lean], line: 0 }); }
 }
-const JADE = '#4fe3c0';
+export const JADE = '#4fe3c0';
 
 /** Lừ Đừ tan ca: người đi làm về ngủ gục. `v` đổi áo, cà vạt, dáng mặt. */
 export function lude(v = 0) {
@@ -326,6 +326,8 @@ export function towerGeo() {
   // Mái ngói đỏ xếp ba lớp
   for (let i = 0; i < 3; i++) c.add(new T.CylinderGeometry(1.42 - .44 * i - .5, 1.42 - .44 * i, .3, 4, 1).rotateY(Math.PI / 4), i % 2 ? '#c4604a' : '#d0705a', { at: [0, 2.68 + i * .24, 0], size: [1, 1, .8] });
   for (let i = 0; i < 9; i++) { const k = i % 3, x = (i / 8 - .5) * (1.5 - k * .35); c.add(box(.24, .035, .05, .01), '#a84a38', { at: [x, 2.72 + k * .24, .77 - k * .25], rot: [-.85, 0, 0], line: 0 }); }
+  c.add(plate([[-.3, .36], [.3, .36], [.3, -.3], [0, -.5], [-.3, -.3]], .03, .01), '#a8322a', { at: [0, 1.02, .84], rot: [-.08, 0, 0] }).add(flameSign(.42, .02), '#ff9a1f', { at: [0, 1.06, .885], rot: [-.08, 0, 0], line: 0, kind: 2 }).add(flameSign(.22, .02), '#ffe066', { at: [0, 1.0, .905], rot: [-.08, 0, 0], line: 0, kind: 2 });
+  c.add(box(1.3, .5, .05, .02), '#ffb84a', { at: [0, 2.22, -.42], line: 0, kind: 2 });
   c.add(ball(12, 8), '#d0705a', { at: [0, 3.36, 0], size: [.13, .1, .11] });
   // Thang
   for (const z of [-.2, .2]) c.add(box(.08, 1.65, .08, .02), w[2], { at: [1.18, .74, .25 + z], rot: [0, 0, .24] }); for (let i = 0; i < 4; i++) c.add(box(.07, .07, .48, .015), w[0], { at: [1.34 - i * .1, .25 + i * .36, .25], line: .8 });

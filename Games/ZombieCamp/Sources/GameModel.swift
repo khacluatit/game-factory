@@ -507,7 +507,7 @@ final class GameModel: ObservableObject {
 
     private func setShot(_ name: String) {
         if ["home", "settings", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night", "board", "book", "chapter", "talk", "radio", "night", "tree", "cook", "album"].contains(name) || name.hasPrefix("ftu") { return }
-        stage = name == "sizes" || name == "loot" || name == "prep" ? 0 : 7
+        stage = name == "sizes" || name == "fx" || name == "loot" || name == "prep" ? 0 : 7
         balance = camp.camp.battle(stage)
         game = GameLogic(balance: balance, seed: 7)
         atHome = false
@@ -523,7 +523,7 @@ final class GameModel: ObservableObject {
         if ["draft", "watch", "boss", "endnight"].contains(name) { nightStage(name); return }
         if name == "errand" { errand = camp.camp.state.board?.first; game = GameLogic(balance: camp.camp.boardBattle(errand!), seed: 7); balance = game.balance; _ = game.build(.tower, at: 2); _ = game.build(.fence, at: 1); run { $0 == .won }; finishStage(); return }
         if name == "prep" { return }
-        if name == "sizes" { game.collectAllNow(); game.setAlly(AllyBook.make(3, bond: 1)); _ = game.build(.tower, at: 2); _ = game.build(.fence, at: 1); finishStage(); return }
+        if name == "sizes" || name == "fx" { game.collectAllNow(); game.setAlly(AllyBook.make(3, bond: 1)); _ = game.build(.tower, at: 2); _ = game.build(.fence, at: 1); finishStage(); return }
         if name == "loot" {
             for i in 0..<4 { game.moveHero(to: game.pickups[i].pos); for _ in 0..<120 { game.step(0.05) } }
             _ = game.build(.tower, at: 2)

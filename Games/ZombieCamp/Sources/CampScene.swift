@@ -94,7 +94,7 @@ final class CampScene: SKScene {
             d.reset()
             d.owner = self
             d.backdrop = "ground_\(model?.wild ?? 1)"
-            d.night = model?.prologue == true ? 1 : model?.night != nil ? 0.85 : 0
+            d.night = duskGoal
             d.actors = [hero]
             ground.isHidden = true
             fire.isHidden = true
@@ -160,6 +160,7 @@ final class CampScene: SKScene {
         syncBuildings()
         syncPhase()
         if model?.shot == "sizes" { lineUp() }
+        if model?.shot == "fx" { lineUp(); showcase() }
     }
 
     // MARK: - Cảnh ngoài trại
@@ -202,6 +203,8 @@ final class CampScene: SKScene {
             mists.append(m)
             stage.addChild(m)
         }
+        // Bản 3D tự vẽ sương và viền tối
+        if deep != nil { mists.forEach { $0.isHidden = true }; edge.isHidden = true }
         edge.zPosition = 235
         stage.addChild(edge)
     }
@@ -227,6 +230,46 @@ final class CampScene: SKScene {
         }
         edge.size = CGSize(width: size.width + 24, height: size.height + 24)
         edge.position = CGPoint(x: size.width / 2, y: size.height / 2)
+        dressDeep()
+    }
+
+    /// Chiều cao từng món cảnh 3D, tính bằng điểm trên màn rộng 390, và hướng quay khi đứng bên trái.
+    private static let wildSize: [String: (CGFloat, Float)] = [
+        "w_claw": (112, 0.2), "w_face": (98, 0.25), "w_eyes": (64, 0.15), "w_thorn": (58, 0), "w_stump": (62, 0.1), "w_log": (46, -0.35), "w_crows": (64, 0), "w_bus": (86, 0.6),
+        "w_house": (100, 0.4), "w_lamp": (94, 0), "w_tires": (52, 0), "w_barb": (44, 0), "w_sign": (72, 0), "w_tent": (74, 0.35), "w_car": (58, 0.35),
+    ]
+    /// Xếp cảnh 3D: món lớn hai bên, cỏ và đá rải ngoài lối đi.
+    private func dressDeep() {
+        guard let d = deep, d.owner === self, size.width > 10 else { return }
+        d.fit(size)
+        var out: [Ink3D.Thing] = []
+        for (n, x, y, s) in wildNodes {
+            guard let name = n.name, let w = Self.wildSize[name] else { continue }
+            let right = x > 300, k = d.size(name, tall: w.0 * s)
+            var yaw = right ? -w.1 : w.1
+            if name == "w_lamp", right { yaw = .pi }
+            out.append(Ink3D.Thing(model: name, at: d.land(point(Vec(x: x, y: y))), yaw: yaw, scale: SIMD3(repeating: k)))
+        }
+        // Cùng một chương thì cỏ mọc đúng chỗ cũ
+        var seed = UInt64(7 + (model?.wild ?? 1) * 131)
+        func r(_ a: Double, _ b: Double) -> Double { seed = (seed * 16807) % 2147483647; return a + (b - a) * Double(seed) / 2147483647 }
+        for i in 0..<54 {
+            let x = r(0, 390), y = r(120, 836), turn = r(0, 6.28), big = r(13, 21)
+            if y < 490, abs(x - 110) < 36 || abs(x - 280) < 36 { continue }
+            if y > 450, y < 580, abs(x - 195) < 125 { continue }
+            if hypot(x - 195, (y - 620) * 1.2) < 112 { continue }
+            let name = i % 5 == 0 ? "stone" : i % 3 == 0 ? "weed" : "grass"
+            out.append(Ink3D.Thing(model: name, at: d.land(point(Vec(x: x, y: y))), yaw: Float(turn), scale: SIMD3(repeating: d.size(name, tall: name == "stone" ? 10 : CGFloat(big)))))
+        }
+        d.scenery = out
+    }
+
+    /// Trời tối theo diễn biến: chiều tà lúc chuẩn bị, đêm xuống khi zombie tới.
+    private var duskGoal: Float {
+        if model?.prologue == true { return 1 }
+        if model?.night != nil { return 0.95 }
+        if case .prep = model?.game.phase ?? .prep { return 0.3 }
+        return 0.92
     }
 
     /// Đêm đầu tiên: phủ tối, chỉ sáng quanh lửa.
@@ -353,10 +396,34 @@ final class CampScene: SKScene {
         }
     }
 
+    /// Màn "-shot fx": bung mọi hiệu ứng rồi dừng hình đúng lúc đẹp để soi.
+    private func showcase() {
+        guard let d = deep else { return }
+        func at(_ x: Double, _ y: Double) -> SIMD3<Float> { let g = d.land(point(Vec(x: x, y: y))); return SIMD3(g.x, 0, g.y) }
+        run(.sequence([.wait(forDuration: 3), .run { [weak self] in
+            guard let self = self else { return }
+            self.held = false
+            d.sparks.rise(at(195, 160), k: 0.9)
+            if self.parade.count > 4 { self.parade[1].0.fall(dx: -10, up: 20); self.parade[1].0.twin?.flash = 0.8 }
+        }, .wait(forDuration: 0.72), .run { [weak self] in
+            guard let self = self else { return }
+            self.hero.play([("atk1", 0.05), ("atk3", 0.2), ("atk4", 0.3)])
+            let h = self.hero.root.position, c = CGPoint(x: h.x, y: h.y + 40 * self.unit)
+            self.hero.twin?.look(at: d.land(CGPoint(x: h.x + 80, y: h.y + 10)))
+            d.sparks.swing(d.air(c, up: 40 * self.unit), angle: 0.1, flip: false, size: 1.75 * Float(self.unit), wait: 0.05)
+            d.sparks.hit(d.air(CGPoint(x: c.x + 66 * self.unit, y: c.y), up: 40 * self.unit), dir: SIMD2(1, 0.2), k: Float(self.unit))
+            d.sparks.bolt(from: at(110, 440) + SIMD3(0, 2.4, 0.7), to: at(215, 250) + SIMD3(0, 1, 0), time: 0.24)
+            d.sparks.slam(at(318, 600), k: Float(self.unit))
+        }, .wait(forDuration: 0.15), .run { [weak self] in self?.held = true }]))
+    }
+    private var held = false
+
     /// Chuyển trạng thái của màn 2D sang lớp khối bên dưới rồi vẽ.
     private func sync3D(_ g: GameLogic, _ dt: CGFloat) {
         guard let d = deep, d.owner === self else { return }
         d.fit(size)
+        if d.scenery.isEmpty { dressDeep() }
+        d.night += (duskGoal - d.night) * min(1, Float(dt) * 1.3)
         d.fireAt = point(GameLogic.fire)
         d.fire = fireOut ? 0 : Float(max(0.12, g.fireHP / g.balance.fireHP))
         d.target = target.isHidden ? nil : (target.position, 15 * target.xScale)
@@ -379,13 +446,10 @@ final class CampScene: SKScene {
             things.append(Ink3D.Thing(model: wood ? "wood" : "wreck", at: d.land(n.position), yaw: wood ? 0.75 : g.pickups[i].pos.x < 195 ? 2.5 : 0.65, scale: SIMD3(repeating: n.isHidden ? 0 : s)))
         }
         d.things = things
-        var cards = wildNodes.map { w -> Ink3D.Card in
-            let n = w.0
-            return Ink3D.Card(image: n.name ?? "", foot: n.position, size: CGSize(width: abs(n.size.width), height: abs(n.size.height)), flip: n.xScale < 0, turn: n.zRotation, dim: 0.8, shadow: n.name != "w_eyes")
-        }
-        if let f = friend, let n = f.name { cards.append(Ink3D.Card(image: n, foot: f.position, size: CGSize(width: abs(f.size.width), height: abs(f.size.height)), flip: f.xScale < 0, turn: f.zRotation)) }
+        var cards: [Ink3D.Card] = []
+        if let f = friend, let n = f.name { cards.append(Ink3D.Card(image: n, foot: f.position, size: CGSize(width: abs(f.size.width), height: abs(f.size.height)), flip: f.xScale < 0, turn: f.zRotation, dim: 1 + 0.9 * d.night)) }
         d.cards = cards
-        d.render(Float(dt))
+        d.render(held ? 0 : Float(dt))
     }
 
     /// Thân 3D cho từng loại; loại chưa dựng khối thì tạm đứng bằng tranh.
@@ -396,7 +460,11 @@ final class CampScene: SKScene {
         case .shambler: return Body3D(.walker, model: "lude\(id % 2)", size: d.size("lude\(id % 2)", tall: high * 1.06))
         case .runner: return Body3D(.runner, model: "runner", size: d.size("runner", tall: high * 1.1))
         case .gate: return Body3D(.boss, model: "gate", size: d.size("gate", tall: high * 0.92))
-        default: return Body3D(.paper, model: "", size: 1)
+        case .blanket: return Body3D(.blanket, model: "blanket", size: d.size("blanket", tall: high))
+        case .sneezer: return Body3D(.kid, model: "sneezer", size: d.size("sneezer", tall: high))
+        case .stilts: return Body3D(.stilts, model: "stilts", size: d.size("stilts", tall: high))
+        case .rider: return Body3D(.rider, model: "rider", size: d.size("rider", tall: high))
+        case .market: return Body3D(.market, model: "market", size: d.size("market", tall: high))
         }
     }
 
@@ -467,7 +535,7 @@ final class CampScene: SKScene {
             n.fall(dx: away * 26 * unit, up: 30 * unit)
             let p = CGPoint(x: n.root.position.x + away * 26 * unit, y: n.root.position.y), z = n.root.zPosition
             // Tan thành đốm sáng và lá
-            fx("fx_soul", at: CGPoint(x: p.x, y: p.y + 30 * unit), z: 230, from: 0.55, to: 1.15, life: 0.9, rise: 52, wait: 1.05)
+            if deep == nil { fx("fx_soul", at: CGPoint(x: p.x, y: p.y + 30 * unit), z: 230, from: 0.55, to: 1.15, life: 0.9, rise: 52, wait: 1.05) }
             run(.sequence([.wait(forDuration: 0.32), .run { [weak self] in
                 self?.puff(at: CGPoint(x: p.x - 16, y: p.y), z: z + 0.5, scale: 0.8)
                 self?.puff(at: CGPoint(x: p.x + 18, y: p.y), z: z + 0.5, scale: 0.7)
@@ -513,6 +581,15 @@ final class CampScene: SKScene {
         n.root.yScale = 0.12
         let up = SKAction.scaleY(to: 1, duration: 0.3)
         up.timingMode = .easeOut
+        if let d = deep {
+            up.duration = 0.62
+            n.root.run(.sequence([.wait(forDuration: 0.12), .group([.fadeIn(withDuration: 0.02), up])]))
+            let g = d.land(point(e.pos))
+            d.sparks.rise(SIMD3(g.x, 0.05, g.y), k: max(0.8, (n.twin?.size ?? 0.8) * 1.15))
+            enemyNodes[e.id] = n
+            stage.addChild(n.root)
+            return n
+        }
         n.root.run(.sequence([.wait(forDuration: 0.12), .group([.fadeIn(withDuration: 0.08), up])]))
         let q = point(e.pos)
         fx("fx_rise", at: CGPoint(x: q.x, y: q.y + 10 * unit), z: 11 + CGFloat(e.pos.y) / 10, from: 0.4, to: 1.05, life: 0.75)
@@ -635,12 +712,24 @@ final class CampScene: SKScene {
                 hero.bump(-1.8)
                 // Vung gậy: chỉ một vệt mảnh theo tay
                 let side: CGFloat = at.x < g.heroPos.x ? -1 : 1, h = hero.root.position
+                if let d = deep {
+                    let q = point(at)
+                    swings += 1
+                    d.sparks.swing(d.air(CGPoint(x: h.x, y: h.y + 40 * unit), up: 40 * unit), angle: Float(atan2(q.y - h.y, q.x - h.x)), flip: (side < 0) != (swings % 2 == 0), size: 1.75 * Float(unit), wait: 0.1)
+                    break
+                }
                 fx("fx_swing", at: CGPoint(x: h.x + side * 26 * unit, y: h.y + 40 * unit), z: hero.root.zPosition + 1, from: 0.75, to: 1.05, life: 0.18, angle: side * -0.35, mirror: side < 0, wait: 0.13)
             case .heroHit(let id, let at):
                 hero.bump(2.4)
                 let dir: CGFloat = at.x < g.heroPos.x ? -1 : 1
                 enemyNodes[id]?.knock(dx: dir * 170 * unit, dy: 120 * unit)
                 let hp = hitPoint(at)
+                if let d = deep {
+                    let h = hero.root.position, a = atan2(hp.y - 40 * unit - h.y, hp.x - h.x)
+                    d.sparks.hit(d.air(CGPoint(x: hp.x - cos(a) * 8 * unit, y: hp.y), up: 40 * unit), dir: SIMD2(Float(cos(a)), Float(sin(a))), k: Float(unit))
+                    shake(2.4, 0.13)
+                    break
+                }
                 fx("fx_impact", at: CGPoint(x: hp.x + dir * 20 * unit, y: hp.y), z: 201, from: 0.55, to: 1.1, life: 0.2, mirror: dir < 0)
                 shake(1.6, 0.12)
             case .enemyHit(let id, let damage):
@@ -657,6 +746,12 @@ final class CampScene: SKScene {
             case .buildingHit(let i):
                 jolt(buildNodes[i])
                 let p = self.point(GameLogic.slots[i])
+                if let d = deep {
+                    let q = d.air(CGPoint(x: p.x + .random(in: -14...14) * unit, y: p.y + 30 * unit), up: 30 * unit)
+                    d.sparks.chips(q, 6, tint: Spark3D.wood, power: 3.6, size: 0.1, long: 2.2)
+                    d.sparks.sparks(q + SIMD3(0, 0, 0.6), 5, dir: SIMD2(0, 1), wide: 1.4, power: 5)
+                    break
+                }
                 for s in [-1, 1] as [CGFloat] {
                     let n = SKSpriteNode(texture: Art.plank)
                     n.setScale(.random(in: 0.35...0.55) * unit)
@@ -667,6 +762,14 @@ final class CampScene: SKScene {
             case .fireHit:
                 jolt(fire)
                 shake(5, 0.28)
+                if let d = deep {
+                    let q = d.air(CGPoint(x: fire.position.x, y: fire.position.y + 30 * unit), up: 30 * unit)
+                    d.sparks.embers(q, 22, spread: 0.9, rise: 4.5, life: 1.1)
+                    d.sparks.sparks(q, 14, dir: SIMD2(0, 1), wide: 1.3, power: 9)
+                    d.sparks.ring(q, to: 2.8, SIMD4(1.5, 0.35, 0.08, 1), life: 0.45)
+                    d.sparks.lamp(q, SIMD3(1.6, 0.35, 0.1), 9, 1.2, 0.4)
+                    break
+                }
                 let c = CGPoint(x: fire.position.x, y: fire.position.y + 24 * unit)
                 for _ in 0..<5 { ember(at: c) }
             case .phase: syncPhase()
@@ -674,6 +777,11 @@ final class CampScene: SKScene {
                 // Chỉ khi hạ gục mới nổ lớn
                 guard let n = enemyNodes[id] else { break }
                 let p = CGPoint(x: n.root.position.x, y: n.root.position.y + 40 * unit)
+                if let d = deep {
+                    d.sparks.kill(d.air(p, up: 40 * unit), k: Float(unit) * (g.enemies.isEmpty ? 1.25 : 1))
+                    shake(4, 0.18)
+                    break
+                }
                 fx("fx_ko", at: p, z: 205, from: 0.45, to: 1.25, life: 0.34, angle: .random(in: -0.3...0.3))
                 for _ in 0..<5 { ember(at: p) }
                 shake(3, 0.16)
@@ -683,6 +791,14 @@ final class CampScene: SKScene {
             case .sneeze(let id, let to):
                 if let n = enemyNodes[id] {
                     let p = point(to), a = CGPoint(x: n.root.position.x, y: n.root.position.y + 50 * unit)
+                    if let d = deep {
+                        let s0 = d.air(a, up: 42 * unit), s1 = d.air(CGPoint(x: p.x, y: p.y + 20 * unit), up: 20 * unit)
+                        for _ in 0..<16 {
+                            let t = Float.random(in: 0.3...0.5), e = s1 + SIMD3(.random(in: -0.6...0.6), .random(in: -0.2...0.7), .random(in: -0.4...0.4))
+                            d.sparks.add(Spark3D.Bit(look: .puff, p: s0, v: (e - s0) / t, size: 0.12, grow: 0.9, tint: SIMD4(0.45, 0.85, 0.35, 1), life: t + 0.25, age: -.random(in: 0...0.16), drag: 0.8, rot: .random(in: 0...6), cover: 0.85))
+                        }
+                        break
+                    }
                     for j in 0..<4 {
                         let s = SKSpriteNode(texture: Art.dust)
                         s.color = UIColor(red: 0.75, green: 0.95, blue: 0.7, alpha: 1); s.colorBlendFactor = 0.6
@@ -703,9 +819,14 @@ final class CampScene: SKScene {
                     stage.addChild(s)
                     s.run(.sequence([.group([.move(to: p, duration: 0.22), .rotate(byAngle: 6, duration: 0.22)]), .removeFromParent()]))
                 }
+                shake(9, 0.4)
+                if let d = deep {
+                    let q = d.land(p)
+                    d.sparks.slam(SIMD3(q.x, 0, q.y), k: Float(unit))
+                    break
+                }
                 fx("fx_smoke", at: CGPoint(x: p.x, y: p.y + 14 * unit), z: 238, from: 0.5, to: 1.6, life: 0.9, wait: 0.12)
                 fx("fx_ko", at: CGPoint(x: p.x, y: p.y + 20 * unit), z: 239, from: 0.5, to: 1.3, life: 0.3, wait: 0.1)
-                shake(9, 0.4)
             case .bossCall(let id): if let n = enemyNodes[id] { word(T("Huýt! Ra đây!", "Tweet! Come out!"), at: CGPoint(x: n.root.position.x, y: n.root.position.y + 60 * unit)) }
             case .drop(let at, let w, let s):
                 let p = point(at)
@@ -782,6 +903,12 @@ final class CampScene: SKScene {
 
     /// Vòng tròn báo vùng trúng đòn.
     private func ringMark(at p: CGPoint, _ r: CGFloat, _ time: TimeInterval) {
+        if let d = deep {
+            let g = d.land(p), q = SIMD3<Float>(g.x, 0, g.y), big = Float(r * unit) / 40
+            d.sparks.add(Spark3D.Bit(look: .disc, p: SIMD3(q.x, 0.03, q.z), size: big, tint: SIMD4(0.75, 0.08, 0.02, 0.55), life: Float(time), cover: 0.25))
+            for i in 0..<3 { d.sparks.ring(q, to: big, SIMD4(1.7, 0.4, 0.08, 1), life: Float(time) * 0.45, wait: Float(time) * 0.27 * Float(i)) }
+            return
+        }
         let n = SKShapeNode(ellipseOf: CGSize(width: r * 2 * unit, height: r * 1.5 * unit))
         n.strokeColor = UIColor(red: 0.95, green: 0.35, blue: 0.2, alpha: 0.9)
         n.fillColor = UIColor(red: 1, green: 0.45, blue: 0.2, alpha: 0.16)
@@ -827,6 +954,11 @@ final class CampScene: SKScene {
     }
 
     private func puff(at p: CGPoint, z: CGFloat, scale: CGFloat) {
+        if let d = deep {
+            let g = d.land(p), k = Float(scale)
+            d.sparks.dust(SIMD3(g.x, 0, g.y), scale < 0.7 ? 2 : 4, spread: 0.35 * k, size: 0.34 * k)
+            return
+        }
         let n = SKSpriteNode(texture: Art.dust)
         n.position = p
         n.zPosition = z
@@ -838,6 +970,10 @@ final class CampScene: SKScene {
     }
 
     private func smoke(at p: CGPoint) {
+        if let d = deep {
+            d.sparks.add(Spark3D.Bit(look: .puff, p: d.air(p, up: 40 * unit), v: SIMD3(.random(in: -0.3...0.3), 1.5, 0), size: 0.24, grow: 0.5, tint: SIMD4(0.16, 0.15, 0.18, 1), life: 1.3, rot: .random(in: 0...6), spin: 0.6, cover: 0.9))
+            return
+        }
         let n = SKSpriteNode(texture: Art.dust)
         n.color = UIColor(white: 0.35, alpha: 1)
         n.colorBlendFactor = 0.6
@@ -862,6 +998,7 @@ final class CampScene: SKScene {
     }
 
     private func ember(at p: CGPoint) {
+        if let d = deep { d.sparks.embers(d.air(p, up: 40 * unit), 3, spread: 0.35, rise: 2.4); return }
         let n = SKSpriteNode(texture: Art.pellet)
         n.setScale(.random(in: 0.35...0.6))
         n.zPosition = 250
@@ -870,6 +1007,7 @@ final class CampScene: SKScene {
 
     /// Một tranh hiệu ứng: bật ra thật nhanh, giữ một nhịp rồi tan.
     private func fx(_ name: String, at p: CGPoint, z: CGFloat, from a: CGFloat, to b: CGFloat, life: TimeInterval, angle: CGFloat = 0, mirror: Bool = false, rise: CGFloat = 0, wait: TimeInterval = 0) {
+        if let d = deep { deepFx(d, name, p, Float(b * unit), Float(wait)); return }
         let n = SKSpriteNode(texture: Art.texture(name)), s: CGFloat = mirror ? -1 : 1
         n.position = p
         n.zPosition = z
@@ -882,6 +1020,25 @@ final class CampScene: SKScene {
         pop.timingMode = .easeOut
         n.run(.sequence([.wait(forDuration: wait), .fadeAlpha(to: 1, duration: 0.001),
                          .group([pop, .moveBy(x: 0, y: rise * unit, duration: life), .sequence([.wait(forDuration: life * 0.5), .fadeOut(withDuration: life * 0.5)])]), .removeFromParent()]))
+    }
+
+    private var swings = 0
+    /// Bản 3D của từng tranh hiệu ứng.
+    private func deepFx(_ d: Ink3D, _ name: String, _ p: CGPoint, _ k: Float, _ wait: Float) {
+        let c = d.sparks, q = d.air(p, up: 30 * unit)
+        switch name {
+        case "fx_shine": c.cheer(SIMD3(q.x, 0, q.z), wait: wait)
+        case "fx_smoke": c.dust(SIMD3(q.x, 0, q.z), 8, spread: 1.1 * k, size: 0.55 * k, tint: SIMD4(0.4, 0.36, 0.34, 1), up: 1.1, life: 1, wait: wait)
+        case "fx_planks": c.crash(SIMD3(q.x, 0, q.z))
+        case "fx_soul": c.wisps(q, 8, spread: 0.4)
+        case "fx_rise": c.rise(SIMD3(q.x, 0.05, q.z), k: k)
+        case "fx_ko":
+            c.add(Spark3D.Bit(look: .star, p: q, size: 0.9 * k, grow: 2.4 * k, life: 0.22, age: -wait, rot: .random(in: 0...6), cover: 0.95))
+            c.sparks(q, 14, dir: SIMD2(0, 1), wide: 3.1, power: 9 * k, wait: wait)
+        default:
+            c.add(Spark3D.Bit(look: .star, p: q, size: 0.6 * k, grow: 1.8 * k, life: 0.15, age: -wait, rot: .random(in: 0...6), cover: 0.95))
+            c.sparks(q, 7, dir: SIMD2(0, 1), wide: 3.1, power: 6 * k, wait: wait)
+        }
     }
 
     private func number(_ text: String, at p: CGPoint) {
@@ -958,6 +1115,12 @@ final class CampScene: SKScene {
                          .scale(to: 1, duration: 0.08)]))
         run(.sequence([.wait(forDuration: 0.3), .run { [weak self] in
             guard let self = self else { return }
+            if let d = self.deep {
+                let q = d.land(n.position)
+                d.sparks.cheer(SIMD3(q.x, 0, q.y)); d.sparks.dust(SIMD3(q.x, 0, q.y), 9, spread: 1.5, size: 0.6)
+                d.sparks.chips(SIMD3(q.x, 0.3, q.y), 8, tint: Spark3D.wood, power: 3.4, size: 0.1, long: 2.2)
+                return
+            }
             for dx in [-34, 0, 34] as [CGFloat] { self.puff(at: CGPoint(x: n.position.x + dx * self.unit, y: n.position.y - 14 * self.unit), z: n.zPosition + 3, scale: 1.05) }
         }]))
     }
@@ -965,6 +1128,12 @@ final class CampScene: SKScene {
     private func collapse(_ i: Int) {
         syncBuildings()
         let p = point(GameLogic.slots[i])
+        if let d = deep {
+            let q = d.land(p)
+            d.sparks.crash(SIMD3(q.x, 0, q.y))
+            shake(8, 0.34)
+            return
+        }
         for j in 0..<10 {
             let n = SKSpriteNode(texture: Art.plank)
             n.setScale(.random(in: 0.7...1.2) * unit)
@@ -1001,6 +1170,12 @@ final class CampScene: SKScene {
         if let n = buildNodes[slot], n.action(forKey: "recoil") == nil {
             n.run(.sequence([.group([.moveBy(x: -dir.dx * 5, y: -dir.dy * 5, duration: 0.04), .scaleY(to: 0.94, duration: 0.04)]),
                              .group([.move(to: base, duration: 0.14), .scaleY(to: 1, duration: 0.14)])]), withKey: "recoil")
+        }
+        if let d = deep {
+            let t = max(0.07, Double(len / unit) / 1150)
+            d.sparks.bolt(from: d.air(CGPoint(x: base.x, y: base.y + 74 * unit), up: 74 * unit) + SIMD3(0, 0, 0.7), to: d.air(b, up: 40 * unit), time: Float(t))
+            run(.sequence([.wait(forDuration: t), .run { Sound.play("pebble", volume: 0.6) }]))
+            return
         }
         fx("fx_muzzle", at: CGPoint(x: a.x + dir.dx * 20 * unit, y: a.y + dir.dy * 20 * unit), z: 199, from: 0.5, to: 0.95, life: 0.13, angle: atan2(dir.dy, dir.dx))
         let time = max(0.05, Double(len / unit) / 1500)
