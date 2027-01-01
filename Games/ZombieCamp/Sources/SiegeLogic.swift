@@ -197,7 +197,7 @@ final class SiegeWar {
     static let pace = 0.5, slowPace = 0.85
     static let mend = 5.0, regrow = 4.0, aidEvery = 7.0, aid = 20.0
     /// Giây đi mỗi 100 đơn vị bản đồ.
-    static let road = 1.05
+    static let road = 2.0
     /// Dời trại gần nhất tới mức này, chừa chỗ cho hai bên đánh nhau.
     static let closest = 295.0
     let foeSpot: Vec
