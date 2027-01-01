@@ -60,11 +60,11 @@ final class RaidModel: ObservableObject {
         self.leave = leave
         guard let s = shot else { return }
         if s == "raid_pick" { return }
-        if s.hasPrefix("raid_c"), let n = Int(s.dropFirst(6)), let t = Temper(rawValue: n) { foe = t; team = [[0, 3, 10], [1, 12, 10], [5, 8, 11], [9, 7, 4], [6, 2, 12], [0, 1, 2]][n]; hard = 1 }
+        if s.hasPrefix("raid_c"), let n = Int(s.dropFirst(6)), let t = Temper(rawValue: n) { foe = t; team = [[0, 3, 10], [1, 12, 10], [5, 8, 11], [9, 7, 4], [6, 2, 12], [0, 1, 2]][n]; hard = 2 }
         start(seed: s == "raid_loop" ? 1 : 7)
         auto = s != "raid"
         // Tua tới đoạn cần soi
-        let until = s == "raid" || s == "raid_auto" ? 0.0 : s == "raid_fire" ? 90 : s == "raid_over" ? 90 : s == "raid_lose" ? 0 : s == "raid_loop" ? 0 : s.hasPrefix("raid_c") ? 13 : 9
+        let until = s == "raid" || s == "raid_auto" ? 0.0 : s == "raid_fire" ? 90 : s == "raid_over" ? 90 : s == "raid_lose" ? 0 : s == "raid_loop" ? 0 : s.hasPrefix("raid_c") ? 6 : 9
         while let g = game, g.result == nil, g.time < until || (s.hasPrefix("raid_c") && g.time < 40 && !g.dangers.contains { $0.kind.rawValue > 1 && !$0.live && $0.t > 0.3 } && g.beam == nil), !(s == "raid_fire" && g.flame > 0.5) { pilot.think(g, 0.05); g.step(0.05) }
         if let g = game { for e in g.drainEvents() { count(e) }; if g.result != nil { finish() } }
         if s == "raid_lose" { won = false; stage = .over }
@@ -288,13 +288,13 @@ private struct RaidPick: View {
                                     Text(t.about).font(Theme.hand(15)).lineLimit(1).minimumScaleFactor(0.75)
                                     StarRow(count: raid.star(t, raid.hard), size: 13)
                                 }
-                                .frame(maxWidth: .infinity).frame(height: 66).panel(raid.foe == t ? Theme.yellow : Theme.white, radius: 14, line: raid.foe == t ? 4 : 2.5).contentShape(Rectangle())
+                                .frame(maxWidth: .infinity).frame(height: 62).panel(raid.foe == t ? Theme.yellow : Theme.white, radius: 14, line: raid.foe == t ? 4 : 2.5).contentShape(Rectangle())
                             }.buttonStyle(.plain)
                         }
                     }
                     Text(T("Chọn 3 người đi cùng Minh (\(raid.team.count)/3)", "Pick 3 to join Minh (\(raid.team.count)/3)")).font(Theme.hand(19))
                     LazyVGrid(columns: four, spacing: 8) { ForEach(0..<Roster.count, id: \.self) { face($0) } }
-                    Text(T("Đột kích thắng Hỗ trợ, Hỗ trợ thắng Phòng thủ, Phòng thủ thắng Đột kích.", "Strike beats Support, Support beats Guard, Guard beats Strike.")).font(Theme.hand(17)).fixedSize(horizontal: false, vertical: true)
+                    Text(T("Đột kích > Hỗ trợ > Phòng thủ > Đột kích", "Strike > Support > Guard > Strike")).font(Theme.hand(17)).fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 3).padding(.vertical, 4)
             }
@@ -431,7 +431,7 @@ private struct RaidPlay: View {
                     if f.up { Circle().trim(from: 0, to: f.ready).stroke(Theme.flame, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90)).padding(4) }
                 }
                 .frame(width: 60, height: 60)
-                Text(f.up ? RaidText.about(f.look) : T("Đã gục", "Down")).font(Theme.hand(13)).lineLimit(2).lineSpacing(-3).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                Text(f.up ? RaidText.about(f.look) : T("Đã gục", "Down")).font(Theme.hand(13)).lineLimit(2).minimumScaleFactor(0.8).lineSpacing(-3).multilineTextAlignment(.center).padding(.horizontal, 3)
                     .frame(width: 68, height: 34).background(SketchRect(radius: 8).fill(Theme.white.opacity(0.88)))
             }
             .contentShape(Rectangle())

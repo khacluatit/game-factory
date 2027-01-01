@@ -281,7 +281,7 @@ final class RaidGame {
         units[i].shield -= s
         units[i].hp -= d - s
         if !units[i].up {
-            units[i].hp = 0
+            units[i].hp = 0; units[i].open = 0; units[i].stun = 0
             if i == 0 { falls += 1; rolling = 0 }
             events.append(.down(i))
         }
