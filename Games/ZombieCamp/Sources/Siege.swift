@@ -224,13 +224,13 @@ private struct SiegePick: View {
                     }.padding(.vertical, 8).panel(radius: 16)
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 0) {
-                            Text(T("Giữ trại \(siege.name)", "Holding \(siege.name)")).font(Theme.title(17))
-                            Text(T("Máy giữ, đòn và sức bền hơn mình \(Int((SiegeModel.grits[siege.hard] - 1) * 100 + 0.5))%", "Computer, \(Int((SiegeModel.grits[siege.hard] - 1) * 100 + 0.5))% stronger and tougher")).font(Theme.hand(17)).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(T("Giữ \(siege.name)", "Holding \(siege.name)")).font(Theme.title(17)).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(T("Máy giữ, khỏe hơn mình \(Int((SiegeModel.grits[siege.hard] - 1) * 100 + 0.5))%", "Computer, \(Int((SiegeModel.grits[siege.hard] - 1) * 100 + 0.5))% stronger")).font(Theme.hand(17)).lineLimit(1).minimumScaleFactor(0.7)
                         }
                         Spacer(minLength: 4)
                         ForEach(Array(SiegeModel.guards[siege.hard].enumerated()), id: \.offset) { i, a in
                             if i > 0 { Text("›").font(Theme.title(18)) }
-                            ArmIcon(arm: a, foe: true, size: 38)
+                            ArmIcon(arm: a, foe: true, size: shortScreen ? 32 : 38)
                         }
                     }.padding(.horizontal, 14).padding(.vertical, 8).panel(Theme.paper, radius: 16)
                 }.padding(.horizontal, 3).padding(.vertical, 4)
