@@ -141,8 +141,8 @@ final class RaidGame {
         add(side: 0, look: -1, at: Vec(x: 195, y: 760), hp: 600, damage: 22, range: 62, speed: 132, k: lead(mine) * extra)
         for (i, f) in mine.enumerated() { add(f, side: 0, at: Vec(x: [130, 260, 195][i % 3], y: 790), k: extra) }
         boss = units.count
-        add(side: 1, look: -2, at: Vec(x: 195, y: 215), hp: temper == .iron ? 520 : temper == .rail ? 860 : 760, damage: 17, range: 66, speed: 92, k: k)
-        for (i, f) in camp.team.enumerated() { add(f, side: 1, at: Vec(x: [115, 275, 195][i % 3], y: i == 2 ? 130 : 245), k: temper == .iron ? 0.7 : 0.9) }
+        add(side: 1, look: -2, at: Vec(x: 195, y: 215), hp: 1650, damage: 21, range: 66, speed: 92, k: k)
+        for (i, f) in camp.team.enumerated() { add(f, side: 1, at: Vec(x: [115, 275, 195][i % 3], y: i == 2 ? 130 : 245), k: 1.15) }
         func wall(_ look: Int, _ x: Double, _ y: Double, _ hp: Double) { add(side: 1, look: look, at: Vec(x: x, y: y), hp: hp, damage: look == -4 ? 10 : 0, range: look == -4 ? 165 : 0, speed: 0, k: k) }
         switch temper {
         case .iron: wall(-5, 115, 420, 130); wall(-5, 275, 420, 130)
@@ -175,8 +175,8 @@ final class RaidGame {
     var heading: Bool { target != nil }
     var timeLeft: Double { max(0, Self.length - time) }
     func ready(_ id: Int) -> Bool { units[id].up && units[id].look >= 0 && units[id].skillLeft <= 0 && units[id].stun <= 0 }
-    /// Thắng 1 sao; Minh không gục lần nào thêm 1; còn từ 30 giây thêm 1.
-    var stars: Int { result == true ? 1 + (falls == 0 ? 1 : 0) + (timeLeft >= 30 ? 1 : 0) : 0 }
+    /// Thắng 1 sao; Minh không gục lần nào thêm 1; còn từ 25 giây thêm 1.
+    var stars: Int { result == true ? 1 + (falls == 0 ? 1 : 0) + (timeLeft >= 25 ? 1 : 0) : 0 }
     /// Đèn của Hải Đăng: góc quét tính từ hướng thẳng xuống, và nửa độ rộng. Đập hết hai tháp thì đèn tắt.
     var beam: (angle: Double, half: Double)? {
         guard temper == .light, result == nil else { return nil }

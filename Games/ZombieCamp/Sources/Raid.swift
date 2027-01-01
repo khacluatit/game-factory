@@ -469,7 +469,7 @@ private struct RaidResult: View {
                      : T("Cả đội kiệt sức. Thử tung chiêu sớm hơn, hoặc đổi người khắc chế.", "The team is worn out. Use skills sooner or swap in a counter.")).font(Theme.hand(20)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 if raid.won, let g = raid.game {
                     StarRow(count: g.stars, size: 40)
-                    Text(raid.fresh ? T("Kỷ lục mới!", "New best!") : g.stars == 3 ? T("Trọn ba sao!", "Full three stars!") : g.falls > 0 ? T("Thêm sao: thắng mà Minh không gục", "More stars: win without falling") : T("Thêm sao: thắng khi còn từ 30 giây", "More stars: win with 30s left")).font(Theme.title(17))
+                    Text(raid.fresh ? T("Kỷ lục mới!", "New best!") : g.stars == 3 ? T("Trọn ba sao!", "Full three stars!") : g.falls > 0 ? T("Thêm sao: thắng mà Minh không gục", "More stars: win without falling") : T("Thêm sao: thắng khi còn từ 25 giây", "More stars: win with 25s left")).font(Theme.title(17))
                 }
                 if let g = raid.game { Text(T("Né sát nút \(g.dodges) lần, trúng đòn \(g.hurts) lần", "\(g.dodges) close dodges, hit \(g.hurts) times")).font(Theme.hand(18)) }
                 if let b = raid.best { Text(T("Đánh nhiều nhất: \(b.look < 0 ? "Minh" : RaidText.name(b.look)), \(b.damage)", "Top damage: \(b.look < 0 ? "Minh" : RaidText.name(b.look)), \(b.damage)")).font(Theme.title(17)) }
