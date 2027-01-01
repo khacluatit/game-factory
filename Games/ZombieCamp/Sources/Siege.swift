@@ -29,7 +29,7 @@ final class SiegeModel: ObservableObject {
     private let shot: String?
     private(set) var loops = 0
     let leave: () -> Void
-    static let grits = [1.2, 1.4, 1.6]
+    static let grits = [1.15, 1.35, 1.5]
     static var names: [String] { [T("Chợ Nổi", "Floating Market"), T("Cầu Sắt", "Iron Bridge"), T("Hải Đăng", "Lighthouse")] }
     /// Thứ tự ba đội giữ trại của từng mức.
     static let guards: [[Arm]] = [[.sling, .pot, .bike], [.pot, .bike, .sling], [.bike, .sling, .pot]]
