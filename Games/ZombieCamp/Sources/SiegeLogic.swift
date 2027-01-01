@@ -67,7 +67,6 @@ final class SiegeTrip {
     private(set) var end: End?
     private(set) var events: [SiegeEvent] = []
     private(set) var dealt = 0.0
-    private var fire = false, leave = false
     private var rng: SeededRandom
 
     init(mine: Troop, foes: [Troop], seed: UInt64) {
@@ -79,14 +78,31 @@ final class SiegeTrip {
 
     func drain() -> [SiegeEvent] { defer { events.removeAll(keepingCapacity: true) }; return events }
     var foe: Troop { foes[squad] }
-    var loaded: Bool { charge >= SiegeRule.charge && !fire }
+    var loaded: Bool { charge >= SiegeRule.charge }
     /// Bên kia hở sườn: hai nhịp ngay sau khi mình bùng lửa.
     var open: Bool { beat > 10 && (beat % 10 == SiegeRule.myFlare || beat % 10 == SiegeRule.myFlare + 1) }
+    /// Lúc nên rút: từ khi mình bùng lửa tới ngay trước đòn lớn của họ.
+    var exit: Bool { beat > 10 && (SiegeRule.myFlare..<SiegeRule.foeFlare).contains(beat % 10) }
     /// Còn mấy nhịp tới lúc mình và bên kia bùng lửa.
     func wait(_ at: Int) -> Int { let n = beat < 11 ? 10 + at : beat - beat % 10 + at; return n >= beat ? n - beat : n + 10 - beat }
 
-    func shoot() { if loaded, end == nil { fire = true } }
-    func retreat() { if end == nil { leave = true } }
+    /// Nồi nổ ngay lúc bấm, tính hở sườn theo đúng nhịp đang thấy.
+    func shoot() {
+        guard loaded, end == nil, foe.alive else { return }
+        let sharp = open
+        charge = 0
+        events.append(.shot(Int(strike(SiegeRule.shot * (sharp ? SiegeRule.shotEdge : 1)).rounded()), sharp: sharp))
+        next()
+    }
+    /// Rút là đi ngay, không phải chịu thêm nhịp nào.
+    func retreat() { if end == nil { end = .left; events.append(.left) } }
+    /// Đội bên kia gục thì đội kế ra, hết đội là hạ trại.
+    private func next() {
+        guard !foe.alive else { return }
+        foes[squad].count = 0
+        events.append(.fell(squad: squad))
+        if let n = foes.firstIndex(where: { $0.alive }) { squad = n; beat = 0 } else { end = .fallen; events.append(.fallen) }
+    }
 
     private func hit(_ a: Troop, _ b: inout Troop, _ k: Double) -> Double {
         let e = a.arm.prey == b.arm ? SiegeRule.edge : b.arm.prey == a.arm ? 1 / SiegeRule.edge : 1
@@ -101,25 +117,15 @@ final class SiegeTrip {
     /// Một nhịp: mình đánh, họ trả; họ đánh, mình trả; rồi tới nồi áp suất và bùng lửa.
     func step() {
         guard end == nil else { return }
-        if leave { end = .left; events.append(.left); return }
         beat += 1
         charge += 1
         var a = strike(1), b = suffer(0.5)
         if foe.alive { b += suffer(1); a += strike(0.5) }
         events.append(.clash(mine: Int(b.rounded()), theirs: Int(a.rounded())))
         if beat > 10, beat % 10 == SiegeRule.myFlare, foe.alive { events.append(.flare(Int(strike(SiegeRule.flare).rounded()))) }
-        if fire, foe.alive {
-            let sharp = open
-            fire = false
-            charge = 0
-            events.append(.shot(Int(strike(SiegeRule.shot * (sharp ? SiegeRule.shotEdge : 1)).rounded()), sharp: sharp))
-        }
         if beat > 10, beat % 10 == SiegeRule.foeFlare, foe.alive { events.append(.foeFlare(Int(suffer(SiegeRule.foeFlareBlow).rounded()))) }
-        if !foe.alive {
-            foes[squad].count = 0
-            events.append(.fell(squad: squad))
-            if let n = foes.firstIndex(where: { $0.alive }) { squad = n; beat = 0 } else { end = .fallen; events.append(.fallen); return }
-        }
+        next()
+        if end != nil { return }
         if !mine.alive { mine.count = 0; end = .routed; events.append(.routed) } else if beat >= SiegeRule.limit { end = .left; events.append(.left) }
     }
 }
@@ -211,7 +217,9 @@ final class SiegeWar {
     private(set) var result: Bool?
     private(set) var trips = 0
     private(set) var events: [WarEvent] = []
-    private var tick = 0.0, helper = 0.0, moveWait = 0.0
+    private var tick = 0.0, helper = 0.0
+    /// Còn bao lâu mới được dời trại lần nữa.
+    private(set) var moveWait = 0.0
     private var seed: UInt64
 
     init(grit: Double, leads: [Int] = [1, 0, 2], squads: [Arm] = [.pot, .bike, .sling], each: Double = 250, ready: Double = 300, home: Vec = Vec(x: 195, y: 640), foe: Vec = Vec(x: 195, y: 190), seed: UInt64) {
@@ -248,8 +256,8 @@ final class SiegeWar {
         events.append(.moved)
         return true
     }
-    func shoot() { trip?.shoot() }
-    func retreat() { trip?.retreat() }
+    func shoot() { guard result == nil, let t = trip, let f = front else { return }; t.shoot(); settle(t, f) }
+    func retreat() { guard result == nil, let t = trip, let f = front else { return }; t.retreat(); settle(t, f) }
     /// Gọi đội đang đi hoặc đang chờ quay về.
     func recall(_ i: Int) {
         guard result == nil else { return }
@@ -276,7 +284,11 @@ final class SiegeWar {
         // Trạm Xá chữa cho đội đông thương binh nhất đang ở nhà
         helper += dt
         var cure = Self.mend * dt
-        if helper >= Self.aidEvery, convoys.contains(where: { $0.hurt >= 1 }) { helper = 0; cure += Self.aid; events.append(.aid(Int(Self.aid))) }
+        if helper >= Self.aidEvery, case let down = convoys.filter({ $0.phase == .home }).reduce(0, { $0 + $1.hurt }), down >= 1 {
+            helper = 0
+            cure += Self.aid
+            events.append(.aid(Int(min(Self.aid, down).rounded())))
+        }
         for i in convoys.indices.sorted(by: { convoys[$0].hurt > convoys[$1].hurt }) where convoys[i].phase == .home && cure > 0 {
             let n = min(cure, convoys[i].hurt)
             convoys[i].hurt -= n; convoys[i].ready += n; cure -= n
@@ -303,6 +315,11 @@ final class SiegeWar {
         guard tick >= gap else { return }
         tick -= gap
         t.step()
+        settle(t, f)
+    }
+
+    /// Chuyển sự kiện của chuyến ra ngoài, xong chuyến thì cho xe quay về.
+    private func settle(_ t: SiegeTrip, _ f: Int) {
         for e in t.drain() { events.append(.beat(f, e)) }
         guard let end = t.end else { return }
         foes = t.foes
@@ -327,8 +344,8 @@ struct WarPilot {
         wait = Double.random(in: 0.25...0.5, using: &rng)
         if near, w.time < 1, w.canMove { w.move(to: Vec(x: 195, y: w.foeSpot.y + 300)) }
         if let t = w.trip {
-            if shot, t.loaded, t.open { t.shoot() }
-            if out, t.beat > 11, t.open, !shot || t.charge < SiegeRule.charge { w.retreat() }
+            if shot, t.loaded, t.open { w.shoot() }
+            if out, w.trip === t, t.exit, !shot || t.charge < SiegeRule.charge { w.retreat() }
         }
         // Một đội đánh, một đội đón sẵn ngoài vòng
         let busy = w.convoys.filter { $0.phase == .going || $0.phase == .waiting }.count

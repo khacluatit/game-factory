@@ -46,7 +46,7 @@ do {
     let u = s.set(.sling, seed: 9), v = s.set(.sling, seed: 9); while u.end == nil { u.step() }; while v.end == nil { v.step() }
     check(u.mine == v.mine && u.foes == v.foes, "cung hat giong thi ra cung ket qua")
 }
-print("== C. Ca tran tren ban do, 210 giay, ba doi")
+print("== C. Ca tran, ba doi")
 func war(_ g: Double, _ set: (inout WarPilot) -> Void, _ seed: UInt64) -> (won: Bool, time: Double, trips: Int) {
     let w = SiegeWar(grit: g, seed: seed); var p = WarPilot(seed: seed); set(&p)
     while w.result == nil { p.think(w, 0.05); w.step(0.05); _ = w.drain() }
@@ -59,5 +59,29 @@ for h in hands {
     var line = h.0 + ":"
     for g in [1.0, 1.2, 1.4, 1.6, 1.8, 2.0] { let x = (0..<120).map { war(g, h.1, UInt64($0 + 1)) }; line += " x\(g) \(x.filter { $0.won }.count * 100 / 120)% \(Int(x.map { $0.time }.reduce(0, +) / 120))s \(x.map { $0.trips }.reduce(0, +) / 120) chuyen |" }
     print(line)
+}
+print("== D. Kiem ca tran")
+do {
+    var even = true, done = true, aid = true
+    for k in 1...60 {
+        let w = SiegeWar(grit: [1.2, 1.4, 1.6][k % 3], seed: UInt64(k)); var p = WarPilot(seed: UInt64(k)); p.smart = k % 2 == 0
+        while w.result == nil {
+            p.think(w, 0.05)
+            let away = w.convoys.allSatisfy { $0.phase != .home || $0.hurt < 1 }
+            w.step(0.05)
+            for e in w.drain() { if case .aid(let n) = e, n < 1 || (away && w.convoys.allSatisfy { $0.phase != .home }) { aid = false } }
+            for (i, c) in w.convoys.enumerated() {
+                let live = w.front == i ? w.trip!.mine.count : c.aboard
+                if w.front == i { if live > c.aboard + 0.01 { even = false } } else if abs(c.ready + c.hurt + live - 300) > 0.01 { even = false }
+            }
+        }
+        if w.time > SiegeWar.length + 0.1 { done = false }
+    }
+    check(even, "moi doi luon du 300 nguoi: khoe cong thuong binh"); check(done, "tran luon xong trong 210 giay"); check(aid, "trai ban chi chua cho doi dang o nha")
+    let w = SiegeWar(grit: 1.2, seed: 5); w.send(0)
+    while (w.trip?.beat ?? 0) < 11 { w.step(0.05) }
+    _ = w.drain(); w.shoot(); w.retreat()
+    var hit = false; for e in w.drain() { if case .beat(_, .shot(_, let s)) = e { hit = s } }
+    check(hit && w.trip == nil && w.convoys[0].phase == .back, "ban roi rut lien tay: noi van no trung ho suon")
 }
 if bad > 0 { exit(1) }

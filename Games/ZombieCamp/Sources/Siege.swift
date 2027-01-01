@@ -11,7 +11,7 @@ extension Arm {
 final class SiegeModel: ObservableObject {
     enum Stage { case pick, war, over }
     struct Card: Equatable { var arm = Arm.pot, lead = 0, phase = Convoy.Phase.home, ready = 0, hurt = 0, part = 0.0, can = false, edge = 0 }
-    struct Hud: Equatable { var secs = 0, hold = 100, beat = 0, loaded = false, charge = 0.0, open = false, fighting = false, mine = 0, theirs = 0, march = 0, canMove = false, foes: [Int] = [], now = 0; var cards: [Card] = []; var foeArm = Arm.pot }
+    struct Hud: Equatable { var secs = 0, hold = 100, beat = 0, loaded = false, charge = 0.0, open = false, exit = false, fighting = false, mine = 0, theirs = 0, march = 0, canMove = false, foes: [Int] = [], now = 0; var cards: [Card] = []; var foeArm = Arm.pot }
 
     @Published private(set) var stage = Stage.pick
     @Published private(set) var hud = Hud()
@@ -53,6 +53,8 @@ final class SiegeModel: ObservableObject {
         let w = SiegeWar(grit: Self.grits[hard], squads: Self.guards[hard], seed: seed)
         war = w
         pilot = WarPilot(seed: seed)
+        // Trong game máy đánh giúp không tự dời trại: mức Khó vẫn cần người
+        if shot == nil { pilot.near = false; auto = false }
         scene = SiegeScene.make()
         scene.war = w
         scene.model = self
@@ -89,7 +91,7 @@ final class SiegeModel: ObservableObject {
         switch e {
         case .set(let i): say(T("Đội \(i + 1) đã xuất phát", "Squad \(i + 1) is on its way"), 1.3)
         case .aid(let n): if bannerLeft <= 0 { say(T("Trại bạn giúp chữa \(n) thương binh", "Allies patched up \(n) wounded"), 1.3) }
-        case .moved: say(T("Đã dời trại. Đường ngắn lại rồi!", "Camp moved. Shorter trips!"))
+        case .moved: say(T("Đã dời trại, đường đi còn \(Int((war?.march ?? 0).rounded(.up))) giây", "Camp moved, trips now \(Int((war?.march ?? 0).rounded(.up)))s"))
         case .beat(_, .flare): flares += 1
         case .beat(_, .shot(_, let s)): if s { sharp += 1 }
         case .beat(_, .foeFlare): burned += 1
@@ -117,12 +119,22 @@ final class SiegeModel: ObservableObject {
         if w.send(i) { Sound.play("ui_main"); Sound.tapHaptic(); flush() }
         else { Sound.play("ui_no"); if w.convoys[i].phase == .home { say(T("Đội này cần ít nhất 80 lính khỏe", "This squad needs 80 fit soldiers")) } }
     }
-    func shoot() { guard let w = war, hud.loaded, !paused else { return }; w.shoot(); Sound.tapHaptic() }
-    func retreat() { guard let w = war, !paused else { return }; w.retreat(); Sound.play("whistle", volume: 0.7) }
-    @discardableResult func pick(_ v: Vec?) -> Bool {
-        guard stage == .war, !paused, let w = war, let p = v, w.canMove, p.distance(to: w.foeSpot) >= SiegeWar.closest else { place = nil; return false }
+    func shoot() { guard stage == .war, let w = war, hud.loaded, !paused else { return }; w.shoot(); Sound.tapHaptic(); flush() }
+    func retreat() { guard stage == .war, let w = war, w.trip != nil, w.result == nil, !paused else { return }; w.retreat(); Sound.play("whistle", volume: 0.7); flush() }
+    /// Chọn chỗ dời trại. Chạm sát quá thì tự lùi về chỗ gần nhất được phép; không được thì nói lý do.
+    func pick(_ v: Vec, others: [Vec]) -> Vec? {
+        guard stage == .war, !paused, let w = war, w.result == nil else { return nil }
+        place = nil
+        guard w.canMove else {
+            say(w.moveWait > 0 && w.convoys.allSatisfy { $0.phase == .home } ? T("Vừa dời xong, chờ \(Int(w.moveWait.rounded(.up))) giây nữa", "Just moved, wait \(Int(w.moveWait.rounded(.up)))s") : T("Chờ cả ba đội về rồi mới dời trại được", "All three squads must be home to move camp"))
+            return nil
+        }
+        var p = Vec(x: min(330, max(60, v.x)), y: min(700, v.y))
+        let d = p.distance(to: w.foeSpot), least = SiegeWar.closest + 1
+        if d < least { p = Vec(x: p.x, y: w.foeSpot.y + (least * least - (p.x - w.foeSpot.x) * (p.x - w.foeSpot.x)).squareRoot()) }
+        guard !others.contains(where: { $0.distance(to: p) < 68 }) else { say(T("Chỗ này sát trại khác quá", "Too close to another camp")); return nil }
         place = p
-        return true
+        return p
     }
     func move() {
         guard let w = war, let p = place else { return }
@@ -143,18 +155,19 @@ final class SiegeModel: ObservableObject {
         h.foes = now.map { Int($0.count.rounded()) }
         h.now = w.trip?.squad ?? now.firstIndex { $0.alive } ?? 0
         h.foeArm = now[h.now].arm
-        if let t = w.trip {
+        if let t = w.trip, w.result == nil {
             h.fighting = true
             h.beat = t.beat
             h.loaded = t.loaded
             h.charge = min(1, Double(t.charge) / Double(SiegeRule.charge))
             h.open = t.open
+            h.exit = t.exit
             h.mine = Int(t.mine.count.rounded())
             h.theirs = Int(t.foe.count.rounded())
         }
         h.cards = w.convoys.indices.map { i in
             let c = w.convoys[i], e = c.arm.prey == h.foeArm ? 1 : h.foeArm.prey == c.arm ? -1 : 0
-            return Card(arm: c.arm, lead: c.lead, phase: c.phase, ready: Int(c.ready.rounded()), hurt: Int(c.hurt.rounded()), part: c.phase == .going || c.phase == .back ? (c.part * 20).rounded() / 20 : 0, can: w.canSend(i), edge: e)
+            return Card(arm: c.arm, lead: c.lead, phase: c.phase, ready: Int((w.front == i ? w.trip?.mine.count ?? c.aboard : c.phase == .home ? c.ready : c.aboard).rounded()), hurt: Int(c.hurt.rounded()), part: c.phase == .going || c.phase == .back ? (c.part * 20).rounded() / 20 : 0, can: w.canSend(i), edge: e)
         }
         if place != nil, !w.canMove { place = nil; scene.clearSpot() }
         if h != hud { hud = h }
@@ -194,17 +207,17 @@ private struct SiegePick: View {
             }
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: shortScreen ? 8 : 12) {
-                    row("1", T("Gửi ba đội xe ra vào liên tục. Trại địch cháy hết là thắng, có 3 phút rưỡi.", "Keep three truck squads cycling. Burn the camp down within 3½ minutes."))
+                    row("1", T("Gửi ba đội xe ra vào liên tục. Hạ hết ba đội giữ trại trong 3 phút rưỡi là thắng.", "Keep three truck squads cycling. Beat all three defending squads within 3½ minutes."))
                     row("2", T("Nồi thắng Xe Đạp, Xe Đạp thắng Ná, Ná thắng Nồi. Nhìn đội đang giữ trại mà chọn.", "Pots beat Bikes, Bikes beat Slings, Slings beat Pots. Pick against the defenders."))
-                    row("3", T("Nhịp 11 mình bùng lửa. Bắn nồi áp suất ngay lúc đó, rồi rút trước nhịp 14 để né đòn của họ.", "On beat 11 you flare up. Fire the pressure pot right then, and pull out before beat 14."))
-                    row("4", T("Chạm đất trống gần địch để dời trại, đường đi ngắn lại.", "Tap open ground near them to move camp and shorten the trip."))
+                    row("3", T("Nhịp 11 mình bùng lửa. Bắn nồi áp suất ngay lúc đó, rồi rút trước nhịp 14 để né đòn của họ. Đội mới ra thì nhịp đếm lại.", "On beat 11 you flare up. Fire the pressure pot right then, and pull out before beat 14. Beats restart with each new squad."))
+                    row("4", T("Chạm đất trống để dời trại tới gần địch, đường đi ngắn lại.", "Tap open ground to move camp closer and shorten the trip."))
                     HStack(spacing: 0) {
                         ForEach(Arm.allCases, id: \.self) { a in VStack(spacing: 0) { ArmIcon(arm: a, size: 46); Text(a.name).font(Theme.title(15)) }.frame(maxWidth: .infinity) }
                     }.padding(.vertical, 8).panel(radius: 16)
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(T("Giữ trại \(siege.name)", "Holding \(siege.name)")).font(Theme.title(17))
-                            Text(T("Máy giữ, mạnh hơn mình \(Int((SiegeModel.grits[siege.hard] - 1) * 100 + 0.5))%", "Computer, \(Int((SiegeModel.grits[siege.hard] - 1) * 100 + 0.5))% stronger")).font(Theme.hand(17)).lineLimit(1).minimumScaleFactor(0.7)
+                            Text(T("Máy giữ, đòn và sức bền hơn mình \(Int((SiegeModel.grits[siege.hard] - 1) * 100 + 0.5))%", "Computer, \(Int((SiegeModel.grits[siege.hard] - 1) * 100 + 0.5))% stronger and tougher")).font(Theme.hand(17)).lineLimit(1).minimumScaleFactor(0.7)
                         }
                         Spacer(minLength: 4)
                         ForEach(Array(SiegeModel.guards[siege.hard].enumerated()), id: \.offset) { i, a in
@@ -281,10 +294,10 @@ private struct SiegePlay: View {
 
     /// Dải nhịp: lửa của mình ở nhịp 11, đòn của họ ở nhịp 14.
     private var fight: some View {
-        let b = siege.hud.beat, base = b <= 14 ? 0 : (b - 5) / 10 * 10, open = siege.hud.open
+        let b = siege.hud.beat, base = b <= 14 ? 0 : (b - 5) / 10 * 10, open = siege.hud.open, out = siege.hud.exit, now = open && siege.hud.loaded
         return HStack(spacing: 8) {
             VStack(spacing: 2) {
-                HStack { Text("\(siege.hud.mine)").foregroundColor(Color(red: 0.2, green: 0.5, blue: 0.16)); Spacer(); Text(open ? T("RÚT NGAY LÚC NÀY!", "PULL OUT NOW!") : T("nhịp \(b)", "beat \(b)")).foregroundColor(open ? Theme.danger : Theme.ink); Spacer(); Text("\(siege.hud.theirs)").foregroundColor(Theme.danger) }.font(Theme.title(15)).monospacedDigit()
+                HStack { Text("\(siege.hud.mine)").foregroundColor(Color(red: 0.2, green: 0.5, blue: 0.16)); Spacer(); Text(now ? T("BẮN NỒI NGAY!", "FIRE NOW!") : out ? T("RÚT NGAY LÚC NÀY!", "PULL OUT NOW!") : T("nhịp \(b)", "beat \(b)")).foregroundColor(out ? Theme.danger : Theme.ink); Spacer(); Text("\(siege.hud.theirs)").foregroundColor(Theme.danger) }.font(Theme.title(15)).monospacedDigit()
                 HStack(spacing: 2) {
                     ForEach(1..<15, id: \.self) { i in
                         let n = base + i, mine = i == 11, foe = i == 14
@@ -297,7 +310,7 @@ private struct SiegePlay: View {
             }
             .padding(.horizontal, 9).frame(height: 62).panel(radius: 14)
             act(T("Bắn\nnồi", "Fire"), siege.hud.loaded ? (open ? Theme.yellow : Theme.sand) : Color(white: 0.85), siege.hud.charge, siege.hud.loaded) { siege.shoot() }
-            act(T("Rút\nquân", "Pull\nout"), open ? Theme.grass : Theme.white, 1, true) { siege.retreat() }
+            act(T("Rút\nquân", "Pull\nout"), out && !now ? Theme.grass : Theme.white, 1, true) { siege.retreat() }
         }
     }
     private func act(_ t: String, _ c: Color, _ p: Double, _ on: Bool, _ go: @escaping () -> Void) -> some View {
@@ -372,6 +385,7 @@ private struct SiegeResult: View {
         if siege.won { return T("Trại \(siege.name) giương cờ trắng, còn \(siege.hud.secs) giây.", "\(siege.name) gave in with \(siege.hud.secs)s to spare.") }
         if siege.burned >= 3 { return T("Bị dính đòn lớn \(siege.burned) lần. Thử rút trước nhịp 14.", "You ate \(siege.burned) big hits. Pull out before beat 14.") }
         if siege.sharp == 0 { return T("Chưa bắn nồi trúng lúc họ hở sườn lần nào. Bắn ngay sau nhịp 11.", "You never hit their open flank. Fire right after beat 11.") }
+        if siege.hud.hold > 35 { return T("Trại họ còn \(siege.hud.hold)%. Chọn đội có chữ khắc chế, dời trại lại gần và gửi xe liên tục.", "They still hold \(siege.hud.hold)%. Use squads marked strong, move camp closer and keep trucks cycling.") }
         return T("Thiếu một chút thôi. Chọn đội có chữ khắc chế và đừng để họ nghỉ.", "So close. Use squads marked strong and give them no rest.")
     }
     private func line(_ a: String, _ b: Int) -> some View { HStack { Text(a).font(Theme.hand(19)); Spacer(); Text("\(b)").font(Theme.title(18)).monospacedDigit() } }

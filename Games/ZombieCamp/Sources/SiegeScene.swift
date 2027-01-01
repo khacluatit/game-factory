@@ -101,6 +101,7 @@ final class SiegeScene: SKScene {
     private var trucks: [SKNode] = [], counts: [SKLabelNode] = [], roads: [SKShapeNode] = []
     private var mine: [SKSpriteNode] = [], theirs: [SKSpriteNode] = []
     private var spot = SKShapeNode(circleOfRadius: 30)
+    private var shown = [-1, -1, -1]
     private var clock = 0.0, lastTime = 0.0, smokeWait = 0.0, lastHold = 1.0
     private var shakeLeft = 0.0, shakePower: CGFloat = 0
     private var others: [Vec] = []
@@ -319,7 +320,7 @@ final class SiegeScene: SKScene {
                 if Int(clock * 9) != Int((clock - dt) * 9) { dust(CGPoint(x: t.position.x, y: t.position.y - 14 * u)) }
             }
             let n = Int((w.front == i ? w.trip?.mine.count ?? c.aboard : c.aboard).rounded())
-            write(counts[i], "\(n)", 13)
+            if shown[i] != n { shown[i] = n; write(counts[i], "\(n)", 13) }
         }
         crowd(w, u)
         // Trại địch cháy theo phần quân đã mất
@@ -471,11 +472,10 @@ final class SiegeScene: SKScene {
         guard let t = touches.first, let m = model else { return }
         let p = t.location(in: self), v = vec(p)
         // Chạm đất trống để chọn chỗ dời trại
-        guard v.y < 715, !others.contains(where: { $0.distance(to: v) < 62 }) else { m.pick(nil); spot.isHidden = true; return }
-        let ok = m.pick(Vec(x: min(345, max(45, v.x)), y: v.y))
-        spot.isHidden = !ok
-        spot.position = at(Vec(x: min(345, max(45, v.x)), y: v.y))
-        spot.setScale(unit)
+        guard v.y > 100, v.y < 730 else { return }
+        let to = m.pick(v, others: others)
+        spot.isHidden = to == nil
+        if let to = to { spot.position = at(to); spot.setScale(unit) }
     }
     func clearSpot() { spot.isHidden = true }
 }
