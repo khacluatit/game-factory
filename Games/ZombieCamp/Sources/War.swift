@@ -57,11 +57,18 @@ extension WarSave {
 
 // MARK: - Mảnh dùng chung
 
-/// Con số chạy dần tới giá trị mới.
-private struct Count: View, Animatable {
-    var value: Double
-    var animatableData: Double { get { value } set { value = newValue } }
-    var body: some View { Text("\(Int(value.rounded()))").monospacedDigit() }
+/// Con số chạy dần tới giá trị mới. Chỉ con số chạy, chỗ đứng đổi ngay theo màn hình.
+private struct Count: View {
+    let value: Int
+    @State private var shown: Double?
+    var body: some View {
+        Rolling(value: shown ?? Double(value)).onAppear { shown = Double(value) }.onChange(of: value) { v in withAnimation(.easeOut(duration: 0.6)) { shown = Double(v) } }
+    }
+    private struct Rolling: View, Animatable {
+        var value: Double
+        var animatableData: Double { get { value } set { value = newValue } }
+        var body: some View { Text("\(Int(value.rounded()))").monospacedDigit() }
+    }
 }
 
 private struct Stocks: View {
@@ -71,7 +78,7 @@ private struct Stocks: View {
             Image(icon).resizable().scaledToFit().frame(width: 28, height: 28)
             Text(name).font(Theme.hand(18)).lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength: 2)
-            Count(value: Double(n)).font(Theme.title(20)).lineLimit(1).fixedSize().animation(.easeOut(duration: 0.5), value: n)
+            Count(value: n).font(Theme.title(20)).lineLimit(1).fixedSize()
         }.padding(.horizontal, 10).frame(maxWidth: .infinity).frame(height: 42).panel(radius: 14, line: 2.5).accessibilityElement(children: .ignore).accessibilityLabel("\(name) \(n)")
     }
     var body: some View {
@@ -176,7 +183,7 @@ private struct CampCard: View {
         return (T("Quá sức: nâng quân trước đã", "Too strong: upgrade first"), Color(red: 1, green: 0.75, blue: 0.68))
     }
     private func side(_ t: String, _ n: Int, _ c: Color) -> some View {
-        VStack(spacing: -6) { Text(t).font(Theme.hand(16)); Count(value: Double(n)).font(Theme.title(27)).foregroundColor(c).animation(.easeOut(duration: 0.5), value: n) }.lineLimit(1).fixedSize().accessibilityElement(children: .combine)
+        VStack(spacing: -6) { Text(t).font(Theme.hand(16)); Count(value: n).font(Theme.title(27)).foregroundColor(c) }.lineLimit(1).fixedSize().accessibilityElement(children: .combine)
     }
     var body: some View {
         let old = siege.camp < siege.save.beaten, v = odds, guards = WarSave.guards(siege.camp)
@@ -284,7 +291,7 @@ struct WarArmy: View {
         let s = siege.save.strength
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: -6) {
-                HStack(spacing: 5) { Text(T("Sức mình", "Strength")).font(Theme.hand(17)); Count(value: Double(s)).font(Theme.title(27)).animation(.easeOut(duration: 0.6), value: s) }
+                HStack(spacing: 5) { Text(T("Sức mình", "Strength")).font(Theme.hand(17)); Count(value: s).font(Theme.title(27)) }
                 Text(T("Trại \(siege.camp + 1) cần \(siege.need)", "Camp \(siege.camp + 1) has \(siege.need)")).font(Theme.hand(17)).foregroundColor(siege.need > s ? Theme.danger : Theme.ink)
             }.lineLimit(1).fixedSize()
             BigButton(title: T("Đánh trại \(siege.camp + 1)", "Attack camp \(siege.camp + 1)"), height: 54, size: 20) { siege.start() }
@@ -377,7 +384,7 @@ private struct HeroCard: View {
             }
             HStack(spacing: 8) {
                 UpButton(siege: siege, item: .level(l), title: T("Lên cấp \(f.level + 1)", "To level \(f.level + 1)"), effect: T("Sức \(now) → \(s.after(.level(l)).might(l))", "Power \(now) → \(s.after(.level(l)).might(l))"))
-                UpButton(siege: siege, item: .star(l), title: T("Lên \(f.star + 1) sao", "To \(f.star + 1) stars"), effect: T("Sức \(now) → \(s.after(.star(l)).might(l))", "Power \(now) → \(s.after(.star(l)).might(l))"))
+                UpButton(siege: siege, item: .star(l), title: T("Lên \(f.star + 1) sao", "To star \(f.star + 1)"), effect: T("Sức \(now) → \(s.after(.star(l)).might(l))", "Power \(now) → \(s.after(.star(l)).might(l))"))
             }
         }.padding(.horizontal, 10).padding(.vertical, shortScreen ? 6 : 10).panel(radius: 18).modifier(Pop(value: f.level * 10 + f.star, text: T("Sức \(now)!", "Power \(now)!")))
     }

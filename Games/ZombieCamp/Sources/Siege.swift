@@ -362,7 +362,7 @@ private struct SiegePlay: View {
                 HStack(spacing: 4) { Text(T("Trại \(siege.name) · máy", "\(siege.name) · computer")).font(Theme.title(14)).lineLimit(1).minimumScaleFactor(0.7); Spacer(minLength: 2); Text("\(siege.hud.hold)%").font(Theme.title(15)) }
                 HStack(spacing: 6) {
                     ForEach(Array(siege.hud.foes.enumerated()), id: \.offset) { i, n in
-                        HStack(spacing: 1) { ArmIcon(arm: siege.war?.foes[i].arm ?? .pot, foe: true, size: 22).grayscale(n <= 1 ? 1 : 0); Text(n <= 1 ? T("gục", "down") : "\(n)").font(Theme.title(13)).monospacedDigit() }
+                        HStack(spacing: 1) { ArmIcon(arm: siege.war?.foes[i].arm ?? .pot, foe: true, size: 22).grayscale(n <= 1 ? 1 : 0); Text(n <= 1 ? T("gục", "KO") : "\(n)").font(Theme.title(13)).monospacedDigit() }
                             .padding(.horizontal, 5).frame(height: 24).background(SketchRect(radius: 8).fill(i == siege.hud.now ? Theme.yellow : Color.clear)).opacity(n <= 1 ? 0.5 : 1)
                     }
                     Spacer(minLength: 0)
@@ -527,8 +527,8 @@ private struct SiegeResult: View {
             VStack(spacing: shortScreen ? 7 : 11) {
                 Text(siege.won ? T("Hạ trại rồi!", "The camp has fallen!") : T("Trại họ còn đứng vững", "Their camp still stands")).font(Theme.title(shortScreen ? 25 : 29)).lineLimit(1).minimumScaleFactor(0.7)
                 VStack(spacing: 0) {
-                    Text(siege.reason).font(Theme.title(19)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                    Text(siege.advice).font(Theme.hand(19)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                    Text(siege.reason).font(Theme.title(shortScreen ? 18 : 19)).lineLimit(shortScreen ? 1 : 2).minimumScaleFactor(0.75).multilineTextAlignment(.center)
+                    Text(siege.advice).font(Theme.hand(19)).lineLimit(shortScreen ? 1 : 2).minimumScaleFactor(0.75).multilineTextAlignment(.center)
                 }.padding(.horizontal, 12).padding(.vertical, shortScreen ? 4 : 7).frame(maxWidth: .infinity).panel(siege.won ? Theme.grass : Theme.sand, radius: 16)
                 if let p = siege.prize { loot(p) }
                 VStack(spacing: 5) {
