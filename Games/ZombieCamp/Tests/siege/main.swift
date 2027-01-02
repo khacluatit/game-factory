@@ -103,7 +103,7 @@ do {
 print("== E. Viec rut co gia, va ly do trong bao cao")
 do {
     let guards: [[Arm]] = [[.sling, .pot, .bike], [.pot, .bike, .sling], [.bike, .sling, .pot]], grits = [1.15, 1.35, 1.5]
-    func run(_ h: Int, _ set: (inout WarPilot) -> Void) -> (won: Int, grave: Double, why: [SiegeWhy: Int], sane: Bool) {
+    func run(_ h: Int, _ set: (inout WarPilot) -> Void) -> (won: Int, grave: Double, why: [SiegeWhy: Int], sane: Bool, raw: Int) {
         var won = 0, grave = 0.0, why: [SiegeWhy: Int] = [:], sane = true
         for k in 1...200 {
             let w = SiegeWar(grit: grits[h], squads: guards[h], seed: UInt64(k)); var p = WarPilot(seed: UInt64(k)); set(&p)
@@ -115,20 +115,20 @@ do {
             if t != t.sorted() || (t.last ?? 0) > SiegeWar.length + 0.1 || w.report.grave > w.report.lost + 0.01 { sane = false }
             if w.report.marks.filter({ $0.kind == .fell }).count != w.foes.filter({ !$0.alive }).count { sane = false }
         }
-        return (won * 100 / 200, grave / 200, why, sane)
+        return (won * 100 / 200, grave / 200, why, sane, won)
     }
     let ways: [(String, (inout WarPilot) -> Void)] = [
         ("bua, khong bam gi", { $0.smart = false; $0.out = false; $0.shot = false; $0.near = false }), ("nut Tu danh", { $0.near = false; $0.miss = 0.3 }),
         ("khac che, ban noi, o lai", { $0.out = false }), ("khac che, o lai, khong ban", { $0.out = false; $0.shot = false }), ("rut dung, chon bua", { $0.smart = false; $0.shot = false }),
         ("rut, khac che, khong ban", { $0.shot = false }), ("du ca, o xa", { $0.near = false }), ("du ca", { _ in })]
-    var seen: Set<SiegeWhy> = [], sane = true, table: [[(won: Int, grave: Double, why: [SiegeWhy: Int], sane: Bool)]] = []
+    var seen: Set<SiegeWhy> = [], sane = true, table: [[(won: Int, grave: Double, why: [SiegeWhy: Int], sane: Bool, raw: Int)]] = []
     for (n, f) in ways {
         let x = (0..<3).map { run($0, f) }
         table.append(x)
         print(n + ":" + x.map { a in " \(a.won)% nang \(Int(a.grave)) [" + a.why.sorted { $0.value > $1.value }.map { "\($0.key) \($0.value / 2)%" }.joined(separator: " ") + "] |" }.joined())
         for a in x { seen.formUnion(a.why.keys); sane = sane && a.sane }
     }
-    check(table[0][1].won == 0 && table[0][2].won == 0, "gui bua van khong ha duoc trai Vua va Kho")
+    check(table[0][1].raw == 0 && table[0][2].raw == 0, "gui bua van khong ha duoc trai Vua va Kho")
     check(table[7].allSatisfy { $0.won >= 95 }, "du ca thi ha duoc ca ba trai")
     for h in 0..<3 { check(table[2][h].grave >= 2 * table[7][h].grave, "o lai an don lon: thuong nang it nhat gap doi nguoi rut dung (trai \(h))") }
     check(table[7][2].why[.burned] == nil && table[4][2].why[.burned] == nil, "nguoi luon rut dung khong bi trach la o lai an don")
