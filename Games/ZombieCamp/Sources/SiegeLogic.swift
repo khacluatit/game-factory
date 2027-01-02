@@ -80,10 +80,13 @@ final class SiegeTrip {
 
     /// Nồi của xe mạnh gấp mấy bản gốc.
     private let pot: Double
+    /// Chiêu của tướng làm đòn bùng lửa mạnh thêm.
+    private let flare: Double
 
-    init(mine: Troop, foes: [Troop], pot: Double = 1, seed: UInt64) {
+    init(mine: Troop, foes: [Troop], pot: Double = 1, flare: Double = 1, seed: UInt64) {
         self.mine = mine
         self.pot = pot
+        self.flare = flare
         self.foes = foes
         squad = foes.firstIndex { $0.alive } ?? 0
         rng = SeededRandom(seed: seed)
@@ -165,7 +168,7 @@ final class SiegeTrip {
         var a = strike(1), b = suffer(0.5, grave: SiegeRule.graveClash)
         if foe.alive { b += suffer(1, grave: SiegeRule.graveClash); a += strike(0.5) }
         events.append(.clash(mine: Int(b.rounded()), theirs: Int(a.rounded())))
-        if beat > 10, beat % 10 == SiegeRule.myFlare, foe.alive { events.append(.flare(Int(strike(SiegeRule.flare).rounded()))) }
+        if beat > 10, beat % 10 == SiegeRule.myFlare, foe.alive { events.append(.flare(Int(strike(SiegeRule.flare * flare).rounded()))) }
         if beat > 10, beat % 10 == SiegeRule.foeFlare, foe.alive {
             let d = suffer(SiegeRule.foeFlareBlow, grave: SiegeRule.graveFlare)
             tally.burned += d
@@ -296,6 +299,8 @@ struct ArmKit: Equatable {
     var ready = 300.0
     var tier = 1, car = 1
     var power = 1.0
+    /// Đòn lúc bùng lửa mạnh gấp mấy nhờ chiêu của tướng.
+    var flare = 1.0
 }
 
 final class SiegeWar {
@@ -326,12 +331,19 @@ final class SiegeWar {
     /// Đồ mang theo: trống thì là bản gốc, mọi thứ cấp 1.
     private let kits: [ArmKit]
     private let pot: Double, pace: Double
+    /// Quân đông hay ít so với bản gốc 300 người: số chữa, số gọi dậy và mức tối thiểu đi theo.
+    private let scale: Double, swell: Double
+    /// Ít nhất chừng này lính khỏe mới được gửi đi.
+    var least: Double { Double(SiegeRule.least) * scale }
 
     init(grit: Double, leads: [Int] = [1, 0, 2], squads: [Arm] = [.pot, .bike, .sling], each: Double = 250, ready: Double = 300, home: Vec = Vec(x: 195, y: 640), foe: Vec = Vec(x: 195, y: 190), kits: [ArmKit]? = nil, pot: Double = 1, pace: Double = 1, seed: UInt64) {
         let own = kits ?? Arm.allCases.map { _ in ArmKit(ready: ready) }
         self.kits = own
         self.pot = pot
         self.pace = pace
+        let most = own.map { $0.ready }.max() ?? 300
+        scale = most / 300
+        swell = each / 250
         foeSpot = foe
         self.home = home
         self.seed = seed
@@ -347,7 +359,7 @@ final class SiegeWar {
     var march: Double { max(1.4, home.distance(to: foeSpot) / 100 * Self.road / pace) }
     var canMove: Bool { result == nil && moveWait <= 0 && convoys.allSatisfy { $0.phase == .home } }
 
-    func canSend(_ i: Int) -> Bool { result == nil && convoys[i].phase == .home && convoys[i].ready >= Double(SiegeRule.least) }
+    func canSend(_ i: Int) -> Bool { result == nil && convoys[i].phase == .home && convoys[i].ready >= max(1, least) }
     @discardableResult func send(_ i: Int) -> Bool {
         guard canSend(i) else { return false }
         // Tính theo đội giữ trại lúc bấm gửi, đúng với chữ khắc chế người chơi đang thấy
@@ -395,11 +407,11 @@ final class SiegeWar {
         // Trạm Xá chữa cho đội đông thương binh nhất đang ở nhà
         helper += dt
         // Đầu máy khỏe thì Trạm Xá cũng chạy nhanh hơn; bản gốc pace = 1 nên không đổi
-        var cure = Self.mend * dt * pace
+        var cure = Self.mend * dt * pace * scale
         if helper >= Self.aidEvery, case let down = convoys.filter({ $0.phase == .home }).reduce(0, { $0 + $1.hurt }), down >= 1 {
             helper = 0
-            cure += Self.aid
-            events.append(.aid(Int(min(Self.aid, down).rounded())))
+            cure += Self.aid * scale
+            events.append(.aid(Int(min(Self.aid * scale, down).rounded())))
         }
         for i in convoys.indices.sorted(by: { convoys[$0].hurt > convoys[$1].hurt }) where convoys[i].phase == .home && cure > 0 {
             let n = min(cure, convoys[i].hurt)
@@ -410,16 +422,16 @@ final class SiegeWar {
             // Mỗi lúc một đội vào đánh, đội tới sau chờ ngoài vòng
             seed = seed &* 6_364_136_223_846_793_005 &+ 1
             let k = kits[i]
-            trip = SiegeTrip(mine: Troop(convoys[i].arm, convoys[i].aboard, tier: k.tier, car: k.car, grit: k.power), foes: foes, pot: pot, seed: seed)
+            trip = SiegeTrip(mine: Troop(convoys[i].arm, convoys[i].aboard, tier: k.tier, car: k.car, grit: k.power), foes: foes, pot: pot, flare: k.flare, seed: seed)
             front = i
             convoys[i].phase = .fighting
             tick = 0
         } else if let k = foes.firstIndex(where: { $0.alive }) {
             // Không ai đánh thì bên kia dập lửa, gọi người dậy
-            foes[k].count = min(foes[k].full, foes[k].count + Self.regrow * dt)
+            foes[k].count = min(foes[k].full, foes[k].count + Self.regrow * swell * dt)
         }
         // Hết giờ, hoặc cả ba đội không gom nổi một chuyến nào nữa
-        let spent = convoys.allSatisfy { $0.phase == .home && $0.ready + $0.hurt < Double(SiegeRule.least) }
+        let spent = convoys.allSatisfy { $0.phase == .home && $0.ready + $0.hurt < max(1, least) }
         if result == nil, time >= Self.length || spent {
             // Hết giờ giữa chừng: chuyến đang đánh vẫn phải tính vào báo cáo
             if let t = trip, let f = front { close(t, f) }
@@ -500,7 +512,7 @@ struct WarPilot {
         // Một đội đánh, một đội đón sẵn ngoài vòng
         let busy = w.convoys.filter { $0.phase == .going || $0.phase == .waiting }.count
         guard busy == 0 else { return }
-        let can = w.convoys.indices.filter { w.canSend($0) && (!smart || w.convoys[$0].ready >= min(200, 0.67 * (w.convoys[$0].ready + w.convoys[$0].hurt))) }
+        let can = w.convoys.indices.filter { w.canSend($0) && (!smart || w.convoys[$0].ready >= min(200 * w.least / 80, 0.67 * (w.convoys[$0].ready + w.convoys[$0].hurt))) }
         guard !can.isEmpty else { return }
         let best = w.foe?.arm.hunter
         if smart { w.send(can.max { score(w, $0, best) < score(w, $1, best) }!) } else { w.send(can[Int.random(in: 0..<can.count, using: &rng)]) }
