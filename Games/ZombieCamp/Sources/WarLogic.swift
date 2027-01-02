@@ -180,8 +180,9 @@ struct WarSave: Codable, Equatable {
     var beds: Int { WarTune.bedBase + WarTune.bedStep * level(.clinic) }
     /// Cấp Cứu nhận phần tràn, bằng nửa Trạm Xá.
     var icu: Int { beds / 2 }
-    /// Nhà phải đạt cấp bằng nhà chính trước khi nhà chính lên tiếp: ba trại lính và Trạm Xá thay phiên nhau.
-    static func gate(_ hq: Int) -> House? { hq < 2 ? nil : [.pot, .sling, .bike, .clinic][hq % 4] }
+    /// Hai nhà phải theo kịp nhà chính trước khi nhà chính lên tiếp: một trong ba trại lính, và Trạm Xá hoặc Xưởng, thay phiên nhau.
+    static func gates(_ hq: Int) -> [House] { hq < 2 ? [] : [[.pot, .sling, .bike][hq % 3], hq % 2 == 0 ? .garage : .clinic] }
+    func gate() -> House? { Self.gates(hq).first { level($0) < hq } }
 
     // MARK: Tướng
 
@@ -275,7 +276,7 @@ struct WarSave: Codable, Equatable {
         case .house(let h):
             if level(h) >= WarTune.houseMax { return .full }
             if building(h) { return .busy }
-            if h == .hq { if let g = Self.gate(hq), level(g) < hq { return .need(g, hq) } } else if level(h) >= hq { return .need(.hq, level(h) + 1) }
+            if h == .hq { if let g = gate() { return .need(g, hq) } } else if level(h) >= hq { return .need(.hq, level(h) + 1) }
             return builds >= builders ? .busy : short ? .short : nil
         case .level(let k):
             if !own(k) { return .locked }

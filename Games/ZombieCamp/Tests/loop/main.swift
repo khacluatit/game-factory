@@ -24,7 +24,7 @@ do {
     let sup = s.supply; check(!s.upgrade(.house(.pot), now: 0) && s.supply == sup, "dang xay thi khong xay them, khong mat do")
     s.settle(s.jobs[0].end - 1); check(s.hq == 1, "chua toi gio thi chua len cap")
     s.settle(s.jobs[0].end); check(s.hq == 2 && s.jobs.isEmpty, "toi gio thi len cap")
-    check(s.block(.house(.hq)) == .need(WarSave.gate(2)!, 2), "nha chinh cap 2 cho mot nha khac theo kip")
+    check(s.block(.house(.hq)) == .need(WarSave.gates(2)[0], 2), "nha chinh cap 2 cho mot nha khac theo kip")
     check((1...30).map { WarSave.tier($0) } == (1...30).map { ($0 + 2) / 3 } && WarSave.tier(18) == 6 && WarSave.tier(30) == 10, "bac linh theo cap trai linh nhu Dark War: 18 bac 6, 30 bac 10")
 
     var t = WarSave(); t.supply = 10_000; let n = t.men(.pot)
@@ -37,7 +37,7 @@ do {
     check(pay - t.supply == t.promotePrice(1, 30) && t.promotePrice(1, 30) < t.trainPrice(2, 30), "nang bac re hon luyen moi"); t.settle(1e9); check(t.troops[0][1] == 50 && t.troops[0][0] == old - 30, "nang xong len dung mot bac")
     check(!t.promote(.pot, tier: 2, 10, now: 0), "khong nang qua bac cua trai linh")
 
-    var r = WarSave(); r.supply = 1_000_000; r.scrap = 1_000_000; r.houses = [12, 12, 11, 12, 12, 12]
+    var r = WarSave(); r.supply = 1_000_000; r.scrap = 1_000_000; r.houses = [13, 13, 11, 13, 13, 13]
     r.upgrade(.house(.bike), now: 1000); let w = r.jobs[0].work, e = r.jobs[0].end
     check(r.help(w) && !r.help(w) && r.jobs[0].end <= e - 60, "nho giup mot lan moi viec")
     let have = r.rush; check(!r.hurry(w, .train, 0) && r.rush == have, "phieu luyen khong dung cho xay")
@@ -47,7 +47,7 @@ do {
     for p in plan { r.hurry(w, p.0, p.1, p.2) }
     r.gems = 0; check(r.gemCost(r.jobs[0], now: 1000) == 0 && r.finish(w, now: 1000) && r.gems == 0, "duoi mot phut thi xong mien phi")
     r.settle(1000); check(r.level(.bike) == 12, "xong thi len cap")
-    r.upgrade(.house(.bike), now: 2000); check(r.jobs.isEmpty, "van bi nha chinh chan")
+    r.upgrade(.house(.pot), now: 2000); check(r.jobs.isEmpty, "van bi nha chinh chan")
     r.train(.pot, 100, now: 2000); let cost = r.gemCost(r.jobs[0], now: 2000); r.gems = cost - 1
     check(cost > 0 && !r.finish(r.jobs[0].work, now: 2000), "thieu Tinh Thach thi khong xong ngay"); r.gems = cost; check(r.finish(r.jobs[0].work, now: 2000) && r.gems == 0, "du thi xong, tru dung")
 
@@ -117,7 +117,7 @@ func live(_ h: Hand, days: Int, slots: [Double] = [8, 12.5, 18, 21.5], len: Doub
         if s.healing == nil, s.laid > 0 { s.heal(s.healable, now: now) }
         // Nhà: đẩy nhà chính, không được thì đẩy nhà đang chặn, rồi nhà thấp nhất
         func raise(_ x: House) -> Bool { s.upgrade(.house(x), now: now) }
-        if !raise(.hq) { if let g = WarSave.gate(s.hq), s.level(g) < s.hq { _ = raise(g) } else if s.block(.house(.hq)) != .short { for x in House.allCases.dropFirst().sorted(by: { s.level($0) < s.level($1) }) where s.level(x) < s.hq - 1 { if raise(x) { break } } } }
+        if !raise(.hq) { if let g = s.gate() { _ = raise(g) } else if s.block(.house(.hq)) != .short { for x in House.allCases.dropFirst().sorted(by: { s.level($0) < s.level($1) }) where s.level(x) < s.hq - 1 { if raise(x) { break } } } }
         for a in Arm.allCases where s.job(a) == nil {
             let want = s.carry(a) * 5 / 4
             if s.men(a) + s.ward[a.rawValue].reduce(0, +) < want { s.train(a, min(s.batch(a), Int(Double(s.supply) / WarSave.cost(s.tier(a)))), now: now) }
