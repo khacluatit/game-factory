@@ -26,6 +26,8 @@ enum SiegeRule {
     /// Thương binh Trạm Xá chữa được giữa hai chuyến.
     static let heal = 60
     static let least = 80
+    /// Phần thương nặng trong số người ngã: đòn thường ít, ở lại ăn đòn lớn thì nhiều. Thương nặng không chữa kịp trong trận (GD duyệt 01/01/2027).
+    static let graveClash = 0.05, graveFlare = 0.5
     static func attack(tier: Int, car: Int) -> Double { pow(1.08, Double(tier - 1)) * (1 + 0.03 * Double(car - 1)) }
     static func health(tier: Int, car: Int) -> Double { 10 * pow(1.08, Double(tier - 1)) * (1 + 0.02 * Double(car - 1)) }
 }
@@ -67,6 +69,13 @@ final class SiegeTrip {
     private(set) var end: End?
     private(set) var events: [SiegeEvent] = []
     private(set) var dealt = 0.0
+    /// Người thương nặng trong chuyến, và các con số cho báo cáo trận.
+    private(set) var grave = 0.0
+    private(set) var tally = SiegeTally()
+    /// Đã bắn trúng lúc hở sườn trong lượt bùng lửa này chưa.
+    private var used = false
+    /// Nồi đã bắn phí trước lúc hở sườn, nên tới lúc cần thì chưa đầy lại.
+    private var early = false
     private var rng: SeededRandom
 
     init(mine: Troop, foes: [Troop], seed: UInt64) {
@@ -91,11 +100,23 @@ final class SiegeTrip {
         guard loaded, end == nil, foe.alive else { return }
         let sharp = open
         charge = 0
-        events.append(.shot(Int(strike(SiegeRule.shot * (sharp ? SiegeRule.shotEdge : 1)).rounded()), sharp: sharp))
+        let d = strike(SiegeRule.shot * (sharp ? SiegeRule.shotEdge : 1))
+        if sharp { used = true; tally.sharp += d * (1 - 1 / SiegeRule.shotEdge) } else { early = true }
+        events.append(.shot(Int(d.rounded()), sharp: sharp))
         next()
     }
     /// Rút là đi ngay, không phải chịu thêm nhịp nào.
-    func retreat() { if end == nil { end = .left; events.append(.left) } }
+    func retreat() {
+        guard end == nil else { return }
+        if exit {
+            tally.dodged += guess(foe, mine, SiegeRule.foeFlareBlow)
+            if open, loaded || early, !used { skip() }
+        }
+        end = .left
+        events.append(.left)
+    }
+    /// Lỡ một phát nồi trúng lúc hở sườn.
+    private func skip() { tally.missed += guess(mine, foe, SiegeRule.shot * SiegeRule.shotEdge) }
     /// Đội bên kia gục thì đội kế ra, hết đội là hạ trại.
     private func next() {
         guard !foe.alive else { return }
@@ -104,29 +125,96 @@ final class SiegeTrip {
         if let n = foes.firstIndex(where: { $0.alive }) { squad = n; beat = 0 } else { end = .fallen; events.append(.fallen) }
     }
 
-    private func hit(_ a: Troop, _ b: inout Troop, _ k: Double) -> Double {
+    /// Số người ngã dự tính, chưa tính may rủi.
+    private func guess(_ a: Troop, _ b: Troop, _ k: Double) -> Double { min(b.count, blow(a, b, k) / b.health) }
+    private func blow(_ a: Troop, _ b: Troop, _ k: Double) -> Double {
         let e = a.arm.prey == b.arm ? SiegeRule.edge : b.arm.prey == a.arm ? 1 / SiegeRule.edge : 1
-        let d = SiegeRule.blow * a.attack * pow(max(0, a.count), SiegeRule.front) * e * k * Double.random(in: 0.93...1.07, using: &rng)
+        return SiegeRule.blow * a.attack * pow(max(0, a.count), SiegeRule.front) * e * k
+    }
+    private func hit(_ a: Troop, _ b: inout Troop, _ k: Double) -> Double {
+        let d = blow(a, b, k) * Double.random(in: 0.93...1.07, using: &rng)
         let lost = min(b.count, d / b.health)
         b.count -= lost
         return lost
     }
-    private func strike(_ k: Double) -> Double { let m = mine, d = hit(m, &foes[squad], k); dealt += d; return d }
-    private func suffer(_ k: Double) -> Double { let f = foes[squad]; return hit(f, &mine, k) }
+    private func strike(_ k: Double) -> Double {
+        let m = mine, d = hit(m, &foes[squad], k)
+        dealt += d
+        if m.arm.prey == foe.arm { tally.gain += d * (1 - 1 / SiegeRule.edge) } else if foe.arm.prey == m.arm { tally.cost += d * (SiegeRule.edge - 1) }
+        return d
+    }
+    private func suffer(_ k: Double, grave part: Double) -> Double {
+        let f = foes[squad], d = hit(f, &mine, k)
+        grave += d * part
+        if f.arm.prey == mine.arm { tally.cost += d * (1 - 1 / SiegeRule.edge) } else if mine.arm.prey == f.arm { tally.gain += d * (SiegeRule.edge - 1) }
+        return d
+    }
 
     /// Một nhịp: mình đánh, họ trả; họ đánh, mình trả; rồi tới nồi áp suất và bùng lửa.
     func step() {
         guard end == nil else { return }
+        // Qua hai nhịp hở sườn mà nồi đầy vẫn chưa bắn, hoặc đã bắn phí từ trước
+        if beat > 10, beat % 10 == SiegeRule.myFlare + 1, loaded || early, !used { skip() }
         beat += 1
         charge += 1
-        var a = strike(1), b = suffer(0.5)
-        if foe.alive { b += suffer(1); a += strike(0.5) }
+        if beat % 10 == SiegeRule.myFlare { used = false } else if beat % 10 == SiegeRule.myFlare + 2 { early = false }
+        var a = strike(1), b = suffer(0.5, grave: SiegeRule.graveClash)
+        if foe.alive { b += suffer(1, grave: SiegeRule.graveClash); a += strike(0.5) }
         events.append(.clash(mine: Int(b.rounded()), theirs: Int(a.rounded())))
         if beat > 10, beat % 10 == SiegeRule.myFlare, foe.alive { events.append(.flare(Int(strike(SiegeRule.flare).rounded()))) }
-        if beat > 10, beat % 10 == SiegeRule.foeFlare, foe.alive { events.append(.foeFlare(Int(suffer(SiegeRule.foeFlareBlow).rounded()))) }
+        if beat > 10, beat % 10 == SiegeRule.foeFlare, foe.alive {
+            let d = suffer(SiegeRule.foeFlareBlow, grave: SiegeRule.graveFlare)
+            tally.burned += d
+            events.append(.foeFlare(Int(d.rounded())))
+        }
         next()
         if end != nil { return }
         if !mine.alive { mine.count = 0; end = .routed; events.append(.routed) } else if beat >= SiegeRule.limit { end = .left; events.append(.left) }
+    }
+}
+
+// MARK: - Báo cáo trận
+
+/// Mỗi việc đáng giá bao nhiêu người, đo ngay trong trận. Lý do thắng thua lấy từ đây, không đoán.
+struct SiegeTally: Equatable {
+    /// Được nhờ khắc chế (hạ thêm và đỡ ngã); thiệt vì bị khắc chế; ngã vì ở lại ăn đòn lớn; né được nhờ rút; hạ thêm nhờ bắn trúng hở sườn; lỡ vì không bắn.
+    var gain = 0.0, cost = 0.0, burned = 0.0, dodged = 0.0, sharp = 0.0, missed = 0.0
+    mutating func add(_ t: SiegeTally) { gain += t.gain; cost += t.cost; burned += t.burned; dodged += t.dodged; sharp += t.sharp; missed += t.missed }
+}
+
+/// Tám lý do GD viết, cộng `light` cho trận thắng dễ mà chưa làm gì đáng khen. Chỉ hiện một.
+enum SiegeWhy: Int, CaseIterable { case countered, burned, dull, crowded, edge, dodge, pot, together, light }
+
+struct SiegeReport: Equatable {
+    /// Một dấu trên dòng thời gian.
+    struct Mark: Equatable {
+        enum Kind: Equatable { case flare, sharp, blunt, burned, dodged, fell, routed }
+        var time: Double, arm: Arm, kind: Kind, count: Int
+    }
+    var marks: [Mark] = []
+    var tally = SiegeTally()
+    /// Mỗi binh chủng hạ được bao nhiêu người bên kia.
+    var felled = [0.0, 0.0, 0.0]
+    var lost = 0.0, grave = 0.0
+    /// Số chuyến gửi đi lúc mình khắc chế, và lúc bị khắc chế.
+    var strong = 0, weak = 0
+
+    /// Lý do nặng nhất. `left` là số người giữ trại còn lại.
+    func why(won: Bool, left: Double) -> SiegeWhy {
+        guard won else {
+            let a = [weak > strong ? tally.cost : 0, tally.burned, tally.missed]
+            let k = a.indices.max { a[$0] < a[$1] }!
+            let names: [SiegeWhy] = [.countered, .burned, .dull]
+            return a[k] < 0.25 * left ? .crowded : names[k]
+        }
+        // Né đòn luôn cứu nhiều người hơn hẳn hai việc kia, nên quy về cùng thang trước khi so
+        let a = [strong > weak ? max(0, tally.gain - tally.cost) : 0, tally.burned > tally.dodged ? 0 : tally.dodged * 0.12, tally.sharp * 2.5]
+        let k = a.indices.max { a[$0] < a[$1] }!, s = a.sorted(), all = felled.reduce(0, +)
+        if s[2] < 16 { return .light }
+        // Chỉ khen phối hợp khi cả ba đội cùng góp và ít phải ăn đòn lớn
+        let share = felled.allSatisfy { $0 >= 0.2 * all } && tally.burned < tally.dodged / 4
+        let names: [SiegeWhy] = [.edge, .dodge, .pot]
+        return share && s[2] < 1.15 * s[1] ? .together : names[k]
     }
 }
 
@@ -181,6 +269,8 @@ struct Convoy: Equatable {
     var phase = Phase.home
     var ready: Double
     var hurt = 0.0
+    /// Thương nặng: vào Cấp Cứu, nghỉ tới hết trận. Không ai chết.
+    var grave = 0.0
     /// Lính đang đi theo xe.
     var aboard = 0.0
     /// Giây đã đi và tổng giây của chặng.
@@ -217,6 +307,7 @@ final class SiegeWar {
     private(set) var result: Bool?
     private(set) var trips = 0
     private(set) var events: [WarEvent] = []
+    private(set) var report = SiegeReport()
     private var tick = 0.0, helper = 0.0
     /// Còn bao lâu mới được dời trại lần nữa.
     private(set) var moveWait = 0.0
@@ -241,6 +332,8 @@ final class SiegeWar {
     func canSend(_ i: Int) -> Bool { result == nil && convoys[i].phase == .home && convoys[i].ready >= Double(SiegeRule.least) }
     @discardableResult func send(_ i: Int) -> Bool {
         guard canSend(i) else { return false }
+        // Tính theo đội giữ trại lúc bấm gửi, đúng với chữ khắc chế người chơi đang thấy
+        if let f = foe?.arm { if convoys[i].arm.prey == f { report.strong += 1 } else if f.prey == convoys[i].arm { report.weak += 1 } }
         convoys[i].aboard = convoys[i].ready
         convoys[i].ready = 0
         go(i, .going)
@@ -305,7 +398,14 @@ final class SiegeWar {
             // Không ai đánh thì bên kia dập lửa, gọi người dậy
             foes[k].count = min(foes[k].full, foes[k].count + Self.regrow * dt)
         }
-        if result == nil, time >= Self.length { result = false; events.append(.lost) }
+        // Hết giờ, hoặc cả ba đội không gom nổi một chuyến nào nữa
+        let spent = convoys.allSatisfy { $0.phase == .home && $0.ready + $0.hurt < Double(SiegeRule.least) }
+        if result == nil, time >= Self.length || spent {
+            // Hết giờ giữa chừng: chuyến đang đánh vẫn phải tính vào báo cáo
+            if let t = trip, let f = front { close(t, f) }
+            result = false
+            events.append(.lost)
+        }
     }
 
     private func fight(_ t: SiegeTrip, _ f: Int, _ dt: Double) {
@@ -318,18 +418,45 @@ final class SiegeWar {
         settle(t, f)
     }
 
+    private func mark(_ f: Int, _ k: SiegeReport.Mark.Kind, _ n: Int) { report.marks.append(.init(time: time, arm: convoys[f].arm, kind: k, count: n)) }
     /// Chuyển sự kiện của chuyến ra ngoài, xong chuyến thì cho xe quay về.
     private func settle(_ t: SiegeTrip, _ f: Int) {
-        for e in t.drain() { events.append(.beat(f, e)) }
+        for e in t.drain() {
+            events.append(.beat(f, e))
+            switch e {
+            case .flare(let n): mark(f, .flare, n)
+            case .shot(let n, let sharp): mark(f, sharp ? .sharp : .blunt, n)
+            case .foeFlare(let n): mark(f, .burned, n)
+            case .fell: mark(f, .fell, 0)
+            case .routed: mark(f, .routed, 0)
+            case .left: if t.exit { mark(f, .dodged, 0) }
+            default: break
+            }
+        }
         guard let end = t.end else { return }
+        close(t, f)
+        if end == .fallen { result = true; events.append(.won) }
+    }
+    /// Ghi lại chuyến vừa xong và cho xe quay về.
+    private func close(_ t: SiegeTrip, _ f: Int) {
         foes = t.foes
-        convoys[f].hurt += convoys[f].aboard - t.mine.count
+        let down = convoys[f].aboard - t.mine.count
+        convoys[f].hurt += down - t.grave
+        convoys[f].grave += t.grave
+        report.lost += down
+        report.grave += t.grave
+        report.felled[convoys[f].arm.rawValue] += t.dealt
+        report.tally.add(t.tally)
         convoys[f].aboard = t.mine.count
         go(f, .back)
         trip = nil
         front = nil
-        if end == .fallen { result = true; events.append(.won) }
     }
+}
+
+extension SiegeWar {
+    /// Lý do chính của trận vừa xong.
+    var why: SiegeWhy { report.why(won: result == true, left: foes.reduce(0) { $0 + $1.count }) }
 }
 
 /// Người máy chơi giúp: dùng cho nút Tự đánh và các lượt tự kiểm tra.
@@ -353,7 +480,7 @@ struct WarPilot {
         // Một đội đánh, một đội đón sẵn ngoài vòng
         let busy = w.convoys.filter { $0.phase == .going || $0.phase == .waiting }.count
         guard busy == 0 else { return }
-        let can = w.convoys.indices.filter { w.canSend($0) && (!smart || w.convoys[$0].ready >= 200) }
+        let can = w.convoys.indices.filter { w.canSend($0) && (!smart || w.convoys[$0].ready >= min(200, 0.67 * (w.convoys[$0].ready + w.convoys[$0].hurt))) }
         guard !can.isEmpty else { return }
         let best = w.foe?.arm.hunter
         if smart { w.send(can.max { score(w, $0, best) < score(w, $1, best) }!) } else { w.send(can[Int.random(in: 0..<can.count, using: &rng)]) }

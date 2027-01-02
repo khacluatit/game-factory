@@ -1,3 +1,15 @@
+Bản 0.8.10: đánh căn cứ, rút quân có giá và báo cáo trận.
+
+- Vào Trại > Cài đặt > "Thử đánh căn cứ".
+- Đất đỏ lên là đòn lớn sắp tới. Rút thì giữ được quân; ở lại vẫn đánh được, nhưng nhiều người thương nặng và phải nghỉ hết trận.
+- Hết trận có báo cáo gọn trong một màn: vì sao thắng hay thua, nên làm gì, và dòng thời gian.
+- Đội Xe Đạp đổi tên thành Đội Cơ Động.
+
+Nhờ bạn để ý:
+1. Thấy đất đỏ có biết phải làm gì không?
+2. Lý do trong báo cáo có đúng với điều bạn vừa trải qua không?
+3. Đọc xong có muốn đánh lại ngay không?
+
 Bản 0.8.9: dạo phố núi bằng 3D (bản thử đầu tiên của hướng 3D mới).
 
 - Vào Trại > Cài đặt > "Dạo phố núi 3D (thử)". Đây là phố núi ở ải 3, sau khi đã thắng và nhóm được lửa.
@@ -12,7 +24,7 @@ Nhờ bạn để ý:
 Bản 0.8.8: chế độ mới, đánh căn cứ có lính và xe.
 
 - Vào Trại > Cài đặt > "Thử đánh căn cứ". Mọi thứ diễn ra ngay trên bản đồ.
-- Ba đội xe chở lính: Nồi, Xe Đạp, Ná. Chạm thẻ đội để hành quân, các đội ra vào liên tục.
+- Ba đội xe chở lính: Nồi, Cơ Động, Ná. Chạm thẻ đội để hành quân, các đội ra vào liên tục.
 - Nhịp 11 mình bùng lửa: bắn nồi áp suất ngay lúc đó, rồi rút trước nhịp 14 để né đòn lớn của họ.
 - Chạm đất trống để dời trại lại gần địch, đường đi ngắn lại.
 - Hạ hết ba đội giữ trại trong 3 phút rưỡi là thắng. Ba trại: Dễ, Vừa, Khó. Chưa có thưởng, không đổi gì ở trại của bạn.

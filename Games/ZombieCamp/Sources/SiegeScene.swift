@@ -101,6 +101,8 @@ final class SiegeScene: SKScene {
     private var trucks: [SKNode] = [], counts: [SKLabelNode] = [], roads: [SKShapeNode] = []
     private var mine: [SKSpriteNode] = [], theirs: [SKSpriteNode] = []
     private var spot = SKShapeNode(circleOfRadius: 30)
+    /// Vùng đỏ báo đòn lớn: mở từ trại địch xuống chỗ quân mình đang đứng.
+    private let omen = SKShapeNode()
     private var shown = [-1, -1, -1]
     private var clock = 0.0, lastTime = 0.0, smokeWait = 0.0, lastHold = 1.0
     private var shakeLeft = 0.0, shakePower: CGFloat = 0
@@ -230,6 +232,16 @@ final class SiegeScene: SKScene {
         spot.isHidden = true
         spot.zPosition = 4
         world.addChild(spot)
+        let cone = CGMutablePath()
+        cone.move(to: CGPoint(x: -26, y: -52)); cone.addLine(to: CGPoint(x: 26, y: -52)); cone.addLine(to: CGPoint(x: 96, y: -158))
+        cone.addQuadCurve(to: CGPoint(x: -96, y: -158), control: CGPoint(x: 0, y: -196)); cone.closeSubpath()
+        omen.path = cone
+        omen.fillColor = UIColor(red: 0.92, green: 0.2, blue: 0.16, alpha: 1)
+        omen.strokeColor = UIColor(red: 0.7, green: 0.08, blue: 0.08, alpha: 1)
+        omen.lineWidth = 3
+        omen.zPosition = 24
+        omen.isHidden = true
+        world.addChild(omen)
         for (i, c) in w.convoys.enumerated() {
             let road = SKShapeNode()
             road.strokeColor = SiegeArt.tint(c.arm)
@@ -323,6 +335,13 @@ final class SiegeScene: SKScene {
             if shown[i] != n { shown[i] = n; write(counts[i], "\(n)", 13) }
         }
         crowd(w, u)
+        if let t = w.trip, t.exit, w.result == nil {
+            omen.isHidden = false
+            omen.position = foe.position
+            omen.setScale(u)
+            let near = CGFloat(SiegeRule.foeFlare - t.beat % 10)
+            omen.alpha = (0.62 - near * 0.11) * (Self.calm ? 1 : 0.85 + 0.15 * CGFloat(sin(clock * 14)))
+        } else if !omen.isHidden { omen.isHidden = true }
         // Trại địch cháy theo phần quân đã mất
         let hold = w.hold
         holdBar.xScale = CGFloat(hold)
