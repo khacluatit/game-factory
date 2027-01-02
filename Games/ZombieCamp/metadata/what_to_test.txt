@@ -4,7 +4,7 @@ Bản 0.8.11: đánh căn cứ nay có thưởng và nâng được quân.
 - Hạ trại thì nhận Tiếp Tế, Phế Liệu; lần đầu hạ thì có thêm Huy Hiệu. Dùng để nâng tướng, lính và xe, rồi đánh trại khó hơn.
 - Xe có ba món: Nồi áp suất bắn đau hơn, Đầu máy đi và chữa nhanh hơn, Thùng xe chở thêm lính.
 - Thua vẫn được một phần đồ, và trại kế tiếp đó yếu đi một chút cho lần sau.
-- Bản thử có 25 trại.
+- Bản thử có 23 trại.
 - Tiến độ được lưu riêng, không đụng tới trại của bạn.
 - Màn hình không tự tắt khi đang chơi.
 

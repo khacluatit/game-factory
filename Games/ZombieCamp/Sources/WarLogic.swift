@@ -11,8 +11,8 @@ enum CarPart: Int, Codable, CaseIterable {
 
 /// Mọi con số cân bằng của vòng lõi để một chỗ.
 enum WarTune {
-    // Trại máy: trại đầu ngang sức mình, mỗi trại sau mạnh thêm 10%. Bản thử dừng ở trại 25, vừa tầm người đã nâng hết
-    static let camps = 25
+    // Trại máy: trại đầu ngang sức mình, mỗi trại sau mạnh thêm 10%. Bản thử dừng ở trại 23, vừa tầm người đã nâng hết
+    static let camps = 23
     static let campBase = 1.03, campGrow = 1.1
     static let guards: [[Arm]] = [[.sling, .pot, .bike], [.pot, .bike, .sling], [.bike, .sling, .pot], [.sling, .bike, .pot], [.pot, .sling, .bike], [.bike, .pot, .sling]]
     // Thưởng trận thắng đầu ở một trại; đánh lại trại cũ và thua thì nhận một phần
