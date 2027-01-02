@@ -56,7 +56,7 @@ struct Job: Codable, Equatable {
 enum WarTune {
     // Trại máy
     static let camps = 30
-    static let campBase = 0.56, campGrow = 1.122
+    static let campBase = 0.56, campGrow = 1.13
     static let eachBase = 150.0, eachGrow = 1.055
     static let guards: [[Arm]] = [[.sling, .pot, .bike], [.pot, .bike, .sling], [.bike, .sling, .pot], [.sling, .bike, .pot], [.pot, .sling, .bike], [.bike, .pot, .sling]]
     // Thưởng trận thắng đầu; đánh lại và thua thì nhận một phần
@@ -65,19 +65,19 @@ enum WarTune {
     // Nhà: 30 cấp như Dark War
     static let houseMax = 30
     static let buildSupply = [110.0, 55, 55, 55, 40, 30], buildScrap = [60.0, 25, 25, 25, 20, 50], buildGrow = 1.24
-    /// Giây xây cấp đầu của từng nhà, mỗi cấp lâu hơn 36%.
-    static let buildTime = [30.0, 14, 14, 14, 10, 12], timeGrow = 1.36
+    /// Giây xây cấp đầu của từng nhà, mỗi cấp lâu hơn 40%.
+    static let buildTime = [30.0, 14, 14, 14, 10, 12], timeGrow = 1.4
     // Lính: cứ ba cấp trại lính mở một bậc
     static let tierMax = 10, tierStep = 3
-    static let trainCost = 1.0, trainCostGrow = 1.42, trainTime = 1.2, trainTimeGrow = 1.33
+    static let trainCost = 1.0, trainCostGrow = 1.42, trainTime = 2.0, trainTimeGrow = 1.33
     /// Mỗi đợt luyện được bao nhiêu người.
     static let batchBase = 30, batchStep = 10
     static let startMen = 150
     // Chữa thương: một phần giá và giờ luyện; phần tràn sang Cấp Cứu thì gấp đôi
     static let healCost = 0.3, healTime = 0.35
-    static let bedBase = 60, bedStep = 25, graceClinic = 3
+    static let bedBase = 80, bedStep = 28, graceClinic = 3
     /// Sau trận, phần thương nhẹ chưa kịp khỏi phải vào Trạm Xá; thương nặng thì vào hết.
-    static let hurtKeep = 0.3
+    static let hurtKeep = 0.15
     // Xe
     static let carCost = 30.0, carCostGrow = 1.2
     static let partMax = 10, partStep = 2, partCost = 40.0, partCostGrow = 1.55

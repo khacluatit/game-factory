@@ -127,6 +127,7 @@ func live(_ h: Hand, days: Int, slots: [Double] = [8, 12.5, 18, 21.5], len: Doub
         for p in CarPart.allCases where s.price(.part(p)).scrap * 2 < s.scrap { s.upgrade(.part(p), now: now) }
         // Tướng: giữ lại đủ cho lần xây kế
         let keep = s.price(.house(.hq)).supply
+        while let k = Champ.all.filter({ s.block(.level($0.id)) == nil }).min(by: { s.price(.level($0.id)).supply < s.price(.level($1.id)).supply }), s.price(.level(k.id)).supply < keep / 8 { s.upgrade(.level(k.id), now: now) }
         while let k = Champ.all.filter({ s.block(.level($0.id)) == nil }).min(by: { s.price(.level($0.id)).supply < s.price(.level($1.id)).supply }), s.supply - s.price(.level(k.id)).supply > keep { s.upgrade(.level(k.id), now: now) }
         // Nhờ giúp, rồi dùng phiếu và Tinh Thạch
         for j in s.jobs { s.help(j.work) }
@@ -144,7 +145,9 @@ func live(_ h: Hand, days: Int, slots: [Double] = [8, 12.5, 18, 21.5], len: Doub
                 let camp = farm ? s.beaten - 1 : s.beaten
                 // Chỉ đánh khi đủ quân: hai phần ba sức chở
                 let ready = Arm.allCases.allSatisfy { Double(s.men($0)) >= 0.6 * Double(min(s.carry($0), s.men($0) + s.ward[$0.rawValue].reduce(0, +) + 60)) }
-                guard ready, !s.finished, Double(s.need(min(camp, 29))) < 1.45 * Double(s.strength) else { o.idle += 1; now += 120; if s.beaten > 0, !farm, ready, Double(s.need(min(camp, 29))) >= 1.45 * Double(s.strength) { farm = true }; continue }
+                // Trạm Xá sắp tràn thì chờ chữa, như người chơi thật sẽ làm
+                let room = s.beds + s.icu - s.laid - (s.healing.map { j in if case .heal(let g) = j.work { return WarSave.sum(g) }; return 0 } ?? 0), safe = Double(room) > 0.5 * Double(s.carry(.pot)) || s.level(.clinic) < WarTune.graceClinic
+                guard ready, safe, !s.finished, Double(s.need(min(camp, 29))) < 1.45 * Double(s.strength) else { o.idle += 1; now += 120; if s.beaten > 0, !farm, ready, Double(s.need(min(camp, 29))) >= 1.45 * Double(s.strength) { farm = true }; continue }
                 let k = seed &* 100_003 &+ UInt64(o.fights), w = s.war(camp, seed: k)
                 let won = play(w, h, k); now += w.time + 20; o.fights += 1
                 let old = s.beaten, p = s.finish(w, camp: camp); o.lost += p.lost

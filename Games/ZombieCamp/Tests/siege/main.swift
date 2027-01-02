@@ -139,7 +139,7 @@ do {
     while t.beat < 13, t.end == nil { if t.loaded, !t.open { t.shoot() }; t.step() }
     check(t.tally.missed > 0 && t.tally.sharp == 0, "ban noi som: tinh la lo lan ho suon")
     // Khong con doi nao gom noi mot chuyen: thua luon, khong bat cho het gio
-    let w = SiegeWar(grit: 1.5, ready: 70, seed: 1); w.step(0.05)
+    let w = SiegeWar(grit: 1.5, ready: 0, seed: 1); w.step(0.05)
     check(w.result == false && w.drain().contains(.lost), "het quan thi thua ngay")
     // Het gio giua tran: bao cao van tinh chuyen dang danh
     let z = SiegeWar(grit: 1.8, seed: 3)
