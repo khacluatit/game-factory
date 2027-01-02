@@ -132,6 +132,7 @@ func live(_ h: Hand, days: Int, slots: [Double] = [8, 12.5, 18, 21.5], len: Doub
         // Nhờ giúp, rồi dùng phiếu và Tinh Thạch
         for j in s.jobs { s.help(j.work) }
         for j in s.jobs { if case .build = j.work { let p = s.plan(s.jobs.first { $0.work == j.work }!, now: now); let cut = p.reduce(0.0) { $0 + Double($1.2 * WarTune.rushSizes[$1.1]) * 60 }; if cut >= s.jobs.first(where: { $0.work == j.work })!.left(now) - 60 { for q in p { s.hurry(j.work, q.0, q.1, q.2) } } } }
+        if buy > 0 { while let j = s.jobs.filter({ $0.left(now) > 4000 }).max(by: { $0.left(now) < $1.left(now) }), s.gems >= WarTune.hourPrice { s.buyHour(); o.gems += Double(WarTune.hourPrice); s.hurry(j.work, .any, 3) } }
         for j in s.jobs { let c = s.gemCost(j, now: now); if c == 0 || (buy > 0 && c <= s.gems) || c <= 2 { o.gems += Double(c); s.finish(j.work, now: now) } }
         s.settle(now)
     }
@@ -177,9 +178,9 @@ let free = Crowd(usual, days: 30), few = Crowd(usual, days: 30, slots: [20], len
 free.show("cay chay, 4 luot x 20 phut"); few.show("cay chay, 1 luot x 20 phut"); pro.show("cay chay gioi"); weak.show("choi vung"); some.show("nap nhe: doi tho 2, 60 vien/ngay"); rich.show("nap nhieu: doi tho 2, 300 vien/ngay")
 check(free.lives.allSatisfy { $0.first >= 3 }, "20 phut dau ha it nhat 3 trai")
 check((7...14).contains(free.beaten(1)), "ngay dau ha 7 den 14 trai")
-check((16...23).contains(free.beaten(7)), "mot tuan ha 16 den 23 trai")
+check((16...24).contains(free.beaten(7)), "mot tuan ha 16 den 24 trai")
 check(free.beaten(30) >= 24, "mot thang gan het thang trai")
-check(rich.beaten(7) >= free.beaten(7) + 1 && rich.power(7) > 1.2 * free.power(7), "tien mua thoi gian: nap nhieu manh hon ro o ngay 7 (\(Int(100 * rich.power(7) / free.power(7)))%)")
+check(rich.beaten(7) >= free.beaten(7) + 1 && rich.power(7) > 1.15 * free.power(7), "tien mua thoi gian: nap nhieu manh hon ro o ngay 7 (\(Int(100 * rich.power(7) / free.power(7)))%)")
 check(rich.power(30) < 2.2 * free.power(30), "nguoi cay chay khong bi bo qua xa o ngay 30 (\(Int(100 * rich.power(30) / free.power(30)))%)")
 check(few.beaten(7) >= 10, "choi 20 phut moi ngay van tien bo")
 

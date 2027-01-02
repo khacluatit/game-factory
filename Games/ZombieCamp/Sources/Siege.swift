@@ -136,6 +136,7 @@ final class SiegeModel: ObservableObject {
     func gather() { let t = now, s = save.stored(now); if act("gem", { $0.gather(t) }) { tell(T("Lấy từ kho: \(s.supply) Tiếp Tế, \(s.scrap) Phế Liệu", "Collected \(s.supply) supplies, \(s.scrap) scrap")) } }
     func help(_ w: Job.Work) { if act("cheer", { $0.help(w) }) { tell(T("Trại bạn (máy) đã giúp một tay", "Allied camps (computer) lent a hand")) } }
     func hurry(_ w: Job.Work, _ k: Rush, _ size: Int) { act("upgrade") { $0.hurry(w, k, size) } }
+    func buyHour() { if act("gem", { $0.buyHour() }) { tell(T("Đổi được một phiếu 1 giờ", "Traded for a 1-hour speed-up")) } }
     /// Dùng vừa đủ phiếu để việc này xong.
     func fill(_ w: Job.Work) {
         guard let j = save.jobs.first(where: { $0.work == w }) else { return }

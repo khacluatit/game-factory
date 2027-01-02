@@ -545,6 +545,9 @@ private struct RushSheet: View {
                         Act(title: T("Xong ngay", "Finish now"), costs: [("gem", gems, s.gems)], on: s.gems >= gems, color: Color(red: 1, green: 0.72, blue: 0.5)) { siege.end(work) }
                     }
                 }
+                if gems > 60 {
+                    Button { siege.buyHour() } label: { HStack(spacing: 6) { Image("rush").resizable().scaledToFit().frame(width: 24, height: 24); Text(T("Đổi lấy phiếu 1 giờ", "Trade for a 1-hour ticket")).font(Theme.title(16)); Cost(icon: "gem", need: WarTune.hourPrice, have: s.gems) }.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity).frame(height: 44).panel(Theme.white, radius: 14, line: 2.5).contentShape(Rectangle()) }.buttonStyle(Press())
+                }
                 if !j.helped, gems > 0 { Button { siege.help(work) } label: { HStack(spacing: 6) { Image("heart").resizable().scaledToFit().frame(width: 24, height: 24); Text(T("Nhờ trại bạn (máy) giúp, miễn phí", "Ask allied camps (computer), free")).font(Theme.title(16)).lineLimit(1).minimumScaleFactor(0.7) }.frame(maxWidth: .infinity).frame(height: 44).panel(Theme.sky, radius: 14, line: 2.5).contentShape(Rectangle()) }.buttonStyle(Press()) }
             }
         }

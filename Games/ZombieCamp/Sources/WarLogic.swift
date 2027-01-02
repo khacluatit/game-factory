@@ -56,11 +56,11 @@ struct Job: Codable, Equatable {
 enum WarTune {
     // Trại máy
     static let camps = 30
-    static let campBase = 0.56, campGrow = 1.13
+    static let campBase = 0.56, campGrow = 1.14
     static let eachBase = 150.0, eachGrow = 1.055
     static let guards: [[Arm]] = [[.sling, .pot, .bike], [.pot, .bike, .sling], [.bike, .sling, .pot], [.sling, .bike, .pot], [.pot, .sling, .bike], [.bike, .pot, .sling]]
     // Thưởng trận thắng đầu; đánh lại và thua thì nhận một phần
-    static let supplyBase = 260.0, supplyGrow = 1.17, scrapBase = 170.0, scrapGrow = 1.17
+    static let supplyBase = 260.0, supplyGrow = 1.15, scrapBase = 170.0, scrapGrow = 1.15
     static let again = 0.6, lossMost = 0.45, lossLeast = 0.1
     // Nhà: 30 cấp như Dark War
     static let houseMax = 30
@@ -96,6 +96,8 @@ enum WarTune {
     static let yieldSupply = 40.0, yieldScrap = 24.0, yieldGrow = 1.19, yieldHours = 10.0
     // Tăng tốc
     static let rushSizes = [1, 5, 15, 60]
+    /// Đổi Tinh Thạch lấy một phiếu 1 giờ.
+    static let hourPrice = 55
     static let freeUnder = 60.0, helpLeast = 60.0, helpPart = 0.05
     static let crack = 0.03, crackMax = 5
 }
@@ -402,6 +404,7 @@ struct WarSave: Codable, Equatable {
         jobs[i].end -= Double(n * WarTune.rushSizes[size]) * 60
         return true
     }
+    @discardableResult mutating func buyHour() -> Bool { guard gems >= WarTune.hourPrice else { return false }; gems -= WarTune.hourPrice; rush[0][3] += 1; return true }
     /// Chọn phiếu vừa đủ cho một việc: phiếu riêng trước, tờ lớn trước, không phí quá một tờ nhỏ nhất còn lại.
     func plan(_ j: Job, now: Double) -> [(Rush, Int, Int)] {
         var left = j.left(now) - WarTune.freeUnder, out: [(Rush, Int, Int)] = []
