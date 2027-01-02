@@ -78,8 +78,12 @@ final class SiegeTrip {
     private var early = false
     private var rng: SeededRandom
 
-    init(mine: Troop, foes: [Troop], seed: UInt64) {
+    /// Nồi của xe mạnh gấp mấy bản gốc.
+    private let pot: Double
+
+    init(mine: Troop, foes: [Troop], pot: Double = 1, seed: UInt64) {
         self.mine = mine
+        self.pot = pot
         self.foes = foes
         squad = foes.firstIndex { $0.alive } ?? 0
         rng = SeededRandom(seed: seed)
@@ -100,7 +104,7 @@ final class SiegeTrip {
         guard loaded, end == nil, foe.alive else { return }
         let sharp = open
         charge = 0
-        let d = strike(SiegeRule.shot * (sharp ? SiegeRule.shotEdge : 1))
+        let d = strike(SiegeRule.shot * pot * (sharp ? SiegeRule.shotEdge : 1))
         if sharp { used = true; tally.sharp += d * (1 - 1 / SiegeRule.shotEdge) } else { early = true }
         events.append(.shot(Int(d.rounded()), sharp: sharp))
         next()
@@ -116,7 +120,7 @@ final class SiegeTrip {
         events.append(.left)
     }
     /// Lỡ một phát nồi trúng lúc hở sườn.
-    private func skip() { tally.missed += guess(mine, foe, SiegeRule.shot * SiegeRule.shotEdge) }
+    private func skip() { tally.missed += guess(mine, foe, SiegeRule.shot * pot * SiegeRule.shotEdge) }
     /// Đội bên kia gục thì đội kế ra, hết đội là hạ trại.
     private func next() {
         guard !foe.alive else { return }
@@ -287,6 +291,13 @@ enum WarEvent: Equatable {
     case won, lost
 }
 
+/// Sức của một binh chủng khi ra trận: số người, bậc lính, cấp xe và tướng dẫn.
+struct ArmKit: Equatable {
+    var ready = 300.0
+    var tier = 1, car = 1
+    var power = 1.0
+}
+
 final class SiegeWar {
     static let length = 210.0
     /// Nhịp thường, và nhịp chậm lại lúc hai bên bùng lửa để kịp quyết.
@@ -312,12 +323,19 @@ final class SiegeWar {
     /// Còn bao lâu mới được dời trại lần nữa.
     private(set) var moveWait = 0.0
     private var seed: UInt64
+    /// Đồ mang theo: trống thì là bản gốc, mọi thứ cấp 1.
+    private let kits: [ArmKit]
+    private let pot: Double, pace: Double
 
-    init(grit: Double, leads: [Int] = [1, 0, 2], squads: [Arm] = [.pot, .bike, .sling], each: Double = 250, ready: Double = 300, home: Vec = Vec(x: 195, y: 640), foe: Vec = Vec(x: 195, y: 190), seed: UInt64) {
+    init(grit: Double, leads: [Int] = [1, 0, 2], squads: [Arm] = [.pot, .bike, .sling], each: Double = 250, ready: Double = 300, home: Vec = Vec(x: 195, y: 640), foe: Vec = Vec(x: 195, y: 190), kits: [ArmKit]? = nil, pot: Double = 1, pace: Double = 1, seed: UInt64) {
+        let own = kits ?? Arm.allCases.map { _ in ArmKit(ready: ready) }
+        self.kits = own
+        self.pot = pot
+        self.pace = pace
         foeSpot = foe
         self.home = home
         self.seed = seed
-        convoys = Arm.allCases.map { Convoy(arm: $0, lead: leads[$0.rawValue], ready: ready) }
+        convoys = Arm.allCases.map { Convoy(arm: $0, lead: leads[$0.rawValue], ready: own[$0.rawValue].ready) }
         foes = squads.map { Troop($0, each, grit: grit) }
     }
 
@@ -326,7 +344,7 @@ final class SiegeWar {
     /// Phần quân bên kia còn lại, cũng là thanh độ bền của trại.
     var hold: Double { let now = trip?.foes ?? foes; return now.reduce(0) { $0 + $1.count } / now.reduce(0) { $0 + $1.full } }
     var left: Double { max(0, Self.length - time) }
-    var march: Double { max(1.4, home.distance(to: foeSpot) / 100 * Self.road) }
+    var march: Double { max(1.4, home.distance(to: foeSpot) / 100 * Self.road / pace) }
     var canMove: Bool { result == nil && moveWait <= 0 && convoys.allSatisfy { $0.phase == .home } }
 
     func canSend(_ i: Int) -> Bool { result == nil && convoys[i].phase == .home && convoys[i].ready >= Double(SiegeRule.least) }
@@ -390,7 +408,8 @@ final class SiegeWar {
         else if let i = convoys.indices.filter({ convoys[$0].phase == .waiting }).max(by: { convoys[$0].clock < convoys[$1].clock }) {
             // Mỗi lúc một đội vào đánh, đội tới sau chờ ngoài vòng
             seed = seed &* 6_364_136_223_846_793_005 &+ 1
-            trip = SiegeTrip(mine: Troop(convoys[i].arm, convoys[i].aboard), foes: foes, seed: seed)
+            let k = kits[i]
+            trip = SiegeTrip(mine: Troop(convoys[i].arm, convoys[i].aboard, tier: k.tier, car: k.car, grit: k.power), foes: foes, pot: pot, seed: seed)
             front = i
             convoys[i].phase = .fighting
             tick = 0
