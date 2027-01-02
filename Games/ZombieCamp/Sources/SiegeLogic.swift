@@ -469,6 +469,8 @@ final class SiegeWar {
         close(t, f)
         if end == .fallen { result = true; events.append(.won) }
     }
+    /// Bỏ trận: chuyến đang đánh dở cũng phải tính người ngã.
+    func abandon() { if let t = trip, let f = front { close(t, f) } }
     /// Ghi lại chuyến vừa xong và cho xe quay về.
     private func close(_ t: SiegeTrip, _ f: Int) {
         foes = t.foes

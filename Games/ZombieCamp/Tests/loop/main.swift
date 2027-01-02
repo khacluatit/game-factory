@@ -82,11 +82,11 @@ do {
         var v = WarSave(); v.supply = 9999; v.houses[4] = 3; v.ward[0][0] = 200; v.heal(200, now: 0); let end = v.jobs[0].end
         check(v.room(end - 1) == v.beds + v.icu - 200 && v.room(end) == v.beds + v.icu, "chua xong giua tran thi tra lai giuong")
         v = WarSave(); v.supply = 9999; v.train(.pot, 4, now: 0); check(v.gemCost(v.jobs[0], now: 0) > 0, "dot luyen nho khong duoc mien phi")
-        v = WarSave(); v.supply = 9999; v.scrap = 999; v.settle(1e8); v.upgrade(.house(.hq), now: 1e8); let gap = v.jobs[0].end - 1e8; v.daily(1157); v.settle(1e6)
-        check(abs(v.jobs[0].end - 1e6 - gap) < 1 && v.gathered <= 1e6 && v.gift < 1157 && v.stored(1e6 + 7200).supply > 0, "van dong ho lui: viec, kho, qua van chay")
+        v = WarSave(); v.supply = 9999; v.scrap = 999; v.settle(1e8); v.upgrade(.house(.hq), now: 1e8); let gap = v.jobs[0].end - 1e8; v.daily(1157); v.settle(1e8 - 180, day: 1157); check(!v.daily(1157), "van lui vai phut khong duoc nhan qua lan nua"); v.settle(1e6)
+        check(abs(v.jobs[0].end - 1e6 - gap) < 1 && v.gathered <= 1e6 && v.gift <= Int(1e6 / 86400) && v.stored(1e6 + 7200).supply > 0, "van dong ho lui: viec, kho, qua van chay")
         v = WarSave(); v.rush = [[0, 2, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
         let p = v.plan(Job(work: .train(.pot, tier: 1, n: 1), start: 0, end: 720), now: 0); check(p.count == 1 && p[0].1 == 2 && p[0].2 == 1, "con 12 phut thi chi dung mot phieu 15 phut")
-        v = WarSave(); v.ward[0][0] = v.beds + 40; let whole = v.healPrice(v.pick(v.laid)), one = v.healPrice(v.pick(v.laid / 2)); check(one * 2 >= whole - 2, "chia dot chua khong ne duoc phi Cap Cuu")
+        v = WarSave(); v.ward[0][0] = v.beds + 40; let whole = v.healPrice(v.pick(v.laid)), one = v.healPrice(v.pick(v.laid / 2)); check(one * 2 >= whole - 2, "phi Cap Cuu tinh theo so dang nam")
         v = WarSave(); v.beaten = 5; var t0 = v.tickets; for k in 1...30 { v.troops = WarSave().troops; v.ward = WarSave().ward; let w = v.war(0, seed: UInt64(k)); play(w, usual, UInt64(k)); v.finish(w, camp: 0, now: 5) }; t0 = v.tickets - t0; check(t0 <= 3, "danh lai trai cu: luot chieu mo co tran moi ngay (\(t0))")
     }
     var z = WarSave(); z.ward[0][0] = 500; let kind = z.war(3, seed: 4); play(kind, clumsy, 4); check(z.finish(kind, camp: 3, now: 0).lost == 0, "Tram Xa chua cap 3 thi khong mat linh")

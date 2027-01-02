@@ -301,7 +301,7 @@ struct WarBase: View {
             default: EmptyView()
             }
         }
-        .overlay { if guide { WarGuide { guide = false }.transition(.opacity) } }
+        .overlay { if guide { WarGuide(moved: WarStore.moved) { guide = false }.transition(.opacity) } }
         .animation(.easeInOut(duration: 0.2), value: guide).animation(.easeOut(duration: 0.22), value: siege.panel).animation(.easeOut(duration: 0.25), value: siege.news)
         .onReceive(beat) { _ in siege.breathe() }
         // Người mới: cách chơi tự mở một lần trước trận đầu
@@ -775,12 +775,14 @@ private struct CampCard: View {
 
 /// Cách chơi: tự mở trước trận đầu, sau đó nằm trong nút dấu hỏi.
 private struct WarGuide: View {
+    var moved = false
     let close: () -> Void
     private func row(_ n: String, _ t: String) -> some View {
         HStack(alignment: .top, spacing: 9) { Text(n).font(Theme.title(16)).frame(width: 25, height: 25).panel(Theme.yellow, radius: 8, line: 2); Text(t).font(Theme.hand(shortScreen ? 18 : 20)).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0) }
     }
     var body: some View {
         Sheet(title: T("Cách chơi", "How to play"), close: close) {
+            if moved { Text(T("Quân, xe, tướng và đồ của bạn đã chuyển sang đây. Trại máy mạnh hơn trước nên bạn có thể đứng ở trại thấp hơn.", "Your army, truck, warriors and loot moved here. Camps are tougher now, so you may stand at a lower one.")).font(Theme.hand(18)).padding(8).frame(maxWidth: .infinity).fixedSize(horizontal: false, vertical: true).panel(Theme.yellow, radius: 12, line: 2) }
             row("1", T("Trại lính sinh ra lính. Cứ ba cấp trại thì mở một bậc lính mạnh hơn. Chạm vào trại để luyện.", "Camps train soldiers. Every three camp levels unlock a stronger tier. Tap a camp to train."))
             row("2", T("Việc gì cũng cần thời gian: nhờ trại bạn giúp, dùng Phiếu Tăng Tốc, xây còn dưới một phút thì miễn phí.", "Everything takes time: ask allies for help or use speed-ups. The last minute of building is free."))
             row("3", T("Lửa Trại chặn cấp mọi nhà. Nâng nó trước, rồi tới nhà nó đòi.", "The Campfire caps every building. Raise it first, then whatever it asks for."))

@@ -54,6 +54,7 @@ final class SiegeModel: ObservableObject {
         save = shot == nil ? WarStore.load() : shot == "war_loop" || shot == "war_first" || shot?.hasPrefix("siege") == true ? WarSave() : .sample(Date().timeIntervalSince1970)
         breathe()
         camp = save.front
+        if shot == nil { Notify.calmWar() }
         if shot == nil, WarStore.moved { tell(T("Đã chuyển quân của bạn sang doanh trại mới", "Your army moved to the new base")) }
         guard let s = shot else { return }
         switch s {
@@ -96,7 +97,7 @@ final class SiegeModel: ObservableObject {
         if !news.isEmpty, now > newsEnd { news = "" }
         guard stage != .war else { return }
         let g = save.gathered
-        finished(save.settle(now))
+        finished(save.settle(now, day: today))
         if g != save.gathered { keep() }
     }
     private func finished(_ done: [Job]) {
@@ -129,7 +130,7 @@ final class SiegeModel: ObservableObject {
         guard go(&save) else { Sound.play("ui_no"); return false }
         keep()
         Sound.play(sound); Sound.tapHaptic()
-        finished(save.settle(now))
+        finished(save.settle(now, day: today))
         // Việc đầu tiên phải chờ lâu thì mới hỏi có muốn được báo không
         if shot == nil, save.jobs.contains(where: { $0.left(now) > 600 }), !UserDefaults.standard.bool(forKey: "war.asked") { UserDefaults.standard.set(true, forKey: "war.asked"); Notify.ask {} }
         return true
@@ -160,13 +161,20 @@ final class SiegeModel: ObservableObject {
     }
     /// Rời trận hoặc màn kết quả: vừa thắng thì trỏ sẵn sang trại kế.
     /// Bỏ trận sau khi đã gửi quân: thương binh vẫn phải vào Trạm Xá.
-    private func concede() { guard stage == .war, shot == nil, prize == nil, let w = war, w.result == nil, w.trips > 0 else { return }; save.finish(w, camp: camp, now: clock, quit: true); war = nil; keep() }
+    private func concede() { guard stage == .war, shot == nil, prize == nil, let w = war, w.result == nil, w.trips > 0 else { return }
+        w.abandon()
+        let p = save.finish(w, camp: camp, now: clock, quit: true)
+        war = nil
+        keep()
+        if p.laid + p.lost > 0 { now = clock; tell(p.lost > 0 ? T("\(p.laid) người vào Trạm Xá, mất \(p.lost) lính", "\(p.laid) to the clinic, \(p.lost) lost") : T("\(p.laid) người vào Trạm Xá", "\(p.laid) sent to the clinic")) }
+    }
     private func settle(_ to: Stage) { concede(); if stage == .over, won { camp = save.front }; paused = false; panel = nil; stage = to; breathe() }
     private func calm(_ was: Stage) { if shot == nil, was == .over || was == .war { Sound.music(.night, volume: 0.3) } }
     func base() { let was = stage; settle(.home); calm(was) }
     func hall() { Sound.play("ui_open"); drawn = nil; settle(.hall) }
     func map() { Sound.play("ui_open"); settle(.pick) }
     func next() { if !save.finished { camp = save.front }; again() }
+    func restart() { concede(); again() }
     /// Hết lính thì về doanh trại; Trạm Xá sắp đầy thì về màn chọn trại để thấy lời cảnh báo.
     private func again() { if !save.canFight { base() } else if save.risky(clock) { back() } else { start() } }
 
@@ -209,7 +217,7 @@ final class SiegeModel: ObservableObject {
     func start(seed: UInt64 = .random(in: 1...UInt64.max / 2)) {
         concede()
         guard !gone, save.canFight else { Sound.play("ui_no"); if stage == .war { base() }; return }
-        if stage != .war { breathe() } else { finished(save.settle(clock)) }
+        if stage != .war { breathe() } else { finished(save.settle(clock, day: today)) }
         panel = nil
         let w = save.war(camp, seed: seed)
         war = w
@@ -547,7 +555,7 @@ private struct SiegePlay: View {
                     Text((siege.war?.trips ?? 0) > 0 ? T("Bỏ trận thì không có thưởng, thương binh vẫn vào Trạm Xá.", "Leaving earns nothing, and the wounded still go to the clinic.") : T("Chưa gửi quân nên bỏ trận không mất gì.", "No squad sent yet, so leaving costs nothing.")).font(Theme.hand(18)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 }
                 BigButton(title: T("Tiếp tục", "Resume"), height: 64) { siege.paused = false }
-                BigButton(title: T("Đánh lại", "Restart"), fill: Theme.white, height: 56, size: 22) { siege.start() }
+                BigButton(title: T("Đánh lại", "Restart"), fill: Theme.white, height: 56, size: 22) { siege.restart() }
                 BigButton(title: T("Chọn trại khác", "Other camp"), fill: Theme.white, height: 56, size: 22) { siege.back() }
                 BigButton(title: T("Về doanh trại", "Back to base"), fill: Theme.white, height: 56, size: 22) { siege.base() }
             }.padding(.horizontal, 30).padding(.top, 18).padding(.bottom, 28).panel(Theme.paper, radius: 28, line: 4).padding(.horizontal, 44)
@@ -595,7 +603,7 @@ private struct SiegeResult: View {
             }
             if let c = p.champ { Text(p.spare ? T("Thêm \(WarTune.unlock[Champ.all[c].grade.rawValue]) mảnh \(Champ.all[c].name)", "+\(WarTune.unlock[Champ.all[c].grade.rawValue]) \(Champ.all[c].name) shards") : T("\(Champ.all[c].name) gia nhập Sảnh Chiến Binh!", "\(Champ.all[c].name) joins your warriors!")).font(Theme.title(17)) }
             if p.tickets > 0 || p.rush > 0 { Text([p.tickets > 0 ? T("\(p.tickets) lượt chiêu mộ", "\(p.tickets) recruits") : "", p.rush > 0 ? T("\(p.rush) phiếu tăng tốc 5 phút", "\(p.rush) × 5-min speed-ups") : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(Theme.hand(16)) }
-            else { Text(T("Thua vẫn được một phần đồ.", "You still get a share of the loot.")).font(Theme.hand(15)) }
+            else { Text(siege.won ? T("Hôm nay hết phiếu từ trại cũ rồi", "No more speed-ups from old camps today") : T("Thua vẫn được một phần đồ.", "You still get a share of the loot.")).font(Theme.hand(15)) }
         }.padding(.horizontal, 10).padding(.vertical, 4).frame(maxWidth: .infinity).panel(Theme.yellow, radius: 16)
     }
     private func gain(_ icon: String, _ n: Int, _ name: String) -> some View {

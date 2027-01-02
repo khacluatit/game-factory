@@ -366,7 +366,7 @@ struct WarSave: Codable, Equatable {
         for t in stride(from: WarTune.tierMax - 1, through: 0, by: -1) { for a in 0..<3 where room > 0 { let k = min(room, ward[a][t]); g[a][t] = k; room -= k } }
         return g
     }
-    /// Phần vượt số giường là nằm Cấp Cứu: chữa đắt và lâu gấp đôi. Tính theo cả số đang nằm, chia đợt nhỏ cũng vậy.
+    /// Phần vượt số giường là nằm Cấp Cứu: chữa đắt và lâu gấp đôi. Tính theo cả số đang nằm lúc bấm chữa.
     private func load(_ g: [[Int]]) -> Double { laid == 0 ? 1 : 1 + Double(max(0, laid - beds)) / Double(laid) }
     func healPrice(_ g: [[Int]]) -> Int { Int((g.reduce(0.0) { $0 + $1.enumerated().reduce(0.0) { $0 + Double($1.element) * Self.cost($1.offset + 1) } } * WarTune.healCost * load(g)).rounded(.up)) }
     func healTime(_ g: [[Int]]) -> Double { max(1, (g.reduce(0.0) { $0 + $1.enumerated().reduce(0.0) { $0 + Double($1.element) * Self.seconds($1.offset + 1) } } * WarTune.healTime * load(g) / (1 + perk(.heal))).rounded()) }
@@ -384,12 +384,13 @@ struct WarSave: Codable, Equatable {
     // MARK: Hàng chờ và tăng tốc
 
     /// Việc nào tới giờ thì xong. Trả về những việc vừa xong.
-    @discardableResult mutating func settle(_ now: Double) -> [Job] {
+    @discardableResult mutating func settle(_ now: Double, day: Int? = nil) -> [Job] {
         // Đồng hồ máy bị vặn lùi: dời mọi mốc về theo, không ai bị khóa hàng chờ
         if now < seen - 120 {
             let back = seen - now
             gathered = min(now, gathered - back)
-            gift -= Int((back / 86400).rounded(.up)); farmDay -= Int((back / 86400).rounded(.up))
+            // Kẹp về hôm nay, không trừ bớt: vặn lùi vài phút không được nhận quà thêm lần nữa
+            gift = min(gift, day ?? Int(now / 86400)); farmDay = min(farmDay, Int(now / 86400))
             for i in jobs.indices { jobs[i].start -= back; jobs[i].end -= back }
             seen = now
         }
