@@ -14,7 +14,7 @@ struct ZombieCampApp: App {
                 .statusBarHidden()
                 .persistentSystemOverlays(.hidden)
                 .onChange(of: scenePhase) { p in
-                    if p != .active { model.pauseIfFighting(); model.raid?.hold(); model.siege?.hold(); model.town?.hold(); model.camp.sleep(); if p == .background { Sound.sleep() } } else { Sound.wake(); model.updateMusic(); if model.atHome, model.raid == nil, model.siege == nil, model.town == nil { model.camp.wake() }; model.town?.resume() }
+                    if p != .active { model.pauseIfFighting(); model.raid?.hold(); model.siege?.hold(); model.town?.hold(); model.camp.sleep(); if p == .background { Sound.sleep() } } else { Sound.wake(); model.siege?.wake(); model.updateMusic(); if model.atHome, model.raid == nil, model.siege == nil, model.town == nil { model.camp.wake() }; model.town?.resume() }
                 }
         }
     }

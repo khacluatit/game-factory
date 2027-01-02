@@ -438,6 +438,28 @@ enum Notify {
             UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "scout", content: c, trigger: q))
         }
     }
+    /// Doanh trại: báo khi việc xây xong, và khi lính luyện xong hết. Nhiều nhất hai tin mỗi lần rời game.
+    static func war(_ jobs: [Job]) {
+        let now = Date().timeIntervalSince1970
+        var list: [(String, Double, String)] = []
+        if let j = jobs.filter({ $0.rush == .build }).min(by: { $0.end < $1.end }) { list.append(("war.build", j.end, T("Xây xong rồi, vào chọn nhà kế!", "Construction finished. Pick the next building!"))) }
+        if let j = jobs.filter({ $0.rush != .build }).max(by: { $0.end < $1.end }) { list.append(("war.train", j.end, T("Lính đã sẵn sàng ra trận.", "Your soldiers are ready to march."))) }
+        list = list.filter { $0.1 > now + 120 }
+        guard !list.isEmpty else { return }
+        UNUserNotificationCenter.current().getNotificationSettings { s in
+            guard s.authorizationStatus == .authorized else { return }
+            for (id, t, text) in list {
+                let c = UNMutableNotificationContent()
+                c.title = T("Doanh trại", "War base"); c.body = text; c.sound = .default
+                UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: c, trigger: UNTimeIntervalNotificationTrigger(timeInterval: t - now, repeats: false)))
+            }
+        }
+    }
+    static func calmWar() {
+        let ids = ["war.build", "war.train"]
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ids)
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ids)
+    }
     static func cancel() {
         UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: ["scout"])
         UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["scout"])

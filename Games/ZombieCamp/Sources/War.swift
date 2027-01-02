@@ -298,11 +298,11 @@ struct WarBase: View {
 
     private var map: some View {
         GeometryReader { g in
-            let u = min(g.size.width / 3.5, g.size.height / 4.1)
+            let u = min(g.size.width / 3.5, g.size.height / 4.9)
             ZStack {
                 Image("ground_2").resizable().scaledToFill().frame(width: g.size.width, height: g.size.height).clipped()
                 ForEach(Self.spots, id: \.0) { h, x, y in
-                    HousePin(siege: siege, house: h, size: h == .hq ? u * 1.35 : u).position(x: g.size.width * x, y: g.size.height * y)
+                    HousePin(siege: siege, house: h, size: h == .hq ? u * 1.25 : u).position(x: g.size.width * x, y: g.size.height * y)
                 }
                 Button { siege.hall() } label: { Pin(art: "b_hall", name: T("Sảnh Tướng", "Warrior Hall"), level: nil, size: u) }.buttonStyle(Press()).position(x: g.size.width * 0.18, y: g.size.height * 0.53)
                 store(u).position(x: g.size.width * 0.74, y: g.size.height * 0.88)
@@ -484,9 +484,9 @@ private struct GarageBlock: View {
                 Image(uiImage: Self.image).resizable().scaledToFit().frame(height: 64).rotationEffect(.degrees(90)).frame(width: 66, height: 42)
                 VStack(alignment: .leading, spacing: -3) {
                     Text(T("Xe Lửa cấp \(s.car)", "Fire Truck level \(s.car)")).font(Theme.title(17))
-                    Text(T("Công +\(3 * (s.car - 1))%, máu +\(2 * (s.car - 1))%", "Attack +\(3 * (s.car - 1))%, health +\(2 * (s.car - 1))%")).font(Theme.hand(17))
+                    Text(T("Đánh +\(3 * (s.car - 1))% · máu +\(2 * (s.car - 1))%", "Hit +\(3 * (s.car - 1))% · HP +\(2 * (s.car - 1))%")).font(Theme.hand(17))
                 }.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, alignment: .leading)
-                Act(title: need(b) ?? T("Lên cấp \(s.car + 1)", "To level \(s.car + 1)"), costs: b == .full ? [] : [("gear", c, s.scrap)], on: b == nil) { siege.buy(.car) }.frame(width: 138)
+                Act(title: need(b) ?? T("Lên cấp \(s.car + 1)", "To level \(s.car + 1)"), costs: b == .full ? [] : [("gear", c, s.scrap)], on: b == nil) { siege.buy(.car) }.frame(width: 118)
             }
             HStack(spacing: 7) { ForEach(CarPart.allCases, id: \.self) { part($0) } }
         }.padding(10).panel(radius: 16, line: 2.5)
@@ -717,7 +717,7 @@ private struct CampCard: View {
                 VStack(spacing: -4) {
                     Text(T("Trại \(siege.camp + 1): \(siege.name)", "Camp \(siege.camp + 1): \(siege.name)")).font(Theme.title(20))
                     HStack(spacing: 4) {
-                        Text(old ? T("Máy · đã hạ, còn \(Int((WarTune.again * 100).rounded()))%:", "Computer · \(Int((WarTune.again * 100).rounded()))%:") : T("Máy giữ · thưởng", "Computer · loot")).font(Theme.hand(16))
+                        Text(old ? T("Máy · đã hạ, còn \(Int((WarTune.again * 100).rounded()))%:", "Computer · \(Int((WarTune.again * 100).rounded()))%:") : T("Máy · thưởng", "Computer · loot")).font(Theme.hand(16))
                         Image(decorative: "k_bag").resizable().scaledToFit().frame(width: 18, height: 18); Text("\(gift.supply)").font(Theme.title(15))
                         Image(decorative: "gear").resizable().scaledToFit().frame(width: 18, height: 18); Text("\(gift.scrap)").font(Theme.title(15))
                         if gift.gems > 0 { Image(decorative: "gem").resizable().scaledToFit().frame(width: 18, height: 18); Text("\(gift.gems)").font(Theme.title(15)) }

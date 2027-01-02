@@ -127,6 +127,8 @@ final class SiegeModel: ObservableObject {
         keep()
         Sound.play(sound); Sound.tapHaptic()
         finished(save.settle(now))
+        // Việc đầu tiên phải chờ lâu thì mới hỏi có muốn được báo không
+        if shot == nil, save.jobs.contains(where: { $0.left(now) > 600 }), !UserDefaults.standard.bool(forKey: "war.asked") { UserDefaults.standard.set(true, forKey: "war.asked"); Notify.ask {} }
         return true
     }
     func buy(_ i: WarItem) { let t = now; act("upgrade") { $0.upgrade(i, now: t) } }
@@ -255,9 +257,14 @@ final class SiegeModel: ObservableObject {
         }
     }
     /// Rời app giữa trận thì tạm dừng; trận đã ngã ngũ thì hiện luôn kết quả.
-    func hold() { guard stage == .war, shot == nil else { return }; if war?.result != nil { finish() } else { paused = true } }
+    func hold() {
+        guard shot == nil else { return }
+        Notify.calmWar(); Notify.war(save.jobs)
+        guard stage == .war else { return }
+        if war?.result != nil { finish() } else { paused = true } }
     func back() { let was = stage; settle(.pick); calm(was) }
-    func quit() { gone = true; war = nil; robot?.invalidate(); Sound.ambient(); leave() }
+    func wake() { guard shot == nil else { return }; Notify.calmWar(); breathe() }
+    func quit() { gone = true; if shot == nil { Notify.calmWar(); Notify.war(save.jobs) }; war = nil; robot?.invalidate(); Sound.ambient(); leave() }
 
     func tick(_ raw: Double) {
         guard stage == .war, !paused, shot != "siege_red", let w = war else { return }
