@@ -100,7 +100,7 @@ do {
 
 struct Life {
     /// Ngày hạ từng trại; số đo cuối mỗi ngày.
-    var at: [Double] = [], days: [(beaten: Int, hq: Int, power: Int, tier: Int)] = []
+    var at: [Double] = [], days: [(beaten: Int, hq: Int, power: Int, tier: Int, hero: Int, supply: Int)] = []
     var fights = 0, wins = 0, lost = 0, gems = 0.0, stuck = 0, wait = 0.0, idle = 0
     /// Ngày đầu: số việc làm được trong 30 phút đầu, và giây chờ dài nhất lúc không còn gì để làm.
     var first = 0
@@ -157,7 +157,7 @@ func live(_ h: Hand, days: Int, slots: [Double] = [8, 12.5, 18, 21.5], len: Doub
                 if d == 0, i == 0 { o.first = s.beaten }
             }
         }
-        o.days.append((s.beaten, s.hq, s.strength, Arm.allCases.map { s.tier($0) }.min()!))
+        o.days.append((s.beaten, s.hq, s.strength, Arm.allCases.map { s.tier($0) }.min()!, s.champs.reduce(0) { $0 + $1.level } / 9, s.supply))
     }
     return o
 }
@@ -167,7 +167,7 @@ struct Crowd {
     init(_ h: Hand, days: Int, slots: [Double] = [8, 12.5, 18, 21.5], len: Double = 20, buy: Int = 0, builders: Int = 1, n: Int = 5) { lives = (1...n).map { live(h, days: days, slots: slots, len: len, buy: buy, builders: builders, seed: UInt64($0)) } }
     func show(_ name: String) {
         let marks = [0, 1, 2, 4, 6, 9, 13, 20, 29].filter { $0 < lives[0].days.count }
-        print("\(name): " + marks.map { d in let x = lives.map { $0.days[d] }; return "N\(d + 1) trai \(Int(mid(x.map { Double($0.beaten) }))) nha \(Int(mid(x.map { Double($0.hq) }))) bac \(Int(mid(x.map { Double($0.tier) }))) suc \(Int(mid(x.map { Double($0.power) })))" }.joined(separator: " | ") + " || tran/ngay \(two(mid(lives.map { Double($0.fights) / Double($0.days.count) }))), thang \(Int(mid(lives.map { 100 * Double($0.wins) / Double(max(1, $0.fights)) })))%, mat linh \(Int(mid(lives.map { Double($0.lost) }))), thua lien mot trai \(Int(mid(lives.map { Double($0.stuck) }))), 20 phut dau ha \(Int(mid(lives.map { Double($0.first) }))), Tinh Thach dung \(Int(mid(lives.map { $0.gems })))")
+        print("\(name): " + marks.map { d in let x = lives.map { $0.days[d] }; return "N\(d + 1) trai \(Int(mid(x.map { Double($0.beaten) }))) nha \(Int(mid(x.map { Double($0.hq) }))) bac \(Int(mid(x.map { Double($0.tier) }))) suc \(Int(mid(x.map { Double($0.power) }))) tuong \(Int(mid(x.map { Double($0.hero) }))) du \(Int(mid(x.map { Double($0.supply) })))" }.joined(separator: " | ") + " || tran/ngay \(two(mid(lives.map { Double($0.fights) / Double($0.days.count) }))), thang \(Int(mid(lives.map { 100 * Double($0.wins) / Double(max(1, $0.fights)) })))%, mat linh \(Int(mid(lives.map { Double($0.lost) }))), thua lien mot trai \(Int(mid(lives.map { Double($0.stuck) }))), 20 phut dau ha \(Int(mid(lives.map { Double($0.first) }))), Tinh Thach dung \(Int(mid(lives.map { $0.gems })))")
     }
     func beaten(_ day: Int) -> Double { mid(lives.map { Double($0.days[day - 1].beaten) }) }
     func power(_ day: Int) -> Double { mid(lives.map { Double($0.days[day - 1].power) }) }
