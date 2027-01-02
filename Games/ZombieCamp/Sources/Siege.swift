@@ -100,7 +100,7 @@ final class SiegeModel: ObservableObject {
     /// Rời trận hoặc màn kết quả: vừa thắng thì trỏ sẵn sang trại kế.
     private func settle(_ to: Stage) { if stage == .over, won { camp = save.front }; paused = false; stage = to; breathe() }
     func army() { let was = stage; settle(.up); if shot == nil, was == .over { Sound.music(.night, volume: 0.3) } }
-    func next() { camp = save.front; start() }
+    func next() { if !save.finished { camp = save.front }; start() }
 
     /// war_loop: máy tự đánh, tự nâng, tự đánh tiếp để bắt lỗi văng.
     private func robotStep() {
@@ -181,7 +181,7 @@ final class SiegeModel: ObservableObject {
         case .edge: return T("Giữ cách chọn đội này.", "Keep picking squads this way.")
         case .dodge: return T("Cứ nhìn đất đỏ mà rút.", "Keep watching for red ground.")
         case .pot: return T("Lần sau vẫn bắn vào lúc đó.", "Fire at that moment again.")
-        case .light, .together: return T("Giữ đội hình này, đánh trại kế.", "Keep this lineup for the next camp.")
+        case .light, .together: return save.finished ? T("Giữ đội hình này.", "Keep this lineup.") : T("Giữ đội hình này, đánh trại kế.", "Keep this lineup for the next camp.")
         }
     }
     /// Rời app giữa trận thì tạm dừng; trận đã ngã ngũ thì hiện luôn kết quả.

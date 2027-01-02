@@ -185,7 +185,7 @@ do {
         let x = try! JSONDecoder().decode(WarSave.self, from: Data(bad.utf8))
         check(x.leads == [1, 0, 2] && x.tiers == [1, 1, 1] && x.parts == [0, 0, 0] && x.laid == [0, 0, 0] && x.beaten == 0 && x.car == 1 && x.supply == 0 && x.strength == 1000, "ban luu hong van mo duoc, ve muc dau")
         var top = WarSave(); top.beaten = WarTune.camps - 1; top.supply = 9_999_999; top.scrap = 9_999_999
-        for l in top.leads { top.badges[l] = 150 }
+        for l in top.leads { top.badges[l] = WarTune.badge * (WarTune.camps - 1) }
         while let i = top.items.first(where: { top.block($0) == nil }) { top.upgrade(i) }
         let n = (1...60).filter { k in let w = top.war(WarTune.camps - 1, seed: UInt64(k)); var p = WarPilot(seed: UInt64(k)); p.miss = 0.3; while w.result == nil { p.think(w, 0.05); w.step(0.05); _ = w.drain() }; return w.result! }.count
         print("trai cuoi, nang het, nguoi thuong: thang \(n * 100 / 60)%, suc \(top.strength) / can \(top.need(WarTune.camps - 1))")

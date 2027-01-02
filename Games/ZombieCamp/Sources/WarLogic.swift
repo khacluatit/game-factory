@@ -95,7 +95,7 @@ struct WarSave: Codable, Equatable {
         if tiers.count != 3 { tiers = [1, 1, 1] }
         if parts.count != 3 { parts = [0, 0, 0] }
         if laid.count != 3 { laid = [0, 0, 0] }
-        tiers = tiers.map { min(WarTune.tierMax, max(1, $0)) }; parts = parts.map { min(WarTune.partMax, max(0, $0)) }; laid = laid.map { max(0, $0) }
+        tiers = tiers.map { min(WarTune.tierMax, max(1, $0)) }; parts = parts.map { min(WarTune.partMax, max(0, $0)) }; laid = laid.map { min(WarTune.men * WarTune.graveLimit * 1.5, max(0, $0)) }
         car = min(WarTune.carMax, max(1, car)); beaten = min(WarTune.camps, max(0, beaten)); cracks = max(0, cracks); supply = max(0, supply); scrap = max(0, scrap)
         for (k, f) in heroes { heroes[k]!.level = min(WarTune.heroMax, max(1, f.level)); heroes[k]!.star = min(5, max(0, f.star)) }
     }
@@ -199,7 +199,9 @@ struct WarSave: Codable, Equatable {
         return true
     }
     /// Thưởng nếu thắng trại này lúc này, để hiện trước trận.
-    func prize(_ camp: Int) -> WarPrize { var p = Self.pay(camp, camp >= beaten ? 1 : WarTune.again); if camp >= beaten { p.badge = WarTune.badge }; return p }
+    func prize(_ camp: Int) -> WarPrize { var p = Self.pay(camp, camp >= beaten ? 1 : WarTune.again); if camp >= beaten { p.badge = Self.badge(camp) }; return p }
+    /// Trại cuối cho thêm một Huy Hiệu, vừa đủ để lên ba sao khi hạ hết.
+    private static func badge(_ camp: Int) -> Int { WarTune.badge + (camp == WarTune.camps - 1 ? 1 : 0) }
     private static func pay(_ camp: Int, _ part: Double) -> WarPrize {
         WarPrize(supply: Int((WarTune.supplyBase * pow(WarTune.supplyGrow, Double(camp)) * part).rounded()),
                  scrap: Int((WarTune.scrapBase * pow(WarTune.scrapGrow, Double(camp)) * part).rounded()))
@@ -212,7 +214,7 @@ struct WarSave: Codable, Equatable {
         let part = first ? 1 : won ? WarTune.again : WarTune.lossLeast + (WarTune.lossMost - WarTune.lossLeast) * (1 - w.hold)
         var p = Self.pay(camp, part)
         if !won, camp >= beaten { cracks += 1 }
-        if first { cracks = 0; p.badge = WarTune.badge; beaten = camp + 1; for l in leads { badges[l, default: 0] += p.badge } }
+        if first { cracks = 0; p.badge = Self.badge(camp); beaten = camp + 1; for l in leads { badges[l, default: 0] += p.badge } }
         supply += p.supply
         scrap += p.scrap
         if camp >= WarTune.gentle {
