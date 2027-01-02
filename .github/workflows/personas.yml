@@ -2,7 +2,7 @@
 name: Personas
 on:
   push:
-    paths: ["Games/**/Tests/personas/**", "Games/**/Tests/camp/**", "Games/**/camp.json", "Games/**/QuestLogic.swift", "Games/**/NightLogic.swift", "Games/**/Tests/night/**", "Games/**/Tests/world/**", "Games/**/WorldLogic.swift", "Games/**/RaidLogic.swift", "Games/**/SiegeLogic.swift", "Games/**/Tests/siege/**", "Games/**/TownLogic.swift", "Games/**/Tests/town/**", "Games/**/phonui.bin", ".github/workflows/personas.yml"]
+    paths: ["Games/**/Tests/personas/**", "Games/**/Tests/camp/**", "Games/**/camp.json", "Games/**/QuestLogic.swift", "Games/**/NightLogic.swift", "Games/**/Tests/night/**", "Games/**/Tests/world/**", "Games/**/WorldLogic.swift", "Games/**/RaidLogic.swift", "Games/**/SiegeLogic.swift", "Games/**/Tests/siege/**", "Games/**/TownLogic.swift", "Games/**/Tests/town/**", "Games/**/Tests/routes/**", "Games/**/phonui.bin", ".github/workflows/personas.yml"]
 permissions:
   contents: read
 jobs:
@@ -79,3 +79,14 @@ jobs:
           swiftc -O Sources/TownLogic.swift Tests/town/main.swift -o /tmp/t 2>&1 | tee /tmp/b.log || { echo "::error::$(grep error: /tmp/b.log | head -12 | tr '\n' '|')"; exit 1; }
           /tmp/t Resources/phonui.bin | tee /tmp/o.log || { echo "::error::$(grep SAI /tmp/o.log | tr '\n' '~')"; exit 1; }
           echo "::notice title=town::$(cat /tmp/o.log | tr '\n' '~')"
+  routes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Routes
+        run: |
+          set -o pipefail
+          cd Games/ZombieCamp
+          swiftc -O Sources/GameLogic.swift Sources/WorldLogic.swift Sources/RaidLogic.swift Tests/routes/main.swift -o /tmp/r 2>&1 | tee /tmp/b.log || { echo "::error::$(grep error: /tmp/b.log | head -12 | tr '\n' '|')"; exit 1; }
+          /tmp/r | tee /tmp/o.log || { echo "::error::$(grep SAI /tmp/o.log | tr '\n' '~')"; exit 1; }
