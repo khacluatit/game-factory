@@ -77,7 +77,7 @@ final class SiegeModel: ObservableObject {
         switch why {
         case .countered: return T("Đội hình bị khắc chế.", "Your squads were countered.")
         case .burned: return T("Đội hình ở lại khi đòn lớn tới.", "Your squads stayed in for the big hit.")
-        case .dull: return (war?.report.marks.contains { $0.kind == .sharp } ?? false) ? T("Bỏ lỡ nhiều lần địch hở sườn.", "You let too many open flanks go by.") : T("Nồi áp suất chưa trúng lúc địch hở sườn.", "The pressure pot missed their open flank.")
+        case .dull: return (war?.report.marks.contains { $0.kind == .sharp } ?? false) ? T("Còn bỏ lỡ lúc địch hở sườn.", "You let some open flanks go by.") : T("Nồi áp suất chưa trúng lúc địch hở sườn.", "The pressure pot missed their open flank.")
         case .crowded: return T("Lực lượng giữ trại còn quá đông.", "Too many defenders were left.")
         case .edge: return T("Bạn thắng nhờ khắc chế đúng.", "You won by picking the right counters.")
         case .dodge: return T("Bạn rút quân đúng thời điểm.", "You pulled out at the right time.")
@@ -472,7 +472,7 @@ private struct SiegeResult: View {
                     HStack { Text(T("Thương nặng, nghỉ hết trận", "Heavily wounded, resting")).font(Theme.hand(17)); Spacer(); Text("\(Int(r.grave.rounded()))").font(Theme.title(16)).monospacedDigit().foregroundColor(Theme.danger) }
                 }.padding(.horizontal, 14).padding(.vertical, 8).panel(radius: 16)
                 VStack(spacing: 2) {
-                    lane(T("Nồi trúng \(count(r, .sharp))/\(count(r, .sharp) + count(r, .blunt))", "Pot \(count(r, .sharp))/\(count(r, .sharp) + count(r, .blunt))"), r, [(.sharp, Theme.yellow), (.blunt, Color(white: 0.7))])
+                    lane(count(r, .sharp) + count(r, .blunt) == 0 ? T("Chưa bắn nồi", "No pot fired") : T("Nồi trúng \(count(r, .sharp))/\(count(r, .sharp) + count(r, .blunt))", "Pot \(count(r, .sharp))/\(count(r, .sharp) + count(r, .blunt))"), r, [(.sharp, Theme.yellow), (.blunt, Color(white: 0.7))])
                     lane(T("Né đòn \(count(r, .dodged))", "Dodged \(count(r, .dodged))"), r, [(.dodged, good)])
                     lane(T("Dính đòn \(count(r, .burned))", "Hit \(count(r, .burned))"), r, [(.burned, Theme.danger)])
                     lane(T("Hạ đội \(count(r, .fell))", "Felled \(count(r, .fell))"), r, [(.fell, Theme.flame)])
