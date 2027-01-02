@@ -103,23 +103,21 @@ struct WarHome: View {
 
     var body: some View {
         let s = siege.save
-        return ZStack {
-            VStack(spacing: shortScreen ? 8 : 12) {
-                HStack(spacing: 8) {
-                    Text(T("Đánh căn cứ", "Base attack")).font(Theme.title(25)).lineLimit(1).minimumScaleFactor(0.7)
-                    Spacer(minLength: 4)
-                    TopButton(title: "?", width: 44) { Sound.play("ui_open"); guide = true }.accessibilityLabel(T("Cách chơi", "How to play"))
-                    TopButton(title: T("Về trại", "Camp")) { Sound.play("ui_close"); siege.quit() }
-                }
-                Stocks(save: s)
-                CampCard(siege: siege)
-                if s.mendCost > 0 { ward(s) }
-                army(s)
-                BigButton(title: T("Đánh trại \(siege.camp + 1)", "Attack camp \(siege.camp + 1)"), height: shortScreen ? 54 : 64) { siege.start() }.padding(.bottom, 10)
+        return VStack(spacing: shortScreen ? 8 : 12) {
+            HStack(spacing: 8) {
+                Text(T("Đánh căn cứ", "Base attack")).font(Theme.title(25)).lineLimit(1).minimumScaleFactor(0.7)
+                Spacer(minLength: 4)
+                TopButton(title: "?", width: 44) { Sound.play("ui_open"); guide = true }.accessibilityLabel(T("Cách chơi", "How to play"))
+                TopButton(title: T("Về trại", "Camp")) { Sound.play("ui_close"); siege.quit() }
             }
-            .padding(.horizontal, 16).padding(.top, 8).background(Theme.sand.ignoresSafeArea())
-            if guide { WarGuide { guide = false }.transition(.opacity) }
+            Stocks(save: s)
+            CampCard(siege: siege)
+            if s.mendCost > 0 { ward(s) }
+            army(s)
+            BigButton(title: T("Đánh trại \(siege.camp + 1)", "Attack camp \(siege.camp + 1)"), height: shortScreen ? 54 : 64) { siege.start() }.padding(.bottom, 10)
         }
+        .padding(.horizontal, 16).padding(.top, 8).background(Theme.sand.ignoresSafeArea())
+        .overlay { if guide { WarGuide { guide = false }.transition(.opacity) } }
         .animation(.easeInOut(duration: 0.2), value: guide)
         .onReceive(beat) { _ in siege.breathe() }
         // Người mới: cách chơi tự mở một lần trước trận đầu
@@ -209,7 +207,7 @@ private struct CampCard: View {
                     }.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 5)
                 }
             }
-            .frame(minHeight: 110, maxHeight: 330).clipShape(SketchRect(radius: 14)).overlay(SketchRect(radius: 14).stroke(Theme.ink, lineWidth: 2))
+            .frame(minHeight: 110, maxHeight: .infinity).clipShape(SketchRect(radius: 14)).overlay(SketchRect(radius: 14).stroke(Theme.ink, lineWidth: 2))
             .accessibilityElement(children: .ignore).accessibilityLabel(T("Ba đội giữ trại, lần lượt: ", "Three defending squads in order: ") + guards.map { $0.name }.joined(separator: ", "))
             HStack(spacing: 8) {
                 side(T("Sức mình", "You"), siege.save.strength, Theme.ink)
@@ -328,7 +326,7 @@ private struct UpButton: View {
                     VStack(spacing: -2) { Text(title).font(Theme.title(16)).lineLimit(1).minimumScaleFactor(0.8); Text(effect).font(Theme.hand(16)).lineLimit(1).minimumScaleFactor(0.85); price }.padding(.horizontal, 6)
                 }
             }
-            .frame(maxWidth: .infinity).frame(height: wide ? 50 : 66)
+            .frame(maxWidth: .infinity).frame(height: (wide ? 50 : 66) + (shortScreen ? 0 : 10))
             .panel(b == nil ? Theme.yellow : b == .full ? Theme.grass : Color(white: 0.9), radius: 14, line: b == nil ? 3.5 : 2).contentShape(Rectangle())
         }.buttonStyle(Press()).disabled(b == .full)
     }
@@ -365,7 +363,7 @@ private struct HeroCard: View {
         let s = siege.save, f = s.lead(arm), l = f.look, now = s.might(l)
         return VStack(spacing: 5) {
             HStack(spacing: 10) {
-                Image(RaidArt.person(l)).resizable().scaledToFit().frame(width: 50, height: shortScreen ? 48 : 62)
+                Image(RaidArt.person(l)).resizable().scaledToFit().frame(width: shortScreen ? 50 : 66, height: shortScreen ? 48 : 80)
                 VStack(alignment: .leading, spacing: -3) {
                     Text(RaidText.name(l)).font(Theme.title(18))
                     Text(T("Cấp \(f.level) · dẫn \(arm.name)", "Level \(f.level) · leads \(arm.name)")).font(Theme.hand(16))
@@ -392,7 +390,7 @@ private struct ArmCard: View {
         let more = Int(((SiegeRule.attack(tier: n + 1, car: 1) / SiegeRule.attack(tier: n, car: 1) - 1) * 100).rounded())
         return VStack(spacing: 5) {
             HStack(spacing: 10) {
-                ArmIcon(arm: arm, size: shortScreen ? 50 : 62)
+                ArmIcon(arm: arm, size: shortScreen ? 50 : 80)
                 VStack(alignment: .leading, spacing: -2) {
                     HStack(spacing: 6) { Text(arm.name).font(Theme.title(18)); Text(T("bậc \(n)/\(WarTune.tierMax)", "tier \(n)/\(WarTune.tierMax)")).font(Theme.title(15)).opacity(0.75) }
                     Text(T("Khắc chế \(arm.prey.name)", "Beats \(arm.prey.name)")).font(Theme.hand(16))
@@ -414,7 +412,7 @@ private struct CarCard: View {
         let hit = { (c: Int) in Int((100 * SiegeRule.attack(tier: 1, car: c)).rounded()) }, hp = { (c: Int) in Int((10 * SiegeRule.health(tier: 1, car: c)).rounded()) }
         return VStack(spacing: 4) {
             HStack(spacing: 12) {
-                Image(uiImage: Self.image).resizable().scaledToFit().rotationEffect(.degrees(90)).frame(width: 74, height: shortScreen ? 44 : 50)
+                Image(uiImage: Self.image).resizable().scaledToFit().frame(height: 72).rotationEffect(.degrees(90)).frame(width: 76, height: 48)
                 VStack(alignment: .leading, spacing: -3) {
                     Text(T("Xe Lửa cấp \(s.car)/\(WarTune.carMax)", "Fire Truck level \(s.car)/\(WarTune.carMax)")).font(Theme.title(18))
                     Text(T("Xe lên cấp thì cả ba đội mạnh lên", "Each level boosts all three squads")).font(Theme.hand(16))
@@ -435,7 +433,7 @@ private struct PartCard: View {
         let does = [T("Bắn đau hơn", "Shots hurt more"), T("Đi nhanh hơn", "Drives faster"), T("Chở thêm lính", "Carries more")][part.rawValue]
         let turn = part == .bed ? T("\(Int(s.men.rounded())) → \(Int(a.men.rounded())) lính", "\(Int(s.men.rounded())) → \(Int(a.men.rounded())) men") : "+\(s.gain(part))% → +\(a.gain(part))%"
         return HStack(spacing: 8) {
-            if part == .bed { ArmIcon(arm: .pot, size: 40) } else { Image(part == .pot ? "k_fire" : "k_swift").resizable().scaledToFit().frame(width: 40, height: 40) }
+            if part == .bed { ArmIcon(arm: .pot, size: 40) } else { Image(part == .pot ? "k_fire" : "gear").resizable().scaledToFit().frame(width: 40, height: 40) }
             VStack(alignment: .leading, spacing: -3) {
                 Text(name).font(Theme.title(17))
                 Text(does).font(Theme.hand(16))
