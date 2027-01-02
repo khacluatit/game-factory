@@ -516,7 +516,7 @@ final class GameModel: ObservableObject {
         if name == nil { Sound.music(.night, volume: 0.3) }
     }
 
-    /// Đánh căn cứ trên bản đồ (bản thử).
+    /// Đánh căn cứ trên bản đồ, nhận thưởng, nâng quân.
     @Published private(set) var siege: SiegeModel?
     func openSiege(shot name: String? = nil) {
         camp.panel = nil
@@ -539,7 +539,7 @@ final class GameModel: ObservableObject {
 
     private func setShot(_ name: String) {
         if name.hasPrefix("town") { openTown(shot: name); return }
-        if name.hasPrefix("siege") { openSiege(shot: name); return }
+        if name.hasPrefix("siege") || name.hasPrefix("war_") { openSiege(shot: name); return }
         if name.hasPrefix("raid") { openRaid(shot: name); return }
         if ["home", "settings", "camp0", "camp", "place", "fire", "people", "daily", "map", "stage", "away", "scout", "back", "mystery", "camp_night", "board", "book", "chapter", "talk", "radio", "night", "tree", "cook", "album"].contains(name) || name.hasPrefix("ftu") { return }
         stage = name == "sizes" || name == "fx" || name == "loot" || name == "prep" ? 0 : 7
