@@ -51,7 +51,7 @@ final class SiegeModel: ObservableObject {
     init(shot: String? = nil, leave: @escaping () -> Void) {
         self.shot = shot
         self.leave = leave
-        save = shot == nil ? WarStore.load() : shot == "war_loop" || shot == "war_first" || shot?.hasPrefix("siege") == true ? WarSave() : .sample(now)
+        save = shot == nil ? WarStore.load() : shot == "war_loop" || shot == "war_first" || shot?.hasPrefix("siege") == true ? WarSave() : .sample(Date().timeIntervalSince1970)
         breathe()
         camp = save.front
         guard let s = shot else { return }
