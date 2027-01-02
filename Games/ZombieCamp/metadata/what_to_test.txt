@@ -1,3 +1,19 @@
+Bản 0.9.0: doanh trại. Lính, nhà, tướng và thời gian chờ làm theo kiểu game chiến thuật quen thuộc.
+
+Vào Trại > Cài đặt > "Thử đánh căn cứ".
+
+- Ba trại lính: luyện từng đợt, chờ giờ, lính ra đúng bậc của trại. Cứ ba cấp trại mở một bậc. Lính cũ nâng bậc được.
+- Lửa Trại Trung Tâm chặn cấp mọi nhà. Mỗi lúc một đội thợ xây.
+- Tăng tốc: nhờ trại bạn (máy) giúp, Phiếu Tăng Tốc, hoặc Tinh Thạch Lửa. Xây còn dưới một phút thì miễn phí.
+- Thương binh vào Trạm Xá, tràn sang Cấp Cứu. Đầy cả hai thì mất lính.
+- Chín tướng chiến binh hạng S, A, B: lên cấp, lên sao, chiêu mộ. Đủ ba tướng cùng đội thì mạnh thêm 15%.
+- 30 trại máy để đánh. Tiến độ bản trước được chuyển sang.
+
+Nhờ bạn để ý:
+1. Luyện lính, chờ và tăng tốc có giống cảm giác game bạn hay chơi không? Chỗ nào chưa giống?
+2. Chờ có quá lâu hay quá nhanh không, ở cấp nhà số mấy?
+3. Tướng có ra dáng chiến binh chưa?
+
 Bản 0.8.11: đánh căn cứ nay có thưởng và nâng được quân.
 
 - Vào Trại > Cài đặt > "Thử đánh căn cứ".

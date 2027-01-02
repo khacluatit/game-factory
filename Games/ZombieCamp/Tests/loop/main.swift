@@ -52,7 +52,7 @@ do {
     check(cost > 0 && !r.finish(r.jobs[0].work, now: 2000), "thieu Tinh Thach thi khong xong ngay"); r.gems = cost; check(r.finish(r.jobs[0].work, now: 2000) && r.gems == 0, "du thi xong, tru dung")
 
     var h = WarSave(); h.supply = 100_000; h.ward[0][0] = h.beds + 20
-    let over = h.healPrice(h.pick(h.laid)), fit = h.healPrice(h.pick(h.beds)); check(Double(over) / Double(h.laid) > Double(fit) / Double(h.beds) * 1.1, "tran sang Cap Cuu thi chua dat hon")
+    let over = h.healPrice(h.pick(h.laid)), n0 = h.laid; h.ward[0][0] = h.beds; let fit = h.healPrice(h.pick(h.beds)); h.ward[0][0] = n0; check(Double(over) / Double(h.laid) > Double(fit) / Double(h.beds) * 1.1, "tran sang Cap Cuu thi chua dat hon")
     let m = h.men(.pot), q = h.laid; check(h.heal(q, now: 0) && h.laid == 0 && !h.heal(1, now: 0), "chua mot dot mot luc"); h.settle(1e9); check(h.men(.pot) == m + q, "chua xong ve lai doi")
     var g = WarSave(); g.supply = 0; g.ward[1][2] = 50; check(g.healable == 0 && !g.heal(10, now: 0), "het Tiep Te thi khong chua duoc")
 
