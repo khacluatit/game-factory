@@ -32,11 +32,11 @@ enum Sound {
     private static var lastTime: [String: TimeInterval] = [:]
     private static var ready = false
     /// Tiếng báo nguy được chen ngang khi đã đủ 8 tiếng.
-    private static let urgent: Set<String> = ["fire_hurt", "collapse", "fire_burst", "lose", "unlock", "ko", "upgrade", "star3", "chest", "bosswarn", "bossslam", "skill"]
+    private static let urgent: Set<String> = ["fire_hurt", "collapse", "fire_burst", "lose", "unlock", "ko", "upgrade", "star3", "chest", "bosswarn", "bossslam", "skill", "hero_cut", "pot_boom", "war_cheer", "build_done", "summon", "reveal"]
     /// Nhạc hiệu đúng tông với nhạc nền nên không đổi cao độ.
-    private static let tuned: Set<String> = ["reward", "star1", "star2", "star3", "unlock", "upgrade", "task", "lose", "gem", "dawn", "chest", "cheer", "radio"]
+    private static let tuned: Set<String> = ["reward", "star1", "star2", "star3", "unlock", "upgrade", "task", "lose", "gem", "dawn", "chest", "cheer", "radio", "summon", "reveal"]
     /// Khoảnh khắc lớn: nhạc nền nhỏ lại chừng này giây.
-    private static let big: [String: Double] = ["unlock": 1.4, "upgrade": 1.6, "star3": 1.6, "chest": 1.8, "lose": 2, "collapse": 0.8, "fire_burst": 1.2, "radio": 2.5]
+    private static let big: [String: Double] = ["unlock": 1.4, "upgrade": 1.6, "star3": 1.6, "chest": 1.8, "lose": 2, "collapse": 0.8, "fire_burst": 1.2, "radio": 2.5, "hero_cut": 0.8, "war_cheer": 1.6, "summon": 1.2, "reveal": 1.8]
     /// Mức chung của tiếng động so với nhạc.
     private static let level: Float = 0.85
 
@@ -186,7 +186,7 @@ enum Sound {
     }
 
     private static var loops: [String: Loop] = [:]
-    private static let lengths: [String: Double] = ["m_night": 41.143, "m_camp": 60, "m_battle": 43.52, "amb_fire": 12.5, "amb_night": 16.5, "amb_day": 16.5, "amb_woods": 16.5]
+    private static let lengths: [String: Double] = ["m_night": 41.143, "m_camp": 60, "m_battle": 43.52, "amb_fire": 12.5, "amb_night": 16.5, "amb_day": 16.5, "amb_woods": 16.5, "amb_base": 18, "amb_fight": 12]
     private static var track: Track?
     private static var trackVolume: Float = 0
     private static var ambience: [String: Float] = [:]
@@ -217,9 +217,9 @@ enum Sound {
     }
 
     /// Âm lượng từng lớp tiếng nền, 0 là tắt.
-    static func ambient(fire: Float = 0, night: Float = 0, day: Float = 0, woods: Float = 0, over: Double = 1.5) {
+    static func ambient(fire: Float = 0, night: Float = 0, day: Float = 0, woods: Float = 0, base: Float = 0, fight: Float = 0, over: Double = 1.5) {
         prepare()
-        ambience = ["amb_fire": fire, "amb_night": night, "amb_day": day, "amb_woods": woods]
+        ambience = ["amb_fire": fire, "amb_night": night, "amb_day": day, "amb_woods": woods, "amb_base": base, "amb_fight": fight]
         refresh(over: over)
     }
 

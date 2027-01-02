@@ -892,6 +892,7 @@ struct SettingsSheet: View {
     @State private var suit = Ink3D.suit
     var body: some View {
         Sheet(title: T("Cài đặt", "Settings"), close: { model.panel = nil }) {
+            BigButton(title: T("Tiếng Việt · Switch to English", "English · Đổi sang tiếng Việt"), fill: Theme.sky, height: 54, size: 20) { Lang.flip() }
             BigButton(title: musicOff ? T("Nhạc: Tắt", "Music: Off") : T("Nhạc: Bật", "Music: On"), fill: Theme.white, height: 54, size: 21) {
                 musicOff.toggle()
                 Sound.musicOff = musicOff

@@ -18,10 +18,13 @@ enum Theme {
 /// Máy thấp như iPhone SE.
 @MainActor let shortScreen = UIScreen.main.bounds.height < 700
 
-/// Tiếng Việt khi máy dùng tiếng Việt, còn lại tiếng Anh.
-func T(_ vi: String, _ en: String) -> String {
-    (Bundle.main.preferredLocalizations.first ?? "en").hasPrefix("vi") ? vi : en
+/// Tiếng Việt khi máy dùng tiếng Việt, còn lại tiếng Anh; người chơi đổi được trong Cài đặt của game.
+enum Lang {
+    static let key = "lang"
+    private(set) static var vi = (UserDefaults.standard.string(forKey: key) ?? Bundle.main.preferredLocalizations.first ?? "en").hasPrefix("vi")
+    static func flip() { vi.toggle(); UserDefaults.standard.set(vi ? "vi" : "en", forKey: key) }
 }
+func T(_ vi: String, _ en: String) -> String { Lang.vi ? vi : en }
 
 /// Khung chữ nhật bo góc với nét hơi run như vẽ tay.
 struct SketchRect: Shape {

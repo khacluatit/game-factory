@@ -38,6 +38,8 @@ extension View { func stayAwake(_ on: Bool) -> some View { modifier(StayAwake(on
 struct RootView: View {
     @EnvironmentObject var model: GameModel
     @EnvironmentObject var camp: CampModel
+    /// Đổi ngôn ngữ thì dựng lại toàn bộ chữ.
+    @AppStorage(Lang.key) private var lang = ""
 
     var body: some View {
         ZStack {
@@ -69,6 +71,7 @@ struct RootView: View {
         .animation(.easeInOut(duration: 0.2), value: model.siege == nil)
         .animation(.easeInOut(duration: 0.2), value: model.town == nil)
         .animation(.easeInOut(duration: 0.2), value: camp.map)
+        .id(lang)
     }
 }
 

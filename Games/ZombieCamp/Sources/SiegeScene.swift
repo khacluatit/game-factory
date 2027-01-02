@@ -1,7 +1,7 @@
 import SpriteKit
 import UIKit
 
-/// Xe và lính vẽ bằng mã theo nét sổ tay, dùng tạm tới khi có tranh.
+/// Hình xe, lính cắt từ bảng dựng 3D, và vài hình vẽ bằng mã.
 enum SiegeArt {
     private static var cache: [String: SKTexture] = [:]
     private static func draw(_ name: String, _ w: CGFloat, _ h: CGFloat, _ body: (CGContext) -> Void) -> SKTexture {
@@ -12,70 +12,22 @@ enum SiegeArt {
         cache[name] = t
         return t
     }
-    private static func box(_ r: CGRect, _ c: CGFloat, _ fill: UIColor, line: CGFloat = 2.6) {
-        let p = UIBezierPath(roundedRect: r, cornerRadius: c)
-        fill.setFill(); p.fill()
-        Art.ink.setStroke(); p.lineWidth = line; p.stroke()
-    }
-    private static func hatch(_ r: CGRect, _ c: CGContext) {
-        c.saveGState()
-        c.clip(to: r)
-        UIColor.white.withAlphaComponent(0.3).setStroke()
-        for x in stride(from: r.minX - r.height, to: r.maxX, by: 5) {
-            let l = UIBezierPath()
-            l.move(to: CGPoint(x: x, y: r.maxY)); l.addLine(to: CGPoint(x: x + r.height, y: r.minY)); l.lineWidth = 1.2; l.stroke()
-        }
-        c.restoreGState()
-    }
     static func tint(_ a: Arm) -> UIColor {
         [UIColor(red: 0.88, green: 0.36, blue: 0.24, alpha: 1), UIColor(red: 0.26, green: 0.55, blue: 0.84, alpha: 1), UIColor(red: 0.42, green: 0.68, blue: 0.28, alpha: 1)][a.rawValue]
     }
-    /// Xe nhìn từ trên, đầu xe hướng lên. Thùng sau chở bếp lửa.
-    static func truck(_ a: Arm) -> SKTexture {
-        draw("truck\(a.rawValue)", 44, 66) { c in
-            let paint = tint(a)
-            for (x, y) in [(2.0, 10.0), (34, 10), (2, 42), (34, 42)] as [(CGFloat, CGFloat)] { box(CGRect(x: x, y: y, width: 8, height: 14), 3, UIColor(white: 0.25, alpha: 1), line: 1.6) }
-            box(CGRect(x: 7, y: 3, width: 30, height: 60), 7, paint)
-            hatch(CGRect(x: 9, y: 5, width: 26, height: 56), c)
-            box(CGRect(x: 10, y: 15, width: 24, height: 9), 3, UIColor(red: 0.72, green: 0.9, blue: 0.97, alpha: 1), line: 2)
-            box(CGRect(x: 10, y: 30, width: 24, height: 29), 3, UIColor(red: 0.56, green: 0.4, blue: 0.27, alpha: 1), line: 2)
-            // Bếp lửa trên thùng
-            let pot = UIBezierPath(ovalIn: CGRect(x: 13, y: 35, width: 18, height: 18))
-            UIColor(white: 0.35, alpha: 1).setFill(); pot.fill(); Art.ink.setStroke(); pot.lineWidth = 2; pot.stroke()
-            UIColor(red: 1, green: 0.62, blue: 0.16, alpha: 1).setFill(); UIBezierPath(ovalIn: CGRect(x: 16, y: 38, width: 12, height: 12)).fill()
-            UIColor(red: 1, green: 0.88, blue: 0.4, alpha: 1).setFill(); UIBezierPath(ovalIn: CGRect(x: 19, y: 41, width: 6, height: 6)).fill()
-            UIColor(red: 1, green: 0.93, blue: 0.6, alpha: 1).setFill()
-            for x in [10, 28] as [CGFloat] { UIBezierPath(ovalIn: CGRect(x: x, y: 4, width: 6, height: 5)).fill() }
-        }
+    /// Ô trong bảng hình dựng 3D (tools/blend). Hàng đếm từ trên xuống.
+    private static func cell(_ sheet: String, _ x: Int, _ y: Int, _ cols: Int, _ rows: Int) -> SKTexture {
+        let k = "\(sheet)\(x).\(y)"
+        if let t = cache[k] { return t }
+        let w = 1 / CGFloat(cols), h = 1 / CGFloat(rows), t = SKTexture(rect: CGRect(x: CGFloat(x) * w, y: 1 - CGFloat(y + 1) * h, width: w, height: h), in: Art.texture(sheet))
+        cache[k] = t
+        return t
     }
-    /// Lính nhỏ: nhìn đồ cầm tay là biết binh chủng.
-    static func unit(_ a: Arm, foe: Bool) -> SKTexture {
-        draw("unit\(a.rawValue)\(foe)", 34, 38) { _ in
-            let skin = UIColor(red: 0.98, green: 0.82, blue: 0.64, alpha: 1), cloth = foe ? UIColor(red: 0.55, green: 0.36, blue: 0.62, alpha: 1) : tint(a)
-            if a == .bike {
-                for x in [3, 20] as [CGFloat] { let w = UIBezierPath(ovalIn: CGRect(x: x, y: 24, width: 11, height: 11)); UIColor(white: 0.9, alpha: 1).setFill(); w.fill(); Art.ink.setStroke(); w.lineWidth = 2.4; w.stroke() }
-                let f = UIBezierPath(); f.move(to: CGPoint(x: 9, y: 29)); f.addLine(to: CGPoint(x: 15, y: 23)); f.addLine(to: CGPoint(x: 25, y: 29)); f.lineWidth = 2.6; f.stroke()
-            } else {
-                box(CGRect(x: 11, y: 28, width: 5, height: 8), 2, UIColor(red: 0.36, green: 0.3, blue: 0.27, alpha: 1), line: 1.6)
-                box(CGRect(x: 18, y: 28, width: 5, height: 8), 2, UIColor(red: 0.36, green: 0.3, blue: 0.27, alpha: 1), line: 1.6)
-            }
-            box(CGRect(x: 10, y: 17, width: 14, height: 13), 4, cloth, line: 2)
-            box(CGRect(x: 9, y: 4, width: 16, height: 15), 7, skin, line: 2)
-            Art.ink.setFill()
-            for x in [14, 20] as [CGFloat] { UIBezierPath(ovalIn: CGRect(x: x - 1, y: 11, width: 2.6, height: 3.2)).fill() }
-            switch a {
-            case .pot:
-                box(CGRect(x: 7, y: 1, width: 20, height: 8), 3, UIColor(white: 0.72, alpha: 1), line: 2)
-                let s = UIBezierPath(ovalIn: CGRect(x: 20, y: 16, width: 13, height: 15)); UIColor(white: 0.8, alpha: 1).setFill(); s.fill(); Art.ink.setStroke(); s.lineWidth = 2; s.stroke()
-            case .bike:
-                box(CGRect(x: 8, y: 1, width: 18, height: 7), 4, cloth, line: 2)
-            case .sling:
-                box(CGRect(x: 8, y: 2, width: 18, height: 5), 2, cloth, line: 1.8)
-                let y = UIBezierPath(); y.move(to: CGPoint(x: 29, y: 30)); y.addLine(to: CGPoint(x: 29, y: 21)); y.addLine(to: CGPoint(x: 25, y: 14)); y.move(to: CGPoint(x: 29, y: 21)); y.addLine(to: CGPoint(x: 33, y: 14)); y.lineWidth = 2.8; y.lineCapStyle = .round
-                UIColor(red: 0.5, green: 0.32, blue: 0.18, alpha: 1).setStroke(); y.stroke()
-            }
-        }
-    }
+    /// Xe theo 16 hướng: 0 là chạy lên, tăng dần ngược chiều kim đồng hồ.
+    static func truck(_ a: Arm, _ turn: Int) -> SKTexture { cell("sh_trucks", ((turn % 16) + 16) % 16, a.rawValue, 16, 3) }
+    /// Lính: 0 đứng, 1 tới 4 bước, 5 lấy đà, 6 đánh, 7 thu về.
+    static func unit(_ a: Arm, foe: Bool, _ f: Int) -> SKTexture { cell("sh_troops", f, a.rawValue * 2 + (foe ? 1 : 0), 8, 6) }
+    static func front(_ a: Arm, _ f: Int) -> SKTexture { cell("sh_front", f, a.rawValue, 6, 3) }
     /// Vòm khiên vàng trên trại đang nghỉ.
     static var dome: SKTexture {
         draw("dome", 120, 100) { c in
@@ -107,6 +59,11 @@ final class SiegeScene: SKScene {
     private var clock = 0.0, lastTime = 0.0, smokeWait = 0.0, lastHold = 1.0
     private var shakeLeft = 0.0, shakePower: CGFloat = 0
     private var others: [Vec] = []
+    /// Khựng lại vài khung khi trúng đòn nặng: cả trận dừng, hiệu ứng vẫn chạy.
+    private var stop = 0.0
+    /// Lúc hai bên giáp mặt lần gần nhất, để lính lao tới rồi lùi về.
+    private var struck = -9.0
+    private var brake = [0.0, 0.0, 0.0], loud = false, feast = false
     private static let calm = UIAccessibility.isReduceMotionEnabled
 
     static func make() -> SiegeScene { let s = SiegeScene(size: CGSize(width: 390, height: 844)); s.scaleMode = .resizeFill; s.anchorPoint = .zero; s.backgroundColor = UIColor(red: 0.86, green: 0.68, blue: 0.43, alpha: 1); return s }
@@ -250,7 +207,7 @@ final class SiegeScene: SKScene {
             road.isHidden = true
             roads.append(road)
             world.addChild(road)
-            let r = SKNode(), t = SKSpriteNode(texture: SiegeArt.truck(c.arm), size: CGSize(width: 32, height: 48))
+            let r = SKNode(), t = SKSpriteNode(texture: SiegeArt.truck(c.arm, 0), size: CGSize(width: 62, height: 62))
             t.name = "car"
             r.addChild(t)
             let face = SKShapeNode(circleOfRadius: 13)
@@ -274,7 +231,7 @@ final class SiegeScene: SKScene {
         }
         for i in 0..<15 {
             let a = SKSpriteNode(), b = SKSpriteNode()
-            for (n, arr) in [(a, 0), (b, 1)] { n.size = CGSize(width: 21, height: 23.5); n.isHidden = true; n.zPosition = 40 + CGFloat(i % 3); world.addChild(n); if arr == 0 { mine.append(n) } else { theirs.append(n) } }
+            for (n, arr) in [(a, 0), (b, 1)] { n.size = CGSize(width: 37, height: 37); n.isHidden = true; n.zPosition = 40 + CGFloat(i % 3); world.addChild(n); if arr == 0 { mine.append(n) } else { theirs.append(n) } }
         }
         layout()
     }
@@ -294,6 +251,7 @@ final class SiegeScene: SKScene {
         lastTime = now
         guard let m = model, m.scene === self, !trucks.isEmpty else { return }
         if world.isPaused != m.paused { world.isPaused = m.paused }
+        if stop > 0, !m.paused { stop -= dt; quake(dt); return }
         m.tick(dt)
         if !m.paused { draw(dt) }
     }
@@ -301,7 +259,7 @@ final class SiegeScene: SKScene {
     /// Chỗ đội đang đánh đứng: ngay dưới trại địch.
     private func ring(_ i: Int) -> CGPoint {
         let c = foe.position, u = unit
-        return CGPoint(x: c.x + [-84, 0, 84][i % 3] * u, y: c.y - 168 * u)
+        return CGPoint(x: c.x + [-84, 0, 84][i % 3] * u, y: c.y - 186 * u)
     }
 
     private func draw(_ dt: Double) {
@@ -322,8 +280,14 @@ final class SiegeScene: SKScene {
             case .back: t.position = CGPoint(x: b.x + (a.x - b.x) * p, y: b.y + (a.y - b.y) * p); heading = atan2(a.y - b.y, a.x - b.x) - .pi / 2
             }
             t.setScale(u)
-            if let car = t.childNode(withName: "car") {
-                if let h = heading { car.zRotation = h + (c.phase == .going || c.phase == .back ? CGFloat(sin(clock * 22)) * 0.03 : 0) }
+            if let car = t.childNode(withName: "car") as? SKSpriteNode {
+                let on = c.phase == .going || c.phase == .back
+                if let h = heading { let x = SiegeArt.truck(c.arm, Int((h / (.pi / 8)).rounded())); if car.texture !== x { car.texture = x } }
+                // Chạy thì xóc, tới nơi thì chúi xuống rồi bật lên
+                let d = clock - brake[i], sink = d < 0.45 && !on ? CGFloat(sin(d / 0.45 * .pi * 2) * 0.16 * (1 - d / 0.45)) : 0
+                car.position.y = on ? CGFloat(abs(sin(clock * 15))) * 2.2 : 0
+                car.zRotation = on ? CGFloat(sin(clock * 22)) * 0.035 : 0
+                car.xScale = 1 + sink; car.yScale = 1 - sink
             }
             if c.phase == .going || c.phase == .back {
                 let path = CGMutablePath(); path.move(to: a); path.addLine(to: b)
@@ -354,6 +318,11 @@ final class SiegeScene: SKScene {
         }
         smokeWait -= dt
         if hold < 0.85, smokeWait <= 0 { smokeWait = 0.5; smoke(CGPoint(x: foe.position.x + .random(in: -24...24) * u, y: foe.position.y + 50 * u)) }
+        quake(dt)
+        let hear = w.trip != nil && w.result == nil
+        if hear != loud { loud = hear; Sound.ambient(fire: 0.1, day: 0.15, woods: hear ? 0.1 : 0.3, fight: hear ? 0.75 : 0, over: 0.5) }
+    }
+    private func quake(_ dt: Double) {
         if shakeLeft > 0 {
             shakeLeft -= dt
             let p = shakePower * CGFloat(max(0, shakeLeft / 0.3))
@@ -366,22 +335,41 @@ final class SiegeScene: SKScene {
         guard let t = w.trip else { for n in mine + theirs where !n.isHidden { n.isHidden = true }; return }
         let c = foe.position
         for (k, set) in [mine, theirs].enumerated() {
-            let troop = k == 0 ? t.mine : t.foe, tex = SiegeArt.unit(troop.arm, foe: k == 1)
+            let troop = k == 0 ? t.mine : t.foe, arm = troop.arm, sign: CGFloat = k == 0 ? 1 : -1
             let show = troop.count > 1 ? max(1, Int((troop.count / 20).rounded(.up))) : 0
             for (i, n) in set.enumerated() {
                 let on = i < min(set.count, show)
-                if n.isHidden == on { n.isHidden = !on; if !on { puff(n.position) } }
+                if n.isHidden == on { n.isHidden = !on; if !on, t.mine.count > 1 || k == 0 { tumble(n, sign) } }
                 guard on else { continue }
+                // Một nhịp: lấy đà 0,1 giây, lao tới và đánh, rồi lùi về chỗ. Mỗi lính lệch nhau một chút
+                let d = clock - struck - Double((i * 7) % 5) * 0.022
+                let reach: CGFloat = arm == .sling ? 3 : arm == .bike ? 21 : 14
+                var push: CGFloat = 0, frame = Int(clock * 7 + Double(i) * 1.7) % 4 + 1, lift = CGFloat(abs(sin(clock * 9 + Double(i) * 1.7))) * 1.5
+                if d >= 0, d < 0.07 { push = -5 * CGFloat(d / 0.07); frame = 5; lift = 0 }
+                else if d >= 0.07, d < 0.2 { let p = CGFloat((d - 0.07) / 0.13); push = -5 + (reach + 5) * (1 - (1 - p) * (1 - p)); frame = 6; lift = 5 * sin(p * .pi) }
+                else if d >= 0.2, d < 0.42 { let p = CGFloat((d - 0.2) / 0.22); push = reach * (1 - p) * (1 - p); frame = 7 }
+                let tex = SiegeArt.unit(arm, foe: k == 1, frame)
                 if n.texture !== tex { n.texture = tex }
-                let col = CGFloat(i % 5 - 2), row = CGFloat(i / 5), beat = CGFloat(sin(clock * 8 + Double(i) * 1.7))
-                let y: CGFloat = k == 0 ? -104 - row * 17 - max(0, beat) * -7 : -74 + row * 15 - max(0, beat) * 7
-                n.position = CGPoint(x: c.x + (col * 23 + (Int(row) % 2 == 0 ? 0 : 9)) * u, y: c.y + y * u)
+                let col = CGFloat(i % 5 - 2), row = CGFloat(i / 5)
+                let y: CGFloat = (k == 0 ? -106 - row * 20 : -68 + row * 18) + push * sign
+                n.position = CGPoint(x: c.x + (col * 26 + (Int(row) % 2 == 0 ? -4 : 8)) * u, y: c.y + (y + lift) * u)
                 n.zPosition = 45 - y / 50
-                n.setScale(u)
-                n.xScale = k == 0 ? u : -u
-                n.zRotation = beat * 0.1
+                n.zRotation = 0
+                let hit = d >= 0.13 && d < 0.2 ? CGFloat(0.08) : 0
+                n.xScale = u * (1 + hit); n.yScale = u * (1 - hit)
             }
         }
+    }
+    /// Lính hết sức thì văng ngược ra, xoay một vòng rồi biến mất.
+    private func tumble(_ n: SKSpriteNode, _ sign: CGFloat) {
+        dust(n.position)
+        guard !Self.calm else { return }
+        let g = SKSpriteNode(texture: n.texture, size: CGSize(width: 37, height: 37))
+        g.position = n.position; g.zPosition = 70; g.setScale(unit)
+        world.addChild(g)
+        let x = CGFloat.random(in: -34...34) * unit, up = SKAction.moveBy(x: x * 0.5, y: 24 * unit, duration: 0.18), down = SKAction.moveBy(x: x * 0.5, y: (-24 - 30 * sign) * unit, duration: 0.26)
+        up.timingMode = .easeOut; down.timingMode = .easeIn
+        g.run(.sequence([.group([.sequence([up, down]), .rotate(byAngle: .random(in: 3...6) * (Bool.random() ? 1 : -1), duration: 0.44), .sequence([.wait(forDuration: 0.3), .fadeOut(withDuration: 0.14)])]), .removeFromParent()]))
     }
 
     // MARK: Sự kiện
@@ -391,44 +379,149 @@ final class SiegeScene: SKScene {
         let u = unit, c = foe.position, line = CGPoint(x: c.x, y: c.y - 88 * u)
         for e in events {
             switch e {
-            case .set: Sound.play("run_steps", volume: 0.6)
-            case .arrived(let i): pop(ring(i))
-            case .home: pop(home.position)
+            case .set(let i): brake[i] = -9; pop(home.position); Sound.play("truck_go")
+            case .arrived(let i): brake[i] = clock; pop(ring(i)); Sound.play("drill", volume: 0.8)
+            case .home(let i, _): brake[i] = clock; pop(home.position); Sound.play("step", volume: 0.8)
             case .moved: home.run(.sequence([.scale(to: 0.1, duration: 0.18), .run { [weak self] in self?.layout(); self?.home.setScale(0.1) }, .scale(to: unit, duration: 0.25)]))
             case .aid(let n): number("+\(n)", CGPoint(x: home.position.x, y: home.position.y + 60 * u), 17, UIColor(red: 0.6, green: 1, blue: 0.5, alpha: 1))
-            case .beat(_, let b):
+            case .beat(let who, let b):
                 switch b {
                 case .clash(let a, let b):
-                    for _ in 0..<2 { fx("fx_impact", CGPoint(x: line.x + .random(in: -48...48) * u, y: line.y + .random(in: -8...8) * u), 0.3, 0.55, 0.16) }
+                    struck = clock - 0.02
+                    if let t = war?.trip { if t.mine.arm == .sling { pebbles(line, 1) }; if t.foe.arm == .sling { pebbles(line, -1) } }
+                    for k in 0..<2 { fx("fx_impact", CGPoint(x: line.x + .random(in: -48...48) * u, y: line.y + .random(in: -8...8) * u), 0.3, 0.55, 0.16, wait: 0.12 + Double(k) * 0.04) }
                     number("-\(b)", CGPoint(x: line.x + .random(in: -40...40) * u, y: line.y + 30 * u), 15, UIColor(red: 1, green: 0.94, blue: 0.7, alpha: 1))
                     if a > 0 { number("-\(a)", CGPoint(x: line.x + .random(in: -40...40) * u, y: line.y - 50 * u), 13, UIColor(red: 1, green: 0.55, blue: 0.45, alpha: 1)) }
-                    Sound.play("bhit", volume: 0.35)
+                    world.run(.sequence([.wait(forDuration: 0.1), .run { Sound.play("clash", volume: 0.8) }]))
                 case .flare(let n):
                     wave(CGPoint(x: line.x, y: line.y - 20 * u), UIColor(red: 1, green: 0.68, blue: 0.2, alpha: 1))
                     fx("fx_shine", line, 0.6, 2.2, 0.6)
                     for k in 0..<3 { fx("fx_ko", CGPoint(x: line.x + CGFloat(k - 1) * 44 * u, y: line.y + 24 * u), 0.4, 1, 0.35, wait: Double(k) * 0.08) }
                     number("-\(n)", CGPoint(x: line.x, y: line.y + 52 * u), 30, UIColor(red: 1, green: 0.75, blue: 0.2, alpha: 1))
-                    shake(6, 0.3); Sound.play("skill"); Sound.midHaptic()
+                    struck = clock - 0.02
+                    hero(who); jolt(0.94)
+                    shake(6, 0.3); halt(0.09); Sound.play("hero_cut"); Sound.midHaptic()
                 case .foeFlare(let n):
                     wave(line, UIColor(red: 0.9, green: 0.25, blue: 0.3, alpha: 1))
                     for k in 0..<3 { fx("fx_ko", CGPoint(x: line.x + CGFloat(k - 1) * 44 * u, y: line.y - 34 * u), 0.4, 0.9, 0.35, wait: Double(k) * 0.08) }
                     number("-\(n)", CGPoint(x: line.x, y: line.y - 70 * u), 26, UIColor(red: 1, green: 0.42, blue: 0.36, alpha: 1))
-                    shake(7, 0.35); Sound.play("bossslam"); Sound.hurtHaptic()
+                    struck = clock - 0.02
+                    shake(7, 0.35); halt(0.07); Sound.play("bossslam"); Sound.hurtHaptic()
                 case .shot(let n, let sharp):
-                    fx("fx_smoke", CGPoint(x: line.x, y: line.y - 60 * u), 0.3, 1, 0.5)
-                    fx("fx_ko", CGPoint(x: line.x, y: line.y + 26 * u), 0.5, sharp ? 2.1 : 1.4, 0.4)
-                    number(sharp ? T("Trúng hở sườn! -\(n)", "Flank hit! -\(n)") : "-\(n)", CGPoint(x: line.x, y: line.y + 62 * u), sharp ? 25 : 22, UIColor(red: 1, green: 0.86, blue: 0.35, alpha: 1))
-                    shake(sharp ? 8 : 5, 0.3); Sound.play("shot"); Sound.play("fire_burst", volume: 0.7); Sound.midHaptic()
-                case .fell: fx("fx_planks", CGPoint(x: c.x, y: c.y + 10 * u), 0.5, 1.6, 0.5); shake(6, 0.3); Sound.play("collapse")
+                    // Nồi bay cầu vồng từ xe lên đầu địch, chạm đất mới nổ
+                    let to = CGPoint(x: line.x, y: line.y + 30 * u)
+                    lob(trucks[who].position, to)
+                    fx("fx_smoke", trucks[who].position, 0.3, 1, 0.5)
+                    Sound.play("shot")
+                    world.run(.sequence([.wait(forDuration: 0.26), .run { [weak self] in
+                        guard let me = self else { return }
+                    me.fx("fx_ko", to, 0.5, sharp ? 2.3 : 1.5, 0.4)
+                    for _ in 0..<(sharp ? 14 : 7) { me.spark(to) }
+                    me.wave(to, UIColor(red: 1, green: 0.6, blue: 0.2, alpha: 1)); me.jolt(0.9)
+                    me.number(sharp ? T("Trúng hở sườn! -\(n)", "Flank hit! -\(n)") : "-\(n)", CGPoint(x: line.x, y: line.y + 62 * u), sharp ? 25 : 22, UIColor(red: 1, green: 0.86, blue: 0.35, alpha: 1))
+                    me.shake(sharp ? 8 : 5, 0.3); me.halt(sharp ? 0.12 : 0.06); Sound.play("pot_boom", volume: sharp ? 1 : 0.75); Sound.midHaptic()
+                    }]))
+                case .fell: fx("fx_planks", CGPoint(x: c.x, y: c.y + 10 * u), 0.5, 1.6, 0.5); shake(6, 0.3); halt(0.1); jolt(0.85); Sound.play("collapse")
                 case .fallen: for _ in 0..<12 { spark(CGPoint(x: c.x, y: c.y + 20 * u)) }; fx("fx_shine", CGPoint(x: c.x, y: c.y + 20 * u), 0.6, 2.8, 0.9)
                 case .routed: Sound.play("ko")
                 case .left: break
                 }
-            case .won, .lost: break
+            case .won: if !feast { feast = true; triumph() }
+            case .lost: break
             }
         }
     }
 
+    private func halt(_ t: Double) { if !Self.calm { stop = max(stop, t) } }
+    /// Trại địch lún xuống rồi nảy lại khi trúng đòn.
+    private func jolt(_ k: CGFloat) { foe.run(.sequence([.scale(to: unit * k, duration: 0.05), .scale(to: unit * (2 - k) * 0.99, duration: 0.09), .scale(to: unit, duration: 0.12)]), withKey: "jolt") }
+    /// Sỏi của Đội Ná: bay thẳng sang bên kia.
+    private func pebbles(_ line: CGPoint, _ sign: CGFloat) {
+        for i in 0..<5 {
+            let n = SKSpriteNode(texture: Art.pellet), x = CGFloat(i - 2) * 26 * unit
+            n.setScale(0.6 * unit); n.zPosition = 90; n.alpha = 0
+            n.position = CGPoint(x: line.x + x, y: line.y - 12 * sign * unit)
+            world.addChild(n)
+            n.run(.sequence([.wait(forDuration: 0.07 + Double(i) * 0.015), .fadeAlpha(to: 1, duration: 0.001), .moveBy(x: .random(in: -14...14) * unit, y: 40 * sign * unit, duration: 0.13), .removeFromParent()]))
+        }
+    }
+    private func lob(_ a: CGPoint, _ b: CGPoint) {
+        let n = SKSpriteNode(texture: Art.texture("fx_pot")), path = CGMutablePath()
+        n.size = CGSize(width: 34, height: 34); n.zPosition = 110; n.position = a; n.setScale(0.6 * unit)
+        path.move(to: a); path.addQuadCurve(to: b, control: CGPoint(x: (a.x + b.x) / 2 + 30 * unit, y: max(a.y, b.y) + 90 * unit))
+        world.addChild(n)
+        n.run(.sequence([.group([.follow(path, asOffset: false, orientToPath: false, duration: 0.26), .rotate(byAngle: -7, duration: 0.26), .sequence([.scale(to: 1.15 * unit, duration: 0.13), .scale(to: 0.8 * unit, duration: 0.13)])]), .removeFromParent()]))
+    }
+    /// Tướng giỏi nhất của đội lao vào màn khi bùng lửa, kèm tên chiêu. Không chặn nút nào.
+    private func hero(_ who: Int) {
+        guard let m = model, let c = m.save.squad(Arm.allCases[who]).max(by: { $0.grade.rawValue < $1.grade.rawValue }) else { return }
+        childNode(withName: "hero")?.removeFromParent()
+        let u = unit, r = SKNode(), h = 104 * u, w = size.width
+        r.name = "hero"; r.zPosition = 200
+        r.position = CGPoint(x: 0, y: foe.position.y - 262 * u)
+        let p = CGMutablePath()
+        p.move(to: CGPoint(x: -20, y: -h * 0.42)); p.addLine(to: CGPoint(x: w + 20, y: -h * 0.3)); p.addLine(to: CGPoint(x: w + 20, y: h * 0.44)); p.addLine(to: CGPoint(x: -20, y: h * 0.3)); p.closeSubpath()
+        let band = SKShapeNode(path: p)
+        band.fillColor = SiegeArt.tint(c.arm); band.strokeColor = Art.ink; band.lineWidth = 4; band.alpha = 0.94
+        r.addChild(band)
+        for i in 0..<7 {
+            let l = SKSpriteNode(color: UIColor.white.withAlphaComponent(0.45), size: CGSize(width: .random(in: 60...150), height: 3))
+            l.position = CGPoint(x: w + 80 + CGFloat(i) * 46, y: CGFloat(i * 37 % 60) / 60 * h * 0.56 - h * 0.25)
+            r.addChild(l)
+            if !Self.calm { l.run(.repeatForever(.moveBy(x: -w * 2.6, y: 0, duration: 0.7))) } else { l.isHidden = true }
+        }
+        let face = SKSpriteNode(texture: Art.texture(c.art)), k = h * 1.42 / max(1, face.size.height)
+        face.setScale(k); face.anchorPoint = CGPoint(x: 0.5, y: 0.3)
+        face.position = CGPoint(x: Self.calm ? w * 0.22 : -w * 0.3, y: 0)
+        r.addChild(face)
+        let t = label("\(c.skill)!", 27 * u), n = label(c.name, 17 * u, UIColor(red: 1, green: 0.9, blue: 0.55, alpha: 1))
+        for (l, y) in [(t, -6.0), (n, 21.0)] as [(SKLabelNode, CGFloat)] { l.position = CGPoint(x: w * 0.64, y: y * u); r.addChild(l) }
+        let wide = t.frame.width; if wide > w * 0.6 { t.setScale(w * 0.6 / wide) }
+        addChild(r)
+        if Self.calm { r.alpha = 0; r.run(.sequence([.fadeIn(withDuration: 0.1), .wait(forDuration: 0.7), .fadeOut(withDuration: 0.15), .removeFromParent()])); return }
+        r.yScale = 0.05
+        r.run(.sequence([.scaleY(to: 1, duration: 0.07), .wait(forDuration: 0.68), .group([.scaleY(to: 0.02, duration: 0.1), .fadeOut(withDuration: 0.1)]), .removeFromParent()]))
+        let rush = SKAction.moveTo(x: w * 0.25, duration: 0.14), drift = SKAction.moveBy(x: w * 0.03, y: 0, duration: 0.5)
+        rush.timingMode = .easeOut
+        face.run(.sequence([rush, drift, .moveBy(x: w, y: 0, duration: 0.12)]))
+        t.alpha = 0
+        t.run(.sequence([.wait(forDuration: 0.1), .group([.fadeIn(withDuration: 0.05), .sequence([.scale(by: 1.5, duration: 0), .scale(by: 1 / 1.5, duration: 0.12)])])]))
+    }
+    /// Thắng: trại sập từng mảng, lính nhảy reo, đồ bay về trại mình.
+    private func triumph() {
+        let u = unit, c = foe.position
+        for (k, n) in foe.children.enumerated() where n is SKSpriteNode && n.zPosition < 3 {
+            let tilt = SKAction.group([.rotate(byAngle: (k % 2 == 0 ? 1 : -1) * 0.5, duration: 0.4), .scaleY(to: 0.35, duration: 0.4)])
+            tilt.timingMode = .easeIn
+            n.run(.sequence([.wait(forDuration: 0.15 + Double(k) * 0.12), tilt]))
+        }
+        for i in 0..<5 { world.run(.sequence([.wait(forDuration: 0.15 + Double(i) * 0.16), .run { [weak self] in
+            guard let me = self else { return }
+            let p = CGPoint(x: c.x + .random(in: -50...50) * u, y: c.y + .random(in: 0...36) * u)
+            me.fx(i % 2 == 0 ? "fx_planks" : "fx_ko", p, 0.4, 1.4, 0.45); me.smoke(p); me.shake(5, 0.2)
+            Sound.play(i % 2 == 0 ? "collapse" : "crack", volume: 0.6)
+        }])) }
+        let arms = war?.convoys.map { $0.arm } ?? [.pot]
+        for i in 0..<9 {
+            let a = arms[i % arms.count], n = SKSpriteNode(texture: SiegeArt.front(a, 5), size: CGSize(width: 42, height: 42)), x = CGFloat(i % 5 - 2) * 34 + (i > 4 ? 17 : 0)
+            n.position = CGPoint(x: c.x + x * u, y: c.y - (i > 4 ? 128 : 96) * u); n.zPosition = 60 + CGFloat(i / 5); n.setScale(0.1)
+            world.addChild(n)
+            let up = SKAction.moveBy(x: 0, y: 15 * u, duration: 0.17), down = SKAction.moveBy(x: 0, y: -15 * u, duration: 0.17)
+            up.timingMode = .easeOut; down.timingMode = .easeIn
+            let hop = SKAction.sequence([up, down, .scaleX(to: 1.15 * u, y: 0.85 * u, duration: 0.05), .scaleX(to: u, y: u, duration: 0.08)])
+            n.run(.sequence([.wait(forDuration: 0.25 + Double(i) * 0.05), .scale(to: u, duration: 0.15), Self.calm ? .wait(forDuration: 1) : .repeat(hop, count: 9)]))
+        }
+        for i in 0..<10 {
+            let n = SKSpriteNode(texture: Art.texture(i % 2 == 0 ? "k_bag" : "gear")), path = CGMutablePath(), to = home.position
+            let k = 30 / max(n.size.width, n.size.height)
+            n.position = c; n.setScale(0.01); n.zPosition = 130
+            path.move(to: c); path.addQuadCurve(to: to, control: CGPoint(x: c.x + CGFloat(i - 5) * 42 * u, y: c.y - 60 * u))
+            let fly = SKAction.follow(path, asOffset: false, orientToPath: false, duration: 0.7)
+            fly.timingMode = .easeIn
+            world.addChild(n)
+            n.run(.sequence([.wait(forDuration: 0.8 + Double(i) * 0.08), .scale(to: k * u, duration: 0.1), fly, .run { Sound.play("loot_tick", shift: Float(i) * 0.05) }, .removeFromParent()]))
+        }
+    }
     private func shake(_ p: CGFloat, _ t: Double) { guard !Self.calm else { return }; if p >= shakePower || shakeLeft <= 0 { shakePower = p; shakeLeft = t } }
     private func fx(_ name: String, _ p: CGPoint, _ a: CGFloat, _ b: CGFloat, _ life: Double, wait: Double = 0) {
         let n = SKSpriteNode(texture: Art.texture(name))

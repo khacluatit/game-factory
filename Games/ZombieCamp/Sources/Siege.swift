@@ -35,6 +35,9 @@ final class SiegeModel: ObservableObject {
     @Published private(set) var news = ""
     /// Tướng vừa nhận mảnh khi chiêu mộ.
     @Published private(set) var drawn: Int?
+    /// Các lần ăn mừng đang diễn ra trên doanh trại.
+    @Published private(set) var bursts: [Burst] = []
+    private var burstID = 0
     private var newsEnd = 0.0
     private(set) var war: SiegeWar?
     private(set) var scene = SiegeScene.make()
@@ -43,6 +46,8 @@ final class SiegeModel: ObservableObject {
     private var acc = 0.0, bannerLeft = 0.0, endWait = 0.0, gone = false
     private var pilot = WarPilot(seed: 1)
     private let shot: String?
+    /// Quay thử màn chiêu mộ: tự bấm.
+    var pulls: Bool { shot == "war_pull" }
     private(set) var loops = 0
     let leave: () -> Void
     var name: String { WarSave.temper(camp).name }
@@ -59,9 +64,10 @@ final class SiegeModel: ObservableObject {
         guard let s = shot else { return }
         switch s {
         case "war_first", "war_home": return
+        case "war_party": demo(); return
         case "war_map", "siege_pick": stage = .pick; return
         case "war_hall": stage = .hall; return
-        case "war_recruit": stage = .hall; panel = .recruit; return
+        case "war_recruit", "war_pull": stage = .hall; panel = .recruit; return
         case "war_hq": panel = .house(.hq); return
         case "war_camp": panel = .house(.bike); return
         case "war_busy": panel = .house(.pot); return
@@ -75,12 +81,13 @@ final class SiegeModel: ObservableObject {
         default: break
         }
         if s.hasPrefix("siege") { camp = s == "siege_lost" ? 9 : 2; save.beaten = camp }
+        if s == "war_feel" { camp = 1 }
         start(seed: 7)
         // siege_lost: người gửi bừa không bấm gì. siege_red: đứng hình đúng lúc đất đỏ
         if s == "siege_lost" { pilot.smart = false; pilot.out = false; pilot.shot = false; pilot.near = false }
         if s == "siege_red" { pilot.out = false }
         auto = s != "siege"
-        let until = s == "siege_go" ? 7.0 : s == "siege_mid" ? 34 : ["siege_over", "siege_lost", "siege_red", "war_result"].contains(s) ? 400 : 0
+        let until = s == "siege_go" ? 7.0 : s == "war_feel" ? 9 : s == "siege_mid" ? 34 : ["siege_over", "siege_lost", "siege_red", "war_result"].contains(s) ? 400 : 0
         while let w = war, w.result == nil, w.time < until, !(s == "siege_red" && w.trip?.exit == true) { pilot.think(w, 0.05); w.step(0.05); for e in w.drain() { note(e) } }
         sync()
         if war?.result != nil { finish() }
@@ -105,8 +112,21 @@ final class SiegeModel: ObservableObject {
         keep()
         if case .rush(let w) = panel, !save.jobs.contains(where: { $0.work == w }) { panel = nil }
         tell(done.map { $0.work.done(save) }.joined(separator: " · "))
-        if shot == nil { Sound.play("upgrade"); Sound.midHaptic() }
+        for j in done {
+            switch j.work {
+            case .build(let h): if panel == .house(h) { panel = nil }; party(.built(h, save.level(h))); Sound.play("build_done")
+            case .train(let a, _, let n), .promote(let a, _, let n): party(.trained(a, n)); Sound.play("war_cheer", volume: 0.6)
+            case .heal(let g): party(.healed(WarSave.sum(g))); Sound.play("cheer")
+            }
+        }
+        if shot == nil { Sound.midHaptic() }
     }
+    private func party(_ k: Burst.Kind) { burstID += 1; let t = clock; bursts = bursts.filter { t - $0.at < 3 } + [Burst(id: burstID, kind: k, at: t)] }
+    /// Cho ảnh chụp kiểm tra: dừng ở đúng giữa lúc ăn mừng.
+    func demo() { Timer.scheduledTimer(withTimeInterval: 1.4, repeats: true) { [weak self] _ in Task { @MainActor in
+        guard let me = self else { return }
+        me.party(.built(.hq, 7)); me.party(.trained(.sling, 90)); me.party(.gather); me.party(.healed(24))
+    } } }
     func tell(_ t: String) { news = t; newsEnd = now + 3 }
     /// Trao thưởng đúng một lần, ngay lúc trận ngã ngũ, nên thoát ngay sau đó cũng không mất.
     private func award() {
@@ -135,29 +155,33 @@ final class SiegeModel: ObservableObject {
         if shot == nil, save.jobs.contains(where: { $0.left(now) > 600 }), !UserDefaults.standard.bool(forKey: "war.asked") { UserDefaults.standard.set(true, forKey: "war.asked"); Notify.ask {} }
         return true
     }
-    func buy(_ i: WarItem) { let t = now; act("upgrade") { $0.upgrade(i, now: t) } }
-    func train(_ a: Arm, _ n: Int) { let t = now; act("ui_main") { $0.train(a, n, now: t) } }
-    func promote(_ a: Arm, _ tier: Int, _ n: Int) { let t = now; act("ui_main") { $0.promote(a, tier: tier, n, now: t) } }
+    func buy(_ i: WarItem) {
+        let t = now
+        if case .house(let h) = i { if act("build", { $0.upgrade(i, now: t) }) { panel = nil; party(.started(h)) } } else { act("upgrade") { $0.upgrade(i, now: t) } }
+    }
+    func train(_ a: Arm, _ n: Int) { let t = now; act("drill") { $0.train(a, n, now: t) } }
+    func promote(_ a: Arm, _ tier: Int, _ n: Int) { let t = now; act("drill") { $0.promote(a, tier: tier, n, now: t) } }
     func heal(_ n: Int) { let t = now; act("mend") { $0.heal(n, now: t) } }
-    func gather() { let t = now, s = save.stored(now); if act("gem", { $0.gather(t) }) { tell(T("Lấy từ kho: \(s.supply) Tiếp Tế, \(s.scrap) Phế Liệu", "Collected \(s.supply) supplies, \(s.scrap) scrap")) } }
+    func gather() { let t = now, s = save.stored(now); if act("chest", { $0.gather(t) }) { party(.gather); for k in 0..<7 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 + Double(k) * 0.08) { Sound.play("loot_tick", shift: Float(k) * 0.07) } }; tell(T("Lấy từ kho: \(s.supply) Tiếp Tế, \(s.scrap) Phế Liệu", "Collected \(s.supply) supplies, \(s.scrap) scrap")) } }
     func help(_ w: Job.Work) { if act("cheer", { $0.help(w) }) { tell(T("Trại bạn (máy) đã giúp một tay", "Allied camps (computer) lent a hand")) } }
-    func hurry(_ w: Job.Work, _ k: Rush, _ size: Int) { act("upgrade") { $0.hurry(w, k, size) } }
+    func hurry(_ w: Job.Work, _ k: Rush, _ size: Int) { if act("rush", { $0.hurry(w, k, size) }) { party(.rush(w.house)) } }
     func buyHour() { if act("gem", { $0.buyHour() }) { tell(T("Đổi được một phiếu 1 giờ", "Traded for a 1-hour speed-up")) } }
     /// Dùng vừa đủ phiếu để việc này xong.
     func fill(_ w: Job.Work) {
         guard let j = save.jobs.first(where: { $0.work == w }) else { return }
         let plan = save.plan(j, now: now)
         guard !plan.isEmpty else { Sound.play("ui_no"); return }
-        act("upgrade") { s in for p in plan { s.hurry(w, p.0, p.1, p.2) }; return true }
+        if act("rush", { s in for p in plan { s.hurry(w, p.0, p.1, p.2) }; return true }) { party(.rush(w.house)) }
         if let k = save.jobs.first(where: { $0.work == w }), save.gemCost(k, now: now) == 0 { end(w) }
     }
-    func end(_ w: Job.Work) { let t = now; act("upgrade") { $0.finish(w, now: t) } }
+    func end(_ w: Job.Work) { let t = now; act("ui_main") { $0.finish(w, now: t) } }
     var today: Int { Int((clock + Double(TimeZone.current.secondsFromGMT())) / 86400) }
     func daily() { let d = today; if act("reward", { $0.daily(d) }) { tell(T("Quà hôm nay: 20 Tinh Thạch, 1 lượt chiêu mộ, 80 phút tăng tốc", "Daily gift: 20 gems, 1 recruit, 80 min of speed-ups")) } }
-    func recruit() {
+    @discardableResult func recruit() -> Bool {
         var who: Int?
-        guard act("reward", { who = $0.recruit(seed: .random(in: 1...UInt64.max / 2)); return who != nil }) else { return }
+        guard act("summon", { who = $0.recruit(seed: .random(in: 1...UInt64.max / 2)); return who != nil }) else { return false }
         drawn = who
+        return true
     }
     /// Rời trận hoặc màn kết quả: vừa thắng thì trỏ sẵn sang trại kế.
     /// Bỏ trận sau khi đã gửi quân: thương binh vẫn phải vào Trạm Xá.
@@ -169,7 +193,9 @@ final class SiegeModel: ObservableObject {
         if p.laid + p.lost > 0 { now = clock; tell(p.lost > 0 ? T("\(p.laid) người vào Trạm Xá, mất \(p.lost) lính", "\(p.laid) to the clinic, \(p.lost) lost") : T("\(p.laid) người vào Trạm Xá", "\(p.laid) sent to the clinic")) }
     }
     private func settle(_ to: Stage) { concede(); if stage == .over, won { camp = save.front }; paused = false; panel = nil; stage = to; breathe() }
-    private func calm(_ was: Stage) { if shot == nil, was == .over || was == .war { Sound.music(.night, volume: 0.3) } }
+    private func calm(_ was: Stage) { if shot == nil, was == .over || was == .war { Sound.music(.night, volume: 0.3); Self.hum() } }
+    /// Tiếng nền của doanh trại: búa, lửa, người đi lại.
+    static func hum() { Sound.ambient(fire: 0.25, base: 0.5) }
     func base() { let was = stage; settle(.home); calm(was) }
     func hall() { Sound.play("ui_open"); drawn = nil; settle(.hall) }
     func map() { Sound.play("ui_open"); settle(.pick) }
@@ -307,7 +333,7 @@ final class SiegeModel: ObservableObject {
         case .beat(let i, .flare): if let c = save.squad(Arm.allCases[i]).max(by: { $0.grade.rawValue < $1.grade.rawValue }) { say("\(c.name): \(c.skill)!", 1.6) }
         case .beat(_, .fell): say(T("Hạ một đội giữ trại!", "A defending squad is down!"))
         case .beat(_, .routed): say(T("Đội này kiệt sức, đang rút về", "That squad is spent and heading home"))
-        case .won: endWait = 1.8; Sound.play("cheer"); Sound.winHaptic()
+        case .won: endWait = 2.6; Sound.play("war_cheer"); Sound.winHaptic()
         case .lost: endWait = 1; Sound.play("lose")
         default: break
         }
@@ -414,7 +440,7 @@ struct ArmIcon: View {
     private var image: UIImage {
         let k = arm.rawValue * 2 + (foe ? 1 : 0)
         if let i = Self.cache[k] { return i }
-        let i = UIImage(cgImage: SiegeArt.unit(arm, foe: foe).cgImage())
+        let i = UIImage(named: "arm_\(arm.rawValue)\(foe ? 1 : 0)") ?? UIImage()
         Self.cache[k] = i
         return i
     }
@@ -597,11 +623,11 @@ private struct SiegeResult: View {
     private func loot(_ p: WarPrize) -> some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                gain("k_bag", p.supply, T("Tiếp Tế", "Supplies"))
-                gain("gear", p.scrap, T("Phế Liệu", "Scrap"))
-                if p.gems > 0 { gain("gem", p.gems, T("Tinh Thạch", "Gems")) }
+                gain("k_bag", p.supply, T("Tiếp Tế", "Supplies")).modifier(Enter(wait: 0.3, sound: "loot_tick"))
+                gain("gear", p.scrap, T("Phế Liệu", "Scrap")).modifier(Enter(wait: 0.45, sound: "iron"))
+                if p.gems > 0 { gain("gem", p.gems, T("Tinh Thạch", "Gems")).modifier(Enter(wait: 0.6, sound: "gem")) }
             }
-            if let c = p.champ { Text(p.spare ? T("Thêm \(WarTune.unlock[Champ.all[c].grade.rawValue]) mảnh \(Champ.all[c].name)", "+\(WarTune.unlock[Champ.all[c].grade.rawValue]) \(Champ.all[c].name) shards") : T("\(Champ.all[c].name) gia nhập Sảnh Chiến Binh!", "\(Champ.all[c].name) joins your warriors!")).font(Theme.title(17)) }
+            if let c = p.champ { Text(p.spare ? T("Thêm \(WarTune.unlock[Champ.all[c].grade.rawValue]) mảnh \(Champ.all[c].name)", "+\(WarTune.unlock[Champ.all[c].grade.rawValue]) \(Champ.all[c].name) shards") : T("\(Champ.all[c].name) gia nhập Sảnh Chiến Binh!", "\(Champ.all[c].name) joins your warriors!")).font(Theme.title(17)).modifier(Enter(wait: 0.85, sound: p.spare ? nil : "unlock")) }
             if p.tickets > 0 || p.rush > 0 { Text([p.tickets > 0 ? T("\(p.tickets) lượt chiêu mộ", "\(p.tickets) recruits") : "", p.rush > 0 ? T("\(p.rush) phiếu tăng tốc 5 phút", "\(p.rush) × 5-min speed-ups") : ""].filter { !$0.isEmpty }.joined(separator: " · ")).font(Theme.hand(16)) }
             else { Text(siege.won ? T("Hôm nay hết phiếu từ trại cũ rồi", "No more speed-ups from old camps today") : T("Thua vẫn được một phần đồ.", "You still get a share of the loot.")).font(Theme.hand(15)) }
         }.padding(.horizontal, 10).padding(.vertical, 4).frame(maxWidth: .infinity).panel(Theme.yellow, radius: 16)
@@ -609,7 +635,7 @@ private struct SiegeResult: View {
     private func gain(_ icon: String, _ n: Int, _ name: String) -> some View {
         HStack(spacing: 4) {
             Image(decorative: icon).resizable().scaledToFit().frame(width: 30, height: 30)
-            VStack(alignment: .leading, spacing: -5) { Text("+\(n)").font(Theme.title(18)).monospacedDigit(); Text(name).font(Theme.hand(14)) }.lineLimit(1).minimumScaleFactor(0.9)
+            VStack(alignment: .leading, spacing: -5) { Tally(value: n, from: 0, wait: 0.45, mark: "+").font(Theme.title(18)).monospacedDigit(); Text(name).font(Theme.hand(14)) }.lineLimit(1).minimumScaleFactor(0.9)
         }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
     }
     private func again(_ c: Color, _ h: CGFloat, _ z: CGFloat) -> some View {
@@ -654,6 +680,6 @@ private struct SiegeResult: View {
             }
             .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, shortScreen ? 16 : 34)
             .background(ZStack { SketchRect(radius: 28).fill(siege.won ? Theme.sand : Theme.paper); PencilHatch(strength: 0.4).clipShape(SketchRect(radius: 28)); SketchRect(radius: 28).stroke(Theme.ink, lineWidth: 4) }.padding(.horizontal, -4).padding(.bottom, -40))
-        }.ignoresSafeArea(edges: .bottom)
+        }.ignoresSafeArea(edges: .bottom).overlay { if siege.won { Confetti() } }
     }
 }
