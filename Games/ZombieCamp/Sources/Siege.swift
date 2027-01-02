@@ -113,7 +113,14 @@ final class SiegeModel: ObservableObject {
         case .pick:
             if rest == 2 { mend() }
             if rest == 3, !won, camp > 0, Bool.random() { choose(-1) }
-            if rest > 5 { rest = 0; loops += 1; start(seed: UInt64(loops)) }
+            if rest > 5 {
+                // Tự kiểm tra: mỗi trận chỉ trao thưởng một lần, và bản lưu ghi ra đọc lại y hệt
+                precondition(save.fights == loops, "thuong khong dung mot lan")
+                precondition((try? JSONDecoder().decode(WarSave.self, from: JSONEncoder().encode(save))) == save, "ban luu doc lai bi lech")
+                rest = 0; loops += 1; start(seed: UInt64(loops))
+                // Cứ ba trận có một trận đánh bừa, để đi qua cả đường thua
+                if loops % 3 == 0 { pilot.smart = false; pilot.out = false; pilot.shot = false; pilot.near = false }
+            }
         case .war: break
         }
     }

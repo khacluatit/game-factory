@@ -169,7 +169,8 @@ private struct CampCard: View {
     /// Lời nói thường về chênh lệch sức. Mốc theo ba mức Dễ, Vừa, Khó đã đo ở bản thử đầu.
     private var odds: (String, Color) {
         let r = Double(siege.need) / Double(max(1, siege.save.strength))
-        if r <= 1 { return (T("Mình mạnh hơn họ", "You are stronger"), Theme.grass) }
+        if r <= 0.95 { return (T("Mình mạnh hơn họ", "You are stronger"), Theme.grass) }
+        if r <= 1.02 { return (T("Ngang sức, đánh khéo là thắng", "Even match, play well to win"), Theme.grass) }
         if r <= 1.2 { return (T("Họ hơn một chút, đánh khéo là thắng", "A bit tougher, play well to win"), Theme.yellow) }
         if r <= 1.42 { return (T("Trận khó: rút và bắn nồi đúng lúc", "Hard: time your pull-outs and shots"), Theme.yellow) }
         return (T("Quá sức: nâng quân trước đã", "Too strong: upgrade first"), Color(red: 1, green: 0.75, blue: 0.68))
