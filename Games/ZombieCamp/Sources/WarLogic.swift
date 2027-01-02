@@ -5,29 +5,29 @@ import Foundation
 
 /// Ba món của Xe Lửa, mỗi món đổi một cách chơi.
 enum CarPart: Int, Codable, CaseIterable {
-    /// Nồi áp suất: phát bắn đau hơn. Đầu máy: đường đi ngắn lại. Thùng xe: chở thêm lính.
+    /// Nồi áp suất: phát bắn đau hơn. Đầu máy: đi nhanh hơn, và Trạm Xá ở trại chữa nhanh hơn. Thùng xe: chở thêm lính.
     case pot, engine, bed
 }
 
 /// Mọi con số cân bằng của vòng lõi để một chỗ.
 enum WarTune {
-    // Trại máy: trại đầu yếu hơn mình, mỗi trại sau mạnh thêm một bậc
-    static let campBase = 0.95, campGrow = 1.045
+    // Trại máy: trại đầu ngang sức mình, mỗi trại sau mạnh thêm 9,5%
+    static let campBase = 1.03, campGrow = 1.095
     static let guards: [[Arm]] = [[.sling, .pot, .bike], [.pot, .bike, .sling], [.bike, .sling, .pot], [.sling, .bike, .pot], [.pot, .sling, .bike], [.bike, .pot, .sling]]
     // Thưởng trận thắng đầu ở một trại; đánh lại trại cũ và thua thì nhận một phần
-    static let supplyBase = 40.0, supplyGrow = 1.07, scrapBase = 30.0, scrapGrow = 1.07
-    static let badge = 2, again = 0.4, lossMost = 0.35, lossLeast = 0.1
+    static let supplyBase = 45.0, supplyGrow = 1.12, scrapBase = 28.0, scrapGrow = 1.15
+    static let badge = 3, again = 0.6, lossMost = 0.45, lossLeast = 0.1
     // Lính: 10 bậc, mỗi bậc +8% (SiegeRule). Xe: cấp 1 đến 30, mỗi cấp +3% công, +2% máu (SiegeRule)
-    static let tierMax = 10, tierCost = 45.0, tierCostGrow = 1.45
-    static let carMax = 30, carCost = 25.0, carCostGrow = 1.14
-    static let partMax = 10, partCost = 20.0, partCostGrow = 1.32
+    static let tierMax = 10, tierCost = 45.0, tierCostGrow = 1.47
+    static let carMax = 30, carCost = 30.0, carCostGrow = 1.12
+    static let partMax = 10, partCost = 12.0, partCostGrow = 1.28
     /// Cứ hai cấp xe thì mỗi món được thêm một nấc.
     static let partStep = 2
-    static let potGain = 0.06, engineGain = 0.05, bedGain = 0.02
+    static let potGain = 0.2, engineGain = 0.05, bedGain = 0.03
     static let heroMax = 20
     static let men = 300.0
     // Thương nặng vào Cấp Cứu sau trận: hồi theo thời gian, hoặc trả Tiếp Tế để hồi ngay
-    static let graveKeep = 0.5, gravePerMinute = 10.0, graveLimit = 0.3, mendPer = 6.0
+    static let graveKeep = 0.8, gravePerMinute = 6.0, graveLimit = 0.25, mendPer = 10.0
     /// Mấy trại đầu không ai phải nằm Cấp Cứu.
     static let gentle = 3
 }

@@ -394,7 +394,8 @@ final class SiegeWar {
         }
         // Trạm Xá chữa cho đội đông thương binh nhất đang ở nhà
         helper += dt
-        var cure = Self.mend * dt
+        // Đầu máy khỏe thì Trạm Xá cũng chạy nhanh hơn; bản gốc pace = 1 nên không đổi
+        var cure = Self.mend * dt * pace
         if helper >= Self.aidEvery, case let down = convoys.filter({ $0.phase == .home }).reduce(0, { $0 + $1.hurt }), down >= 1 {
             helper = 0
             cure += Self.aid
