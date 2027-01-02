@@ -127,7 +127,7 @@ func live(_ h: Hand, days: Int, slots: [Double] = [8, 12.5, 18, 21.5], len: Doub
         for p in CarPart.allCases where s.price(.part(p)).scrap * 2 < s.scrap { s.upgrade(.part(p), now: now) }
         // Tướng: giữ lại đủ cho lần xây kế
         let keep = s.price(.house(.hq)).supply
-        while let k = Champ.all.filter({ s.block(.level($0.id)) == nil }).min(by: { s.price(.level($0.id)).supply < s.price(.level($1.id)).supply }), s.price(.level(k.id)).supply < keep / 8 { s.upgrade(.level(k.id), now: now) }
+        while let k = Champ.all.filter({ s.block(.level($0.id)) == nil }).min(by: { s.price(.level($0.id)).supply < s.price(.level($1.id)).supply }), s.price(.level(k.id)).supply < max(keep / 3, s.supply / 4) { s.upgrade(.level(k.id), now: now) }
         while let k = Champ.all.filter({ s.block(.level($0.id)) == nil }).min(by: { s.price(.level($0.id)).supply < s.price(.level($1.id)).supply }), s.supply - s.price(.level(k.id)).supply > keep { s.upgrade(.level(k.id), now: now) }
         // Nhờ giúp, rồi dùng phiếu và Tinh Thạch
         for j in s.jobs { s.help(j.work) }

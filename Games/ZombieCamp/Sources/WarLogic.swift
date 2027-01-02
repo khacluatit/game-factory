@@ -84,7 +84,7 @@ enum WarTune {
     static let potGain = 0.2, engineGain = 0.05, bedGain = 0.03
     static let potWorth = 0.04, paceWorth = 0.1
     // Tướng
-    static let heroMax = 60, heroCost = 25.0, heroCostGrow = 1.11
+    static let heroMax = 60, heroCost = 25.0, heroCostGrow = 1.13
     static let heroBase = [0.03, 0.04, 0.055], levelGain = 1.03, starGain = 1.1
     static let skill = [0.05, 0.1, 0.18], together = 1.15
     static let starCost = [10, 20, 40, 80, 160], unlock = [0, 20, 30]
@@ -244,7 +244,7 @@ struct WarSave: Codable, Equatable {
     func war(_ camp: Int, seed: UInt64) -> SiegeWar {
         let n = Self.each(camp)
         // Trại sau đông người hơn, nên sức mỗi người giảm tương ứng để tổng sức vẫn đúng thang
-        return SiegeWar(grit: Self.grit(camp) * (1 - crack(camp)) / pow(n / 250, 0.8), squads: Self.guards(camp), each: n, kits: Arm.allCases.map { kit($0) }, pot: pot, pace: pace, seed: seed)
+        return SiegeWar(grit: Self.grit(camp) * (1 - crack(camp)) / pow(n / 250, 0.8), leads: Arm.allCases.map { a in squad(a).max { $0.grade.rawValue < $1.grade.rawValue }!.id }, squads: Self.guards(camp), each: n, kits: Arm.allCases.map { kit($0) }, pot: pot, pace: pace, seed: seed)
     }
 
     // MARK: Giá, giờ, nâng cấp

@@ -258,7 +258,7 @@ final class SiegeScene: SKScene {
             face.strokeColor = SiegeArt.tint(c.arm)
             face.lineWidth = 3
             face.position = CGPoint(x: 0, y: 38)
-            let p = SKSpriteNode(texture: Art.texture(RaidArt.person(c.lead)))
+            let p = SKSpriteNode(texture: Art.texture(Champ.all[c.lead].art))
             let k = 22 / max(p.size.width, p.size.height)
             p.setScale(k)
             face.addChild(p)
