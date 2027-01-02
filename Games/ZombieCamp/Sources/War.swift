@@ -303,7 +303,7 @@ struct WarArmy: View {
         return HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: -6) {
                 HStack(spacing: 5) { Text(T("Sức mình", "Strength")).font(Theme.hand(17)); Count(value: s).font(Theme.title(27)) }
-                Text(T("Trại \(siege.camp + 1) cần \(siege.need)", "Camp \(siege.camp + 1) has \(siege.need)")).font(Theme.hand(17)).foregroundColor(siege.need > s ? Theme.danger : Theme.ink)
+                Text(T("Trại \(siege.camp + 1) cần \(siege.need.formatted())", "Camp \(siege.camp + 1) has \(siege.need)")).font(Theme.hand(17)).foregroundColor(siege.need > s ? Theme.danger : Theme.ink)
             }.lineLimit(1).fixedSize()
             BigButton(title: T("Đánh trại \(siege.camp + 1)", "Attack camp \(siege.camp + 1)"), height: 54, size: 20) { siege.start() }
         }.padding(.bottom, 10)
