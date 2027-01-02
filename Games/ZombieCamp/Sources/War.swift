@@ -25,7 +25,7 @@ extension WarSave {
         s.heroes = [0: Fighter(look: 0, level: 6, star: 1), 1: Fighter(look: 1, level: 5), 2: Fighter(look: 2, level: 4)]
         s.badges = [0: 3, 1: 13, 2: 7]
         s.tiers = [3, 2, 2]; s.car = 5; s.parts = [2, 1, 0]
-        s.laid = [34, 18, 0]; s.clock = Date().timeIntervalSince1970
+        s.laid = [34, 18, 0]; s.cracks = 2; s.clock = Date().timeIntervalSince1970
         return s
     }
     /// Bản lưu nếu nâng món này, chỉ để hiện số trước và sau.
@@ -186,13 +186,17 @@ private struct CampCard: View {
         VStack(spacing: -6) { Text(t).font(Theme.hand(16)); Count(value: n).font(Theme.title(27)).foregroundColor(c) }.lineLimit(1).fixedSize().accessibilityElement(children: .combine)
     }
     var body: some View {
-        let old = siege.camp < siege.save.beaten, v = odds, guards = WarSave.guards(siege.camp)
+        let old = siege.camp < siege.save.beaten, v = odds, guards = WarSave.guards(siege.camp), gift = siege.save.prize(siege.camp), crack = Int((siege.save.crack(siege.camp) * 100).rounded())
         return VStack(spacing: shortScreen ? 6 : 10) {
             HStack {
                 arrow(-1, siege.camp > 0)
                 VStack(spacing: -4) {
                     Text(T("Trại \(siege.camp + 1): \(siege.name)", "Camp \(siege.camp + 1): \(siege.name)")).font(Theme.title(20))
-                    Text(old ? T("Đã hạ · đánh lại được \(Int((WarTune.again * 100).rounded()))% thưởng", "Beaten · replay for \(Int((WarTune.again * 100).rounded()))% reward") : T("Trại kế tiếp · máy giữ", "Next camp · computer")).font(Theme.hand(16))
+                    HStack(spacing: 4) {
+                        Text(old ? T("Đã hạ · thưởng \(Int((WarTune.again * 100).rounded()))%:", "Beaten · \(Int((WarTune.again * 100).rounded()))% loot:") : T("Máy giữ · thưởng", "Computer · loot")).font(Theme.hand(16))
+                        Image("k_bag").resizable().scaledToFit().frame(width: 18, height: 18); Text("\(gift.supply)").font(Theme.title(15))
+                        Image("gear").resizable().scaledToFit().frame(width: 18, height: 18); Text("\(gift.scrap)").font(Theme.title(15))
+                    }
                 }.lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: .infinity)
                 arrow(1, old)
             }
@@ -214,6 +218,9 @@ private struct CampCard: View {
                         }
                     }.frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 5)
                 }
+            }
+            .overlay(alignment: .topLeading) {
+                if crack > 0 { Text(T("Vết nứt: họ yếu đi \(crack)%", "Cracked: \(crack)% weaker")).font(Theme.title(14)).padding(.horizontal, 8).frame(height: 24).background(SketchRect(radius: 8).fill(Theme.yellow)).padding(6) }
             }
             .frame(minHeight: 110, maxHeight: .infinity).clipShape(SketchRect(radius: 14)).overlay(SketchRect(radius: 14).stroke(Theme.ink, lineWidth: 2))
             .accessibilityElement(children: .ignore).accessibilityLabel(T("Ba đội giữ trại, lần lượt: ", "Three defending squads in order: ") + guards.map { $0.name }.joined(separator: ", "))
@@ -438,7 +445,7 @@ private struct PartCard: View {
     var body: some View {
         let s = siege.save, n = s.parts[part.rawValue], a = s.after(.part(part))
         let name = [T("Nồi áp suất", "Pressure pot"), T("Đầu máy", "Engine"), T("Thùng xe", "Truck bed")][part.rawValue]
-        let does = [T("Bắn đau hơn", "Shots hurt more"), T("Đi nhanh hơn", "Drives faster"), T("Chở thêm lính", "Carries more")][part.rawValue]
+        let does = [T("Bắn đau hơn", "Shots hurt more"), T("Đi nhanh, chữa nhanh", "Faster trips, healing"), T("Chở thêm lính", "Carries more")][part.rawValue]
         let turn = part == .bed ? T("\(Int(s.men.rounded())) → \(Int(a.men.rounded())) lính", "\(Int(s.men.rounded())) → \(Int(a.men.rounded())) men") : "+\(s.gain(part))% → +\(a.gain(part))%"
         return HStack(spacing: 8) {
             if part == .bed { ArmIcon(arm: .pot, size: 40) } else { Image(part == .pot ? "k_fire" : "gear").resizable().scaledToFit().frame(width: 40, height: 40) }

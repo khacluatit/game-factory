@@ -175,6 +175,11 @@ do {
     let twice = a.finish(fight(a, 0, seed: 2), camp: 0, now: 1100)
     check(w.result == true && a.beaten == 1 && a.fights == 2 && first.supply == Int(WarTune.supplyBase) && twice.supply == Int((WarTune.supplyBase * WarTune.again).rounded()) && twice.badge == 0 && a.badges == b0 && a.supply == first.supply + twice.supply, "danh lai trai cu duoc mot phan, khong them Huy Hieu")
     var d = WarSave(); let lose = fight(d, 15, seed: 3), pay = d.finish(lose, camp: 15, now: 1000)
+    check(d.cracks == 1 && abs(d.crack(0) - 0.03) < 1e-9 && d.crack(1) == 0 && d.need(0) < WarSave().need(0), "thua thi trai dang danh yeu di 3%, trai khac khong doi")
+    for k in 0..<9 { d.finish(fight(d, 15, seed: UInt64(k + 20)), camp: 15, now: 1000) }
+    check(abs(d.crack(0) - 0.15) < 1e-9, "Vet nut toi da 15%"); d.finish(fight(d, 0, seed: 5), camp: 0, now: 1000)
+    check(d.beaten != 1 || d.cracks == 0, "ha duoc trai thi Vet nut ve 0")
+    d = WarSave(); d.finish(lose, camp: 15, now: 1000)
     check(lose.result == false && d.beaten == 0 && pay.supply > 0 && pay.scrap > 0 && pay.badge == 0, "thua van co Tiep Te va Phe Lieu, trai ke chua mo")
 }
 do {
@@ -241,6 +246,6 @@ do {
     var tier: [Int] = []; while s.block(.tier(.pot)) == nil { tier.append(s.cost(.tier(.pot))); s.upgrade(.tier(.pot)) }
     print("bac linh, Tiep Te: \(tier) tong \(tier.reduce(0, +))")
     func pay(_ b: Double, _ g: Double, _ c: Int) -> Int { Int((b * pow(g, Double(c))).rounded()) }
-    print("trai 1, 5, 10, 15, 20: suc \([0, 4, 9, 14, 19].map { WarSave.need($0) }), Tiep Te \([0, 4, 9, 14, 19].map { pay(WarTune.supplyBase, WarTune.supplyGrow, $0) }), Phe Lieu \([0, 4, 9, 14, 19].map { pay(WarTune.scrapBase, WarTune.scrapGrow, $0) })")
+    print("trai 1, 5, 10, 15, 20: suc \([0, 4, 9, 14, 19].map { WarSave().need($0) }), Tiep Te \([0, 4, 9, 14, 19].map { pay(WarTune.supplyBase, WarTune.supplyGrow, $0) }), Phe Lieu \([0, 4, 9, 14, 19].map { pay(WarTune.scrapBase, WarTune.scrapGrow, $0) })")
 }
 if bad > 0 { exit(1) }

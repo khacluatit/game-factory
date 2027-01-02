@@ -28,6 +28,8 @@ enum WarTune {
     static let men = 300.0
     // Thương nặng vào Cấp Cứu sau trận: hồi theo thời gian, hoặc trả Tiếp Tế để hồi ngay
     static let graveKeep = 0.8, gravePerMinute = 6.0, graveLimit = 0.25, mendPer = 10.0
+    /// Vết nứt (GD duyệt 01/01/2027): mỗi lần thua, trại đang đánh yếu đi một chút; hạ được thì về 0.
+    static let crack = 0.03, crackMax = 5
     /// Mấy trại đầu không ai phải nằm Cấp Cứu.
     static let gentle = 3
 }
@@ -64,6 +66,8 @@ struct WarSave: Codable, Equatable {
     var laid = [0.0, 0.0, 0.0]
     var clock = 0.0
     var fights = 0
+    /// Số lần thua ở trại kế tiếp, tính vào Vết nứt.
+    var cracks = 0
 
     init() {}
     /// Trường nào thiếu thì lấy giá trị đầu, để bản sau thêm trường mà bản lưu cũ vẫn mở được.
@@ -82,6 +86,7 @@ struct WarSave: Codable, Equatable {
         laid = try c.decodeIfPresent([Double].self, forKey: .laid) ?? laid
         clock = try c.decodeIfPresent(Double.self, forKey: .clock) ?? clock
         fights = try c.decodeIfPresent(Int.self, forKey: .fights) ?? fights
+        cracks = try c.decodeIfPresent(Int.self, forKey: .cracks) ?? cracks
     }
 
     func hero(_ look: Int) -> Fighter { heroes[look] ?? Fighter(look: look) }
@@ -90,6 +95,8 @@ struct WarSave: Codable, Equatable {
     // MARK: Trại máy
 
     static func grit(_ camp: Int) -> Double { WarTune.campBase * pow(WarTune.campGrow, Double(camp)) }
+    /// Phần trại này yếu đi vì Vết nứt; trại đã hạ thì không có.
+    func crack(_ camp: Int) -> Double { camp == beaten ? WarTune.crack * Double(min(WarTune.crackMax, cracks)) : 0 }
     static func guards(_ camp: Int) -> [Arm] { WarTune.guards[camp % WarTune.guards.count] }
     /// Trại nào trong sáu trại máy đứng ở nấc này.
     static func temper(_ camp: Int) -> Temper { [.market, .iron, .light, .rail, .forest, .wind][camp % 6] }
@@ -102,19 +109,19 @@ struct WarSave: Codable, Equatable {
     func kit(_ a: Arm) -> ArmKit {
         ArmKit(ready: (men - laid[a.rawValue]).rounded(), tier: tiers[a.rawValue], car: car, power: WorldRule.might(lead(a)))
     }
-    /// Một con số Sức cho người chơi, 100 là lúc mới bắt đầu. So được với `need`.
+    /// Một con số Sức cho người chơi, 1000 là lúc mới bắt đầu. So được với `need`.
     var strength: Int {
         let sum = Arm.allCases.reduce(0.0) { $0 + Self.rate(kit($1)) }
-        return Int((100 * sum / 3).rounded())
+        return Int((1000 * sum / 3).rounded())
     }
     /// Sức của trại, cùng thang với `strength`.
-    static func need(_ camp: Int) -> Int { Int((100 * grit(camp)).rounded()) }
+    func need(_ camp: Int) -> Int { Int((1000 * Self.grit(camp) * (1 - crack(camp))).rounded()) }
     private static func rate(_ k: ArmKit) -> Double {
         let t = Troop(.pot, 1, tier: k.tier, car: k.car, grit: k.power)
         return (t.attack * t.health / 10).squareRoot() * pow(k.ready / WarTune.men, 0.8)
     }
     func war(_ camp: Int, seed: UInt64) -> SiegeWar {
-        SiegeWar(grit: Self.grit(camp), leads: leads, squads: Self.guards(camp), kits: Arm.allCases.map { kit($0) }, pot: pot, pace: pace, seed: seed)
+        SiegeWar(grit: Self.grit(camp) * (1 - crack(camp)), leads: leads, squads: Self.guards(camp), kits: Arm.allCases.map { kit($0) }, pot: pot, pace: pace, seed: seed)
     }
 
     // MARK: Nâng cấp
@@ -177,16 +184,21 @@ struct WarSave: Codable, Equatable {
         laid = [0, 0, 0]
         return true
     }
+    /// Thưởng nếu thắng trại này lúc này, để hiện trước trận.
+    func prize(_ camp: Int) -> WarPrize { Self.pay(camp, camp >= beaten ? 1 : WarTune.again) }
+    private static func pay(_ camp: Int, _ part: Double) -> WarPrize {
+        WarPrize(supply: Int((WarTune.supplyBase * pow(WarTune.supplyGrow, Double(camp)) * part).rounded()),
+                 scrap: Int((WarTune.scrapBase * pow(WarTune.scrapGrow, Double(camp)) * part).rounded()))
+    }
     /// Kết trận ở nấc `camp`: nhận thưởng, mở trại kế, đưa thương nặng vào Cấp Cứu.
     @discardableResult mutating func finish(_ w: SiegeWar, camp: Int, now: Double) -> WarPrize {
         rest(now)
         fights += 1
         let won = w.result == true, first = won && camp >= beaten
         let part = first ? 1 : won ? WarTune.again : WarTune.lossLeast + (WarTune.lossMost - WarTune.lossLeast) * (1 - w.hold)
-        var p = WarPrize()
-        p.supply = Int((WarTune.supplyBase * pow(WarTune.supplyGrow, Double(camp)) * part).rounded())
-        p.scrap = Int((WarTune.scrapBase * pow(WarTune.scrapGrow, Double(camp)) * part).rounded())
-        if first { p.badge = WarTune.badge; beaten = camp + 1; for l in leads { badges[l, default: 0] += p.badge } }
+        var p = Self.pay(camp, part)
+        if !won, camp >= beaten { cracks += 1 }
+        if first { cracks = 0; p.badge = WarTune.badge; beaten = camp + 1; for l in leads { badges[l, default: 0] += p.badge } }
         supply += p.supply
         scrap += p.scrap
         if camp >= WarTune.gentle {

@@ -82,7 +82,7 @@ final class SiegeModel: ObservableObject {
         prize = save.finish(w, camp: camp, now: clock)
         keep()
     }
-    var need: Int { WarSave.need(camp) }
+    var need: Int { save.need(camp) }
     /// Số món nâng được ngay lúc này.
     var ready: Int { save.items.filter { save.block($0) == nil }.count }
     func choose(_ by: Int) { let c = camp + by; guard stage == .pick, c >= 0, c <= save.beaten else { return }; Sound.play("ui_tap"); camp = c }

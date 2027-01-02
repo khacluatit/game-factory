@@ -1,8 +1,16 @@
-Bản 0.8.11: màn hình không tự tắt khi đang chơi.
+Bản 0.8.11: đánh căn cứ nay có thưởng và nâng được quân.
 
-- Đang đánh trận hoặc dạo phố núi thì màn hình luôn sáng. Bấm Tạm dừng, xem kết quả hoặc về trại thì máy tự tắt màn hình như thường.
+- Vào Trại > Cài đặt > "Thử đánh căn cứ".
+- Hạ trại thì nhận Tiếp Tế, Phế Liệu, Huy Hiệu. Dùng để nâng tướng, lính và xe, rồi đánh trại khó hơn.
+- Xe có ba món: Nồi áp suất bắn đau hơn, Đầu máy đi và chữa nhanh hơn, Thùng xe chở thêm lính.
+- Thua vẫn được một phần đồ, và trại đó yếu đi một chút cho lần sau.
+- Tiến độ được lưu riêng, không đụng tới trại của bạn.
+- Màn hình không tự tắt khi đang chơi.
 
-Nhờ bạn để ý: còn lúc nào đang chơi mà màn hình tự tắt không?
+Hình vẫn là hình tạm. Lần này cần biết vòng chơi có cuốn không:
+1. Thắng xong có muốn nâng quân rồi đánh trại kế không?
+2. Nâng xong có thấy mình mạnh lên không?
+3. Tới trại số mấy thì chán hoặc bị kẹt?
 
 Bản 0.8.10: đánh căn cứ, rút quân có giá và báo cáo trận.
 
