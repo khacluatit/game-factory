@@ -1,0 +1,15 @@
+<!DOCTYPE html><meta charset=utf-8><style>body{margin:0}</style><canvas id=c></canvas>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+<script type=module>
+// Xem thử cảnh Cầu Sắt đúng góc máy trong app, và gói cảnh. #z,pitch,dist,yaw
+import * as T from 'three';import {U,dressCity,dress} from './ink.js';import {templates} from './scene.js';import {Brick} from './brick.js';import {make,extra,bed,SX,SZ} from './bridge.js';import {pack} from './bake.js';import {minh} from './cast.js';import {CREW} from '../cast3d/cast3.js';import {U as U2} from '../cast3d/ink.js';
+const W=innerWidth,H=innerHeight,R=new T.WebGLRenderer({canvas:c,antialias:true,stencil:true,preserveDrawingBuffer:true});R.setPixelRatio(2);R.setSize(W,H);
+const S=new T.Scene();S.background=new T.Color('#d3dccb');for(const u of[U,U2]){u.sky.value.set('#d3dccb');u.far.value=70;u.fire.value.set(0,1,-11.4)}
+const all=extra(templates()),town=make(),used=new Set(town.props.map(p=>p.n)),TPL=Object.fromEntries(Object.entries(all).filter(([k])=>used.has(k)));
+const b=new Brick();for(const x of town.boxes)b.box(x.w,x.h,x.d,x.col,x.x,x.y-x.h/2,x.z,x);for(const p of town.props)b.put(TPL[p.n],p.x,p.y,p.z,p.ry,p.s,p.tint);S.add(dressCity(b.geometry()));
+const g=new T.PlaneGeometry(200,200,240,240).rotateX(-Math.PI/2),q=g.attributes.position,col=[];for(let i=0;i<q.count;i++){const y=bed(q.getX(i),q.getZ(i));q.setY(i,y-.25);col.push(...(y<-5.7?[.2,.42,.42]:y<-.4?[.5,.42,.28]:[.33,.42,.16]))}g.setAttribute('color',new T.Float32BufferAttribute(col,3));S.add(new T.Mesh(g,new T.MeshBasicMaterial({vertexColors:true})));
+const who=[[minh,195,690],[CREW.c0,150,715],[CREW.c3,245,715],[CREW.c10,195,750],[CREW.c9,115,245],[CREW.c1,275,245],[CREW.c8,195,130],[CREW.c7,92,368],[CREW.c6,235,478]];
+for(const[f,x,y]of who){const J=f();J.armR.rotation.set(-.2,0,-.42);J.foreR.rotation.set(-1.75,0,.1);J.armL.rotation.set(0,0,.42);J.root.position.set(SX(x),0,SZ(y));J.root.rotation.y=y>600?2.4:.3;S.add(J.root)}
+const [z=12,pitch=.85,dist=38,yaw=0,fx=0]=location.hash.slice(1).split(',').filter(Boolean).map(Number),cam=new T.PerspectiveCamera(36,W/H,1,400);cam.position.set(fx+Math.sin(yaw)*Math.cos(pitch)*dist,1.6+Math.sin(pitch)*dist,z+Math.cos(yaw)*Math.cos(pitch)*dist);cam.lookAt(fx,1.6,z);R.render(S,cam);window.info=R.info.render.triangles+' tam giác, '+town.boxes.length+' hộp, '+town.props.length+' món';
+window.bake=()=>pack(TPL,town);window.ok=1;
+</script>

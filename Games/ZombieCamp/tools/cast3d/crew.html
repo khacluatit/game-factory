@@ -1,0 +1,18 @@
+<!DOCTYPE html><meta charset=utf-8><style>body{margin:0}</style><canvas id=c width=1900 height=1080></canvas>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+<script type=module>
+import * as T from 'three';import {U,fine} from './ink.js';import {CREW} from './cast3.js';import {minh} from './cast.js';
+const R=new T.WebGLRenderer({canvas:c,antialias:true,stencil:true,preserveDrawingBuffer:true});R.setSize(1900,1080,false);const S=new T.Scene();S.background=new T.Color('#dfe6cf');U.sky.value.set('#dfe6cf');U.far.value=99;U.fire.value.set(0,1,99);
+fine.k=location.hash==='#low'?.6:1;
+const cam=new T.PerspectiveCamera(20,1900/1080,1,99),a=location.hash==='#f'?.3:.5,D=location.hash==='#f'?19:27;cam.position.set(0,Math.sin(a)*D+1,Math.cos(a)*D);cam.lookAt(0,.6,0);
+const pose=J=>{J.armR.rotation.set(-.2,0,-.42);J.foreR.rotation.set(-1.75,0,.1);J.armL.rotation.set(0,0,.42);J.foreL.rotation.set(-.35,0,0);return J.root};
+const L=[minh,...Object.values(CREW)];L.forEach((f,i)=>{for(const k of location.hash==='#f'?[0]:[0,1]){const o=pose(f());o.rotation.y=k?2.6:.45;const n=i%7;o.position.set((n-3)*2.25+(k?.0:0),0,location.hash==='#f'?Math.floor(i/7)*3.2-1.6:Math.floor(i/7)*7.4-5.6+k*3.4);if(location.hash==='#f'){o.position.y=i<7?1.3:-1.3;o.position.x*=.72};S.add(o)}});
+R.render(S,cam);window.info=JSON.stringify(R.info.render);
+/** Trả về các mẫu mới theo đúng khuôn cast3d.bin. */
+window.pack=()=>{fine.k=.42;const out=[],F=x=>{out.push(...new Uint8Array(new Float32Array([x]).buffer))},W=x=>out.push(x&255,x>>8&255,x>>16&255,x>>>24),s=x=>Math.round(255*Math.min(1,Math.max(0,x<=.0031308?12.92*x:1.055*x**(1/2.4)-.055))),info=[];
+const N=['root','hip','body','head','armL','foreL','armR','foreR','legL','legR'],par={hip:0,body:1,head:2,armL:2,foreL:4,armR:2,foreR:6,legL:1,legR:1};let n=0;
+for(const[k,f]of Object.entries(CREW)){const J=f(),V=[],I=[],seen=new Map();N.forEach((b,ji)=>{for(const g of J[b].children.filter(g=>g.isGroup&&g.children[0]?.isMesh&&g.children[0].geometry.attributes.rim).map(g=>g.children[0].geometry)){const A=g.attributes,map=[];for(let i=0;i<A.position.count;i++){const v=[];for(const n of['position','normal','rim'])for(let q=0;q<3;q++)v.push(+A[n].array[i*3+q].toFixed(4));for(let q=0;q<3;q++)v.push(s(A.color.array[i*3+q]));v.push(Math.round(A.kind.array[i*2]*200),A.kind.array[i*2+1],ji);const key=v.join();let id=seen.get(key);if(id===undefined){id=V.length;seen.set(key,id);V.push(v)}map.push(id)}const x=g.index.array;for(let t=0;t<x.length;t+=3){const p=map[x[t]],q=map[x[t+1]],r=map[x[t+2]];if(p!==q&&q!==r&&p!==r)I.push(p,q,r)}}});
+for(let i=0;i<16;i++)out.push(k.charCodeAt(i)||0);W(10);W(V.length);W(I.length);info.push(k+' '+V.length+' '+I.length/3);for(const b of N){W(par[b]??-1);J[b].position.toArray().forEach(F)}for(const v of V){for(let q=0;q<9;q++)F(v[q]);out.push(v[9],v[10],v[11],255,v[12],v[13],v[14],0)}for(const i of I)W(i);n++}
+let b='';const u=new Uint8Array(out);for(let i=0;i<u.length;i+=8192)b+=String.fromCharCode(...u.subarray(i,i+8192));return{bin:btoa(b),n,info:info.join('\n')}};
+window.ok=1;
+</script>

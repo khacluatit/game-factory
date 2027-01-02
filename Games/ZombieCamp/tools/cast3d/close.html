@@ -1,0 +1,9 @@
+<!DOCTYPE html><meta charset=utf-8><style>body{margin:0}</style><canvas id=c></canvas>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js"}}</script>
+<script type=module>
+// Soi gần từng người: #c0,c1,c2 . Mỗi người hai góc: chếch trước, chếch sau.
+import * as T from 'three';import {U,fine} from './ink.js';import {CREW} from './cast3.js';import {minh} from './cast.js';
+const W=innerWidth,H=innerHeight,R=new T.WebGLRenderer({canvas:c,antialias:true,stencil:true,preserveDrawingBuffer:true});R.setSize(W,H);const S=new T.Scene();S.background=new T.Color('#dfe6cf');U.sky.value.set('#dfe6cf');U.far.value=99;U.fire.value.set(0,1,99);
+const [names,k]=location.hash.slice(1).split('/');fine.k=+k||1;const L=names.split(','),n=L.length*2,cam=new T.PerspectiveCamera(14,W/H,1,99);cam.position.set(0,3.9,13.2);cam.lookAt(0,1.02,0);
+L.forEach((x,i)=>{for(const q of[0,1]){const J=(x==='m'?minh:CREW[x])();J.armR.rotation.set(-.3,0,-.5);J.foreR.rotation.set(-1.5,0,-.25);J.armL.rotation.set(0,0,.42);J.foreL.rotation.set(-.35,0,0);J.root.rotation.y=q?2.5:.42;J.root.position.x=(i*2+q-(n-1)/2)*(3.25*W/H/n);S.add(J.root)}});R.render(S,cam);window.ok=1;
+</script>
