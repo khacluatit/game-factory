@@ -20,6 +20,21 @@ struct ZombieCampApp: App {
     }
 }
 
+/// Giữ màn hình sáng khi đang đánh hoặc đang dạo phố. Trong trại, lúc tạm dừng và ở màn kết quả thì máy tự tắt màn hình như thường.
+private struct StayAwake: ViewModifier {
+    let on: Bool
+    @State private var id = UUID()
+    @MainActor private static var holders: Set<UUID> = []
+    @MainActor private func set(_ v: Bool) {
+        if v { Self.holders.insert(id) } else { Self.holders.remove(id) }
+        UIApplication.shared.isIdleTimerDisabled = !Self.holders.isEmpty
+    }
+    func body(content: Content) -> some View {
+        content.onAppear { set(on) }.onChange(of: on) { set($0) }.onDisappear { set(false) }
+    }
+}
+extension View { func stayAwake(_ on: Bool) -> some View { modifier(StayAwake(on: on)) } }
+
 struct RootView: View {
     @EnvironmentObject var model: GameModel
     @EnvironmentObject var camp: CampModel

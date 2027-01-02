@@ -217,6 +217,7 @@ struct SiegeView: View {
         ZStack { if siege.stage == .pick { SiegePick(siege: siege) } else { SiegePlay(siege: siege) } }
             .foregroundColor(Theme.ink)
             .animation(.easeInOut(duration: 0.25), value: siege.stage)
+            .stayAwake(siege.stage == .war && !siege.paused)
     }
 }
 

@@ -263,6 +263,7 @@ struct RaidView: View {
             if raid.stage == .pick { RaidPick(raid: raid).transition(.opacity) } else { RaidPlay(raid: raid).transition(.opacity) }
         }
         .animation(.easeInOut(duration: 0.25), value: raid.stage)
+        .stayAwake(raid.stage == .fight && !raid.paused)
     }
 }
 

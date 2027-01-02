@@ -12,6 +12,10 @@ final class TownModel: ObservableObject {
     @Published private(set) var meter = ""
     @Published private(set) var broken = ""
     @Published private(set) var ready = false
+    /// Giữ màn hình sáng; 10 phút không ai chạm thì thôi.
+    @Published private(set) var awake = true
+    private var touched = 0.0
+    private func stir() { touched = last; if !awake { awake = true } }
     let leave: () -> Void
     private let shot: String?
     private(set) var walk: TownWalk?
@@ -120,11 +124,14 @@ final class TownModel: ObservableObject {
         guard now - since > 1 else { return }
         meter = T("\(Int((Double(frames) / (now - since)).rounded())) hình/giây · chậm nhất \(Int(slowest * 1000)) ms", "\(Int((Double(frames) / (now - since)).rounded())) fps · slowest \(Int(slowest * 1000)) ms")
         since = now; frames = 0; slowest = 0
+        if touched == 0 { touched = now }
+        if awake, now - touched > 600 { awake = false }
     }
 
     // MARK: - Điều khiển
 
     func tap(_ p: CGPoint, in size: CGSize) {
+        stir()
         guard let w = walk, let s = stage, let g = s.ground(p, in: size) else { return }
         setAuto(false)
         if high { lift() }
@@ -132,6 +139,7 @@ final class TownModel: ObservableObject {
     }
     /// Cần gạt tính theo hướng nhìn: kéo lên là đi vào trong.
     func push(_ v: CGVector) {
+        stir()
         guard let w = walk, let s = stage else { return }
         if v == .zero { w.stick = .zero; return }
         setAuto(false)
@@ -139,16 +147,17 @@ final class TownModel: ObservableObject {
         w.stick = SIMD2(x * c + z * n, -x * n + z * c)
     }
     func look(turn: CGFloat, tilt: CGFloat, zoom: CGFloat) {
+        stir()
         if high { want.yaw -= Float(turn); want.dist = max(45, min(130, want.dist / Float(zoom))); return }
         rest.yaw -= Float(turn)
         rest.pitch = max(0.24, min(1.15, rest.pitch + Float(tilt)))
         rest.dist = max(10, min(38, rest.dist / Float(zoom)))
     }
-    func lift() { high.toggle(); walk?.stick = .zero; if high { want = Self.over } }
-    func dim() { dark.toggle(); if shot == nil { Sound.ambient(fire: 0.2, night: dark ? 0.35 : 0, day: dark ? 0 : 0.3, woods: 0.3) } }
-    func setAuto(_ on: Bool) { guard on != auto else { return }; auto = on; walk?.auto = on; if on { if high { lift() } } else { walk?.stop() } }
+    func lift() { stir(); high.toggle(); walk?.stick = .zero; if high { want = Self.over } }
+    func dim() { stir(); dark.toggle(); if shot == nil { Sound.ambient(fire: 0.2, night: dark ? 0.35 : 0, day: dark ? 0 : 0.3, woods: 0.3) } }
+    func setAuto(_ on: Bool) { stir(); guard on != auto else { return }; auto = on; walk?.auto = on; if on { if high { lift() } } else { walk?.stop() } }
     func hold() { resting = true; link?.isPaused = true; walk?.stick = .zero }
-    func resume() { resting = false; last = 0; since = 0; link?.isPaused = false }
+    func resume() { resting = false; last = 0; since = 0; touched = 0; awake = true; link?.isPaused = false }
     func quit() {
         gone = true
         link?.invalidate(); link = nil
@@ -193,6 +202,7 @@ struct TownView: View {
         }
         .foregroundColor(Theme.ink)
         .animation(.easeInOut(duration: 0.2), value: town.word)
+        .stayAwake(town.awake)
     }
 }
 

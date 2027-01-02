@@ -1,3 +1,9 @@
+Bản 0.8.11: màn hình không tự tắt khi đang chơi.
+
+- Đang đánh trận hoặc dạo phố núi thì màn hình luôn sáng. Bấm Tạm dừng, xem kết quả hoặc về trại thì máy tự tắt màn hình như thường.
+
+Nhờ bạn để ý: còn lúc nào đang chơi mà màn hình tự tắt không?
+
 Bản 0.8.10: đánh căn cứ, rút quân có giá và báo cáo trận.
 
 - Vào Trại > Cài đặt > "Thử đánh căn cứ".
