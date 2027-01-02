@@ -54,7 +54,7 @@ final class SiegeModel: ObservableObject {
             robot = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in Task { @MainActor in self?.robotStep() } }
             return
         }
-        if s.hasPrefix("siege") { camp = s == "siege_over" ? 2 : s == "siege_lost" ? 11 : 8; save.beaten = camp }
+        if s.hasPrefix("siege") { camp = Self.camp(s == "siege_over" ? 1.03 : s == "siege_lost" ? 1.5 : 1.35); save.beaten = camp }
         start(seed: 7)
         // siege_lost: người gửi bừa không bấm gì. siege_red: đứng hình đúng lúc đất đỏ
         if s == "siege_lost" { pilot.smart = false; pilot.out = false; pilot.shot = false; pilot.near = false }
@@ -65,6 +65,9 @@ final class SiegeModel: ObservableObject {
         sync()
         if war?.result != nil { finish() }
     }
+
+    /// Trại đầu tiên mạnh từ mức này, để các chế độ chụp không lệch khi cân lại số.
+    private static func camp(_ grit: Double) -> Int { (0..<60).first { WarSave.grit($0) >= grit } ?? 0 }
 
     // MARK: Vòng lõi: bản lưu, chọn trại, nâng cấp
 
@@ -219,7 +222,7 @@ final class SiegeModel: ObservableObject {
     private func finish() {
         guard let w = war, let r = w.result else { return }
         won = r
-        if shot == "siege_loop" { loops += 1; camp = [2, 8, 11][loops % 3]; start(seed: UInt64(loops + 1)); return }
+        if shot == "siege_loop" { loops += 1; camp = Self.camp([1.03, 1.35, 1.5][loops % 3]); start(seed: UInt64(loops + 1)); return }
         stage = .over
         if shot == nil { Sound.music(r ? .win : nil, volume: 0.45, over: 0.4) }
     }
