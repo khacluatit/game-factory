@@ -125,13 +125,13 @@ extension Arm {
 }
 
 /// Giờ còn lại kiểu 1:02:03, quá một ngày thì ghi số ngày.
-func span(_ s: Double) -> String {
+func tock(_ s: Double) -> String {
     let n = max(0, Int(s.rounded(.up))), h = n / 3600, m = n / 60 % 60
     if n >= 86400 { return T("\(n / 86400) ngày \(h % 24)g", "\(n / 86400)d \(h % 24)h") }
     return h > 0 ? String(format: "%d:%02d:%02d", h, m, n % 60) : String(format: "%d:%02d", m, n % 60)
 }
 /// Số lớn rút gọn: 12,4K.
-func brief(_ n: Int) -> String { n < 10_000 ? "\(n)" : n < 1_000_000 ? String(format: n < 100_000 ? "%.1fK" : "%.0fK", Double(n) / 1000) : String(format: "%.1fM", Double(n) / 1_000_000) }
+func lean(_ n: Int) -> String { n < 10_000 ? "\(n)" : n < 1_000_000 ? String(format: n < 100_000 ? "%.1fK" : "%.0fK", Double(n) / 1000) : String(format: "%.1fM", Double(n) / 1_000_000) }
 
 // MARK: - Mảnh dùng chung
 
@@ -171,7 +171,7 @@ private struct Stocks: View {
         HStack(spacing: 4) {
             Image(icon).resizable().scaledToFit().frame(width: 25, height: 25)
             Spacer(minLength: 0)
-            Text(brief(n)).font(Theme.title(18)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            Text(lean(n)).font(Theme.title(18)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }.padding(.horizontal, 9).frame(maxWidth: .infinity).frame(height: 38).panel(radius: 13, line: 2.5).accessibilityElement(children: .ignore).accessibilityLabel("\(name) \(n)")
     }
     var body: some View {
@@ -182,7 +182,7 @@ private struct Stocks: View {
 private struct Cost: View {
     let icon: String, need: Int, have: Int
     var body: some View {
-        HStack(spacing: 2) { Image(decorative: icon).resizable().scaledToFit().frame(width: 19, height: 19); Text(brief(need)).font(Theme.title(15)).foregroundColor(have < need ? Theme.danger : Theme.ink) }.fixedSize()
+        HStack(spacing: 2) { Image(decorative: icon).resizable().scaledToFit().frame(width: 19, height: 19); Text(lean(need)).font(Theme.title(15)).foregroundColor(have < need ? Theme.danger : Theme.ink) }.fixedSize()
     }
 }
 
@@ -199,7 +199,7 @@ private struct Act: View {
             VStack(spacing: -1) {
                 Text(title).font(Theme.title(17)).lineLimit(1).minimumScaleFactor(0.7)
                 HStack(spacing: 7) {
-                    if let t = time { HStack(spacing: 2) { Image(decorative: "watch").resizable().scaledToFit().frame(width: 17, height: 17); Text(span(t)).font(Theme.title(15)).monospacedDigit() }.fixedSize() }
+                    if let t = time { HStack(spacing: 2) { Image(decorative: "watch").resizable().scaledToFit().frame(width: 17, height: 17); Text(tock(t)).font(Theme.title(15)).monospacedDigit() }.fixedSize() }
                     ForEach(costs.indices, id: \.self) { Cost(icon: costs[$0].0, need: costs[$0].1, have: costs[$0].2) }
                 }.minimumScaleFactor(0.7)
             }.padding(.horizontal, 8).frame(maxWidth: .infinity).frame(height: 54).panel(on ? color : Color(white: 0.88), radius: 15, line: on ? 3.5 : 2).contentShape(Rectangle())
@@ -218,7 +218,7 @@ private struct Meter: View {
                 RoundedRectangle(cornerRadius: 7).fill(Theme.grass).frame(width: max(6, g.size.width * job.part(now)))
                 RoundedRectangle(cornerRadius: 7).stroke(Theme.ink, lineWidth: 2)
             }
-            Text(span(job.left(now))).font(Theme.title(height * 0.66)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 3)
+            Text(tock(job.left(now))).font(Theme.title(height * 0.66)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).padding(.horizontal, 3)
         }.frame(height: height)
     }
 }
@@ -315,7 +315,7 @@ struct WarBase: View {
         return Button { siege.gather() } label: {
             VStack(spacing: 0) {
                 HStack(spacing: 4) { Image("k_bag").resizable().scaledToFit().frame(width: u * 0.4); Image("gear").resizable().scaledToFit().frame(width: u * 0.34) }
-                Text(k.full ? T("Kho đầy!", "Full!") : T("Lấy +\(brief(k.supply))", "Take +\(brief(k.supply))")).font(Theme.title(14)).lineLimit(1)
+                Text(k.full ? T("Kho đầy!", "Full!") : T("Lấy +\(lean(k.supply))", "Take +\(lean(k.supply))")).font(Theme.title(14)).lineLimit(1)
             }.padding(.horizontal, 10).padding(.vertical, 4).panel(k.full ? Theme.yellow : Theme.white, radius: 13, line: 2.5).contentShape(Rectangle())
         }.buttonStyle(Press()).disabled(k.supply == 0).opacity(k.supply == 0 ? 0.6 : 1).accessibilityLabel(T("Kho: \(k.supply) Tiếp Tế, \(k.scrap) Phế Liệu", "Storehouse: \(k.supply) supplies, \(k.scrap) scrap"))
     }
@@ -336,7 +336,7 @@ struct WarBase: View {
                 Image(art).resizable().scaledToFit().frame(height: 26)
                 if let j = j { Meter(job: j, now: siege.now, height: 17).padding(.horizontal, 3) } else { Text(idle ? T("Rảnh", "Idle") : name).font(Theme.title(13)).lineLimit(1).minimumScaleFactor(0.7).frame(height: 17) }
             }.frame(maxWidth: .infinity).frame(height: 54).panel(j == nil && idle ? Theme.yellow : Theme.white, radius: 13, line: 2.5).contentShape(Rectangle())
-        }.buttonStyle(Press()).accessibilityLabel("\(name) \(j.map { span($0.left(siege.now)) } ?? T("rảnh", "idle"))")
+        }.buttonStyle(Press()).accessibilityLabel("\(name) \(j.map { tock($0.left(siege.now)) } ?? T("rảnh", "idle"))")
     }
 }
 
