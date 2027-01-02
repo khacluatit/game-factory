@@ -45,7 +45,7 @@ struct Life {
 
 func live(_ h: Hand, _ b: Habit, fights: Int, goal: Int = 20, seed: UInt64) -> Life {
     var s = WarSave(), o = Life(), now = 1000.0, losses = 0, row = 0, farm = false
-    while o.fights < fights, s.beaten < goal {
+    while o.fights < fights, s.beaten < min(goal, WarTune.camps) {
         s.rest(now)
         // Có người nằm nhiều mà đủ Tiếp Tế thì gọi dậy; không đủ thì cứ đánh với số quân còn lại, không ngồi chờ
         if s.laid.max()! > 30 { s.mend() }
@@ -180,6 +180,18 @@ do {
     check(abs(d.crack(0) - 0.15) < 1e-9, "Vet nut toi da 15%"); d.finish(fight(d, 0, seed: 5), camp: 0, now: 1000)
     check(d.beaten != 1 || d.cracks == 0, "ha duoc trai thi Vet nut ve 0")
     d = WarSave(); d.finish(lose, camp: 15, now: 1000)
+    do {
+        let bad = #"{"leads":[1],"tiers":[],"parts":[1,2],"laid":[-5,0,0],"beaten":-3,"car":0,"supply":-9}"#
+        let x = try! JSONDecoder().decode(WarSave.self, from: Data(bad.utf8))
+        check(x.leads == [1, 0, 2] && x.tiers == [1, 1, 1] && x.parts == [0, 0, 0] && x.laid == [0, 0, 0] && x.beaten == 0 && x.car == 1 && x.supply == 0 && x.strength == 1000, "ban luu hong van mo duoc, ve muc dau")
+        var top = WarSave(); top.beaten = WarTune.camps - 1; top.supply = 9_999_999; top.scrap = 9_999_999
+        for l in top.leads { top.badges[l] = 150 }
+        while let i = top.items.first(where: { top.block($0) == nil }) { top.upgrade(i) }
+        let n = (1...60).filter { k in let w = top.war(WarTune.camps - 1, seed: UInt64(k)); var p = WarPilot(seed: UInt64(k)); p.miss = 0.3; while w.result == nil { p.think(w, 0.05); w.step(0.05); _ = w.drain() }; return w.result! }.count
+        print("trai cuoi, nang het, nguoi thuong: thang \(n * 100 / 60)%, suc \(top.strength) / can \(top.need(WarTune.camps - 1))")
+        check(n >= 20, "trai cuoi van ha duoc khi da nang het")
+        for (m, set) in [("khong nang", WarSave()), ("nang het", top)] { for q in CarPart.allCases { let y = set.after(q); check(y >= set.strength, "\(m): mon \(q) khong lam so Suc tut") } }
+    }
     check(lose.result == false && d.beaten == 0 && pay.supply > 0 && pay.scrap > 0 && pay.badge == 0, "thua van co Tiep Te va Phe Lieu, trai ke chua mo")
 }
 do {
@@ -200,6 +212,9 @@ do {
     check(sum(1.5, near: false, miss: 0.3) == [37, 199, 11] && sum(1.5, near: true, miss: 0.3) == [77, 176, 11] && sum(1.6, near: true, miss: 0) == [79, 186, 13] && sum(1.35, near: true, miss: 0) == [100, 68, 8], "khong mang do thi ti le thang, so giay, so chuyen dung nhu ban 0.8.10")
 }
 
+extension WarSave {
+    func after(_ p: CarPart) -> Int { var s = self; s.scrap = 1 << 40; s.car = WarTune.carMax; let base = s.strength; s.upgrade(.part(p)); return strength + s.strength - base }
+}
 // MARK: Người chơi đi hết thang trại
 
 print("== B. Tay choi khac nhau, cung nang can bang, 100 tran (gia lap, khong phai nguoi that)")

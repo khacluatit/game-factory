@@ -45,7 +45,7 @@ final class SiegeModel: ObservableObject {
         self.leave = leave
         save = shot == nil ? WarStore.load() : shot == "war_loop" ? WarSave() : .sample(shot?.hasPrefix("siege") == true ? 0 : 6)
         breathe()
-        camp = save.beaten
+        camp = save.front
         guard let s = shot, s != "siege_pick", s != "war_home" else { return }
         if s == "war_first" { save = WarSave(); camp = 0; return }
         if s.hasPrefix("war_up") { stage = .up; tab = s == "war_up_arm" ? 1 : s == "war_up_car" ? 2 : 0; return }
@@ -85,7 +85,7 @@ final class SiegeModel: ObservableObject {
     var need: Int { save.need(camp) }
     /// Số món nâng được ngay lúc này.
     var ready: Int { save.items.filter { save.block($0) == nil }.count }
-    func choose(_ by: Int) { let c = camp + by; guard stage == .pick, c >= 0, c <= save.beaten else { return }; Sound.play("ui_tap"); camp = c }
+    func choose(_ by: Int) { let c = camp + by; guard stage == .pick, c >= 0, c <= save.front else { return }; Sound.play("ui_tap"); camp = c }
     func buy(_ i: WarItem) {
         guard save.upgrade(i) else { Sound.play("ui_no"); return }
         keep()
@@ -98,9 +98,9 @@ final class SiegeModel: ObservableObject {
         Sound.play("mend"); Sound.tapHaptic()
     }
     /// Rời trận hoặc màn kết quả: vừa thắng thì trỏ sẵn sang trại kế.
-    private func settle(_ to: Stage) { if stage == .over, won { camp = save.beaten }; paused = false; stage = to; breathe() }
+    private func settle(_ to: Stage) { if stage == .over, won { camp = save.front }; paused = false; stage = to; breathe() }
     func army() { let was = stage; settle(.up); if shot == nil, was == .over { Sound.music(.night, volume: 0.3) } }
-    func next() { camp = save.beaten; start() }
+    func next() { camp = save.front; start() }
 
     /// war_loop: máy tự đánh, tự nâng, tự đánh tiếp để bắt lỗi văng.
     private func robotStep() {
@@ -513,12 +513,12 @@ private struct SiegeResult: View {
     }
     private func gain(_ icon: String, _ n: Int, _ name: String) -> some View {
         HStack(spacing: 4) {
-            Image(icon).resizable().scaledToFit().frame(width: 30, height: 30)
+            Image(decorative: icon).resizable().scaledToFit().frame(width: 30, height: 30)
             VStack(alignment: .leading, spacing: -5) { Text("+\(n)").font(Theme.title(18)).monospacedDigit(); Text(name).font(Theme.hand(14)) }.lineLimit(1).minimumScaleFactor(0.9)
         }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
     }
     private func again(_ c: Color, _ h: CGFloat, _ z: CGFloat) -> some View {
-        BigButton(title: siege.won ? T("Đánh trại kế", "Next camp") : T("Thử lại", "Try again"), fill: c, height: h, size: z) { if siege.won { siege.next() } else { siege.retry() } }
+        BigButton(title: siege.won ? (siege.save.finished ? T("Đánh lại", "Again") : T("Đánh trại kế", "Next camp")) : T("Thử lại", "Try again"), fill: c, height: h, size: z) { if siege.won { siege.next() } else { siege.retry() } }
     }
     private func count(_ r: SiegeReport, _ k: SiegeReport.Mark.Kind) -> Int { r.marks.filter { $0.kind == k }.count }
 

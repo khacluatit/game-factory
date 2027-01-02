@@ -143,7 +143,7 @@ struct WarHome: View {
             Button { siege.mend() } label: {
                 VStack(spacing: -4) {
                     Text(T("Chữa ngay", "Heal now")).font(Theme.title(15))
-                    HStack(spacing: 3) { Image("k_bag").resizable().scaledToFit().frame(width: 18, height: 18); Text(lack > 0 ? T("\(s.mendCost), thiếu \(lack)", "\(s.mendCost), need \(lack)") : "\(s.mendCost)").font(Theme.title(14)).foregroundColor(lack > 0 ? Theme.danger : Theme.ink) }
+                    HStack(spacing: 3) { Image(decorative: "k_bag").resizable().scaledToFit().frame(width: 18, height: 18); Text(lack > 0 ? T("\(s.mendCost), thiếu \(lack)", "\(s.mendCost), need \(lack)") : "\(s.mendCost)").font(Theme.title(14)).foregroundColor(lack > 0 ? Theme.danger : Theme.ink) }
                 }.lineLimit(1).fixedSize().padding(.horizontal, 10).frame(height: 46).panel(lack > 0 ? Color(white: 0.88) : Theme.grass, radius: 13, line: lack > 0 ? 2 : 3).contentShape(Rectangle())
             }.buttonStyle(Press())
         }.padding(.horizontal, 10).padding(.vertical, 5).panel(Theme.paper, radius: 16, line: 2.5)
@@ -175,11 +175,12 @@ private struct CampCard: View {
     }
     /// Lời nói thường về chênh lệch sức. Mốc theo ba mức Dễ, Vừa, Khó đã đo ở bản thử đầu.
     private var odds: (String, Color) {
+        if siege.save.finished { return (T("Hết bản thử: đã hạ cả \(WarTune.camps) trại!", "End of the test: all \(WarTune.camps) camps beaten!"), Theme.grass) }
         let r = Double(siege.need) / Double(max(1, siege.save.strength))
         if r <= 0.95 { return (T("Mình mạnh hơn họ", "You are stronger"), Theme.grass) }
         if r <= 1.02 { return (T("Ngang sức, đánh khéo là thắng", "Even match, play well to win"), Theme.grass) }
         if r <= 1.2 { return (T("Họ hơn một chút, đánh khéo là thắng", "A bit tougher, play well to win"), Theme.yellow) }
-        if r <= 1.42 { return (T("Trận khó: rút và bắn nồi đúng lúc", "Hard: time your pull-outs and shots"), Theme.yellow) }
+        if r <= 1.55 { return (T("Trận khó: rút và bắn nồi đúng lúc", "Hard: time your pull-outs and shots"), Theme.yellow) }
         return (T("Quá sức: nâng quân trước đã", "Too strong: upgrade first"), Color(red: 1, green: 0.75, blue: 0.68))
     }
     private func side(_ t: String, _ n: Int, _ c: Color) -> some View {
@@ -193,12 +194,13 @@ private struct CampCard: View {
                 VStack(spacing: -4) {
                     Text(T("Trại \(siege.camp + 1): \(siege.name)", "Camp \(siege.camp + 1): \(siege.name)")).font(Theme.title(20))
                     HStack(spacing: 4) {
-                        Text(old ? T("Đã hạ · thưởng \(Int((WarTune.again * 100).rounded()))%:", "Beaten · \(Int((WarTune.again * 100).rounded()))% loot:") : T("Máy giữ · thưởng", "Computer · loot")).font(Theme.hand(16))
-                        Image("k_bag").resizable().scaledToFit().frame(width: 18, height: 18); Text("\(gift.supply)").font(Theme.title(15))
-                        Image("gear").resizable().scaledToFit().frame(width: 18, height: 18); Text("\(gift.scrap)").font(Theme.title(15))
+                        Text(old ? T("Máy · đã hạ, còn \(Int((WarTune.again * 100).rounded()))%:", "Computer · \(Int((WarTune.again * 100).rounded()))%:") : T("Máy giữ · thưởng", "Computer · loot")).font(Theme.hand(16))
+                        Image(decorative: "k_bag").resizable().scaledToFit().frame(width: 18, height: 18); Text("\(gift.supply)").font(Theme.title(15))
+                        Image(decorative: "gear").resizable().scaledToFit().frame(width: 18, height: 18); Text("\(gift.scrap)").font(Theme.title(15))
+                        if gift.badge > 0 { Image(decorative: "badge2").resizable().scaledToFit().frame(width: 18, height: 18); Text("\(gift.badge)").font(Theme.title(15)) }
                     }
                 }.lineLimit(1).minimumScaleFactor(0.75).frame(maxWidth: .infinity)
-                arrow(1, old)
+                arrow(1, siege.camp < siege.save.front)
             }
             GeometryReader { g in
                 let u = min(g.size.width / 5, g.size.height * 0.44)
@@ -256,6 +258,7 @@ private struct WarGuide: View {
 
 struct WarArmy: View {
     @ObservedObject var siege: SiegeModel
+    private let beat = Timer.publish(every: 3, on: .main, in: .common).autoconnect()
     private func count(_ t: Int) -> Int {
         siege.save.items.filter { i in
             switch i { case .level, .star: return t == 0 && siege.save.block(i) == nil; case .tier: return t == 1 && siege.save.block(i) == nil; case .car, .part: return t == 2 && siege.save.block(i) == nil }
@@ -292,6 +295,7 @@ struct WarArmy: View {
             foot
         }
         .padding(.horizontal, 16).padding(.top, 8).background(Theme.sand.ignoresSafeArea())
+        .onReceive(beat) { _ in siege.breathe() }
     }
     /// Sức tăng ngay trước mắt, và đường đi đánh luôn.
     private var foot: some View {
@@ -320,7 +324,7 @@ private struct UpButton: View {
         return HStack(spacing: 4) {
             if case .needCar(let n)? = b { Text(T("Cần xe cấp \(n)", "Needs truck lv \(n)")).foregroundColor(Theme.danger) }
             else if b != .full {
-                Image(icon).resizable().scaledToFit().frame(width: 19, height: 19)
+                Image(decorative: icon).resizable().scaledToFit().frame(width: 19, height: 19)
                 Text("\(c)")
                 if b == .short { Text(T("thiếu \(c - s.purse(item))", "need \(c - s.purse(item))")).foregroundColor(Theme.danger) }
             }
@@ -386,7 +390,7 @@ private struct HeroCard: View {
                 Spacer(minLength: 2)
                 VStack(alignment: .trailing, spacing: 0) {
                     HStack(spacing: 1) { ForEach(0..<5, id: \.self) { Image($0 < f.star ? "star_on" : "star_off").resizable().scaledToFit().frame(width: 17, height: 17) } }.accessibilityElement(children: .ignore).accessibilityLabel(T("\(f.star) sao", "\(f.star) stars"))
-                    HStack(spacing: 3) { Image("badge2").resizable().scaledToFit().frame(width: 19, height: 19); Text(T("có \(s.badges[l] ?? 0)", "have \(s.badges[l] ?? 0)")).font(Theme.title(15)) }.fixedSize()
+                    HStack(spacing: 3) { Image(decorative: "badge2").resizable().scaledToFit().frame(width: 19, height: 19); Text(T("có \(s.badges[l] ?? 0)", "have \(s.badges[l] ?? 0)")).font(Theme.title(15)) }.fixedSize()
                 }
             }
             HStack(spacing: 8) {

@@ -11,7 +11,8 @@ enum CarPart: Int, Codable, CaseIterable {
 
 /// Mọi con số cân bằng của vòng lõi để một chỗ.
 enum WarTune {
-    // Trại máy: trại đầu ngang sức mình, mỗi trại sau mạnh thêm 9,5%
+    // Trại máy: trại đầu ngang sức mình, mỗi trại sau mạnh thêm 10%. Bản thử dừng ở trại 25, vừa tầm người đã nâng hết
+    static let camps = 25
     static let campBase = 1.03, campGrow = 1.1
     static let guards: [[Arm]] = [[.sling, .pot, .bike], [.pot, .bike, .sling], [.bike, .sling, .pot], [.sling, .bike, .pot], [.pot, .sling, .bike], [.bike, .pot, .sling]]
     // Thưởng trận thắng đầu ở một trại; đánh lại trại cũ và thua thì nhận một phần
@@ -25,6 +26,8 @@ enum WarTune {
     static let partStep = 2
     static let potGain = 0.2, engineGain = 0.05, bedGain = 0.03
     static let heroMax = 20
+    /// Nồi và Đầu máy tính vào số Sức bao nhiêu phần (đo bằng giả lập: đủ cả hai món thì hơn khoảng 13%).
+    static let potWorth = 0.04, paceWorth = 0.1
     static let men = 300.0
     // Thương nặng vào Cấp Cứu sau trận: hồi theo thời gian, hoặc trả Tiếp Tế để hồi ngay
     static let graveKeep = 0.8, gravePerMinute = 6.0, graveLimit = 0.25, mendPer = 10.0
@@ -87,8 +90,19 @@ struct WarSave: Codable, Equatable {
         clock = try c.decodeIfPresent(Double.self, forKey: .clock) ?? clock
         fights = try c.decodeIfPresent(Int.self, forKey: .fights) ?? fights
         cracks = try c.decodeIfPresent(Int.self, forKey: .cracks) ?? cracks
+        // Bản lưu hỏng thì sửa về mức đầu, không để văng
+        if leads.count != 3 || Set(leads).count != 3 || !leads.allSatisfy({ (0..<Roster.count).contains($0) }) { leads = [1, 0, 2] }
+        if tiers.count != 3 { tiers = [1, 1, 1] }
+        if parts.count != 3 { parts = [0, 0, 0] }
+        if laid.count != 3 { laid = [0, 0, 0] }
+        tiers = tiers.map { min(WarTune.tierMax, max(1, $0)) }; parts = parts.map { min(WarTune.partMax, max(0, $0)) }; laid = laid.map { max(0, $0) }
+        car = min(WarTune.carMax, max(1, car)); beaten = min(WarTune.camps, max(0, beaten)); cracks = max(0, cracks); supply = max(0, supply); scrap = max(0, scrap)
+        for (k, f) in heroes { heroes[k]!.level = min(WarTune.heroMax, max(1, f.level)); heroes[k]!.star = min(5, max(0, f.star)) }
     }
 
+    /// Trại đánh tiếp theo; hạ hết rồi thì đứng ở trại cuối.
+    var front: Int { min(beaten, WarTune.camps - 1) }
+    var finished: Bool { beaten >= WarTune.camps }
     func hero(_ look: Int) -> Fighter { heroes[look] ?? Fighter(look: look) }
     func lead(_ a: Arm) -> Fighter { hero(leads[a.rawValue]) }
 
@@ -112,7 +126,7 @@ struct WarSave: Codable, Equatable {
     /// Một con số Sức cho người chơi, 1000 là lúc mới bắt đầu. So được với `need`.
     var strength: Int {
         let sum = Arm.allCases.reduce(0.0) { $0 + Self.rate(kit($1)) }
-        return Int((1000 * sum / 3).rounded())
+        return Int((1000 * sum / 3 * (1 + WarTune.potWorth * (pot - 1)) * (1 + WarTune.paceWorth * (pace - 1))).rounded())
     }
     /// Sức của trại, cùng thang với `strength`.
     func need(_ camp: Int) -> Int { Int((1000 * Self.grit(camp) * (1 - crack(camp))).rounded()) }
@@ -185,7 +199,7 @@ struct WarSave: Codable, Equatable {
         return true
     }
     /// Thưởng nếu thắng trại này lúc này, để hiện trước trận.
-    func prize(_ camp: Int) -> WarPrize { Self.pay(camp, camp >= beaten ? 1 : WarTune.again) }
+    func prize(_ camp: Int) -> WarPrize { var p = Self.pay(camp, camp >= beaten ? 1 : WarTune.again); if camp >= beaten { p.badge = WarTune.badge }; return p }
     private static func pay(_ camp: Int, _ part: Double) -> WarPrize {
         WarPrize(supply: Int((WarTune.supplyBase * pow(WarTune.supplyGrow, Double(camp)) * part).rounded()),
                  scrap: Int((WarTune.scrapBase * pow(WarTune.scrapGrow, Double(camp)) * part).rounded()))

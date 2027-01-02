@@ -202,7 +202,7 @@ struct TownView: View {
         }
         .foregroundColor(Theme.ink)
         .animation(.easeInOut(duration: 0.2), value: town.word)
-        .stayAwake(town.awake)
+        .stayAwake(town.awake && town.broken.isEmpty)
     }
 }
 

@@ -121,7 +121,8 @@ struct PlayView: View {
 
     private var playing: Bool {
         guard !model.paused, !model.showLost, !model.nightOver else { return false }
-        switch model.phase { case .won, .lost: return false; default: return true }
+        // Lúc gom đồ, chọn thẻ thì máy được tắt màn như thường, kẻo bỏ quên là sáng mãi
+        switch model.phase { case .wave, .cleared: return true; default: return false }
     }
     private var guiding: Ftu? { model.camp.ftu == .stage1 || model.camp.ftu == .stage2 ? model.camp.ftu : nil }
     private var hasBuilding: Bool { model.buildings.contains { $0 != nil } }
