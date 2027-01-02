@@ -5,9 +5,16 @@ import SwiftUI
 /// Bản lưu doanh trại: khóa riêng, không đụng bản lưu của trại.
 enum WarStore {
     private static let key = "war.v2", old = "war.v1"
+    /// Lần này vừa chuyển từ bản lưu cũ sang.
+    private(set) static var moved = false
     static func load() -> WarSave {
         let u = UserDefaults.standard
-        guard let d = u.data(forKey: key) else { return u.data(forKey: old).flatMap { try? JSONDecoder().decode(Before.self, from: $0) }?.moved ?? WarSave() }
+        guard let d = u.data(forKey: key) else {
+            guard let b = u.data(forKey: old).flatMap({ try? JSONDecoder().decode(Before.self, from: $0) }) else { return WarSave() }
+            moved = true
+            return b.moved
+        }
+        moved = false
         if let s = try? JSONDecoder().decode(WarSave.self, from: d) { return s }
         // Bản lưu không đọc được thì giữ lại một bản sao, không ghi đè mất
         u.set(d, forKey: key + ".broken")
@@ -17,11 +24,17 @@ enum WarStore {
 
     /// Tiến độ của bản 0.8.11: bậc lính thành cấp trại lính, xe và món xe giữ nguyên.
     private struct Before: Decodable {
-        var supply: Int?, scrap: Int?, tiers: [Int]?, car: Int?, parts: [Int]?, beaten: Int?
+        var supply: Int?, scrap: Int?, tiers: [Int]?, car: Int?, parts: [Int]?, beaten: Int?, heroes: [Int: Fighter]?, badges: [Int: Int]?
         var moved: WarSave {
             var s = WarSave()
-            guard let t = tiers, t.count == 3, (beaten ?? 0) > 0 else { return s }
-            for i in 0..<3 {
+            s.supply += 6 * max(0, supply ?? 0); s.scrap += 6 * max(0, scrap ?? 0)
+            // Cấp, sao, huy hiệu của người dẫn cũ chuyển sang tướng hạng B cùng binh chủng: Nina, Bác Anton, Chú Karim
+            for (from, to) in [(1, 2), (0, 5), (2, 8)] {
+                if let f = heroes?[from] { s.champs[to].level = min(WarTune.heroMax, max(1, f.level)); s.champs[to].star = min(5, max(0, f.star)) }
+                s.champs[to].shards += max(0, badges?[from] ?? 0)
+            }
+            guard let t = tiers, t.count == 3 else { return s }
+            for i in 0..<3 where t[i] > 1 {
                 let k = min(WarTune.tierMax, max(1, t[i]))
                 s.houses[i + 1] = (k - 1) * WarTune.tierStep + 1
                 s.troops[i] = s.troops[i].map { _ in 0 }
@@ -32,7 +45,6 @@ enum WarStore {
             s.houses[0] = s.houses.max()!
             s.houses[House.clinic.rawValue] = max(1, s.hq - 2)
             if let p = parts, p.count == 3 { s.parts = p.map { min(WarTune.partMax, max(0, $0)) } }
-            s.supply += 6 * max(0, supply ?? 0); s.scrap += 6 * max(0, scrap ?? 0)
             // Đứng ở trại vừa sức; trại đã hạ thì coi như đã nhận tướng tặng
             s.beaten = min(beaten ?? 0, (0..<WarTune.camps).first { s.need($0) > s.strength } ?? 0)
             for (c, who) in WarSave.milestone where c < s.beaten { s.champs[who].own = true }
@@ -183,6 +195,7 @@ private struct Cost: View {
     let icon: String, need: Int, have: Int
     var body: some View {
         HStack(spacing: 2) { Image(decorative: icon).resizable().scaledToFit().frame(width: 19, height: 19); Text(lean(need)).font(Theme.title(15)).foregroundColor(have < need ? Theme.danger : Theme.ink) }.fixedSize()
+            .accessibilityElement(children: .ignore).accessibilityLabel("\(need) \(icon == "k_bag" ? T("Tiếp Tế", "supplies") : icon == "gear" ? T("Phế Liệu", "scrap") : T("Tinh Thạch", "gems"))" + (have < need ? T(", thiếu", ", not enough") : ""))
     }
 }
 
@@ -276,7 +289,7 @@ struct WarBase: View {
             HStack(spacing: 10) {
                 BigButton(title: T("Tướng", "Warriors"), fill: Theme.white, height: shortScreen ? 50 : 58, size: 20) { siege.hall() }.frame(width: 104)
                     .overlay(alignment: .topTrailing) { if hero { Circle().fill(Theme.danger).overlay(Circle().stroke(Theme.ink, lineWidth: 2)).frame(width: 18, height: 18).offset(x: 4, y: -5) } }
-                BigButton(title: s.canFight ? T("Đánh trại \(siege.camp + 1)", "Attack camp \(siege.camp + 1)") : T("Hết lính: luyện thêm", "No soldiers: train more"), height: shortScreen ? 50 : 58, size: 22) { siege.map() }
+                BigButton(title: s.canFight ? T("Đánh trại \(siege.camp + 1)", "Attack camp \(siege.camp + 1)") : T("Hết lính: luyện thêm", "No soldiers: train more"), height: shortScreen ? 50 : 58, size: 22) { if s.canFight { siege.map() } else { siege.panel = .house(.camp(Arm.allCases.min { s.men($0) < s.men($1) }!)) } }
             }.padding(.bottom, 10)
         }
         .padding(.horizontal, 14).padding(.top, 8).background(Theme.sand.ignoresSafeArea())
@@ -373,7 +386,7 @@ private struct HousePin: View {
                     }.offset(y: -10)
                 }
                 .overlay(alignment: .topTrailing) { if b == nil, t == nil, s.block(.house(house)) == nil { Text("↑").font(Theme.title(19)).offset(y: -1).frame(width: 27, height: 27).background(Circle().fill(Theme.grass)).overlay(Circle().stroke(Theme.ink, lineWidth: 2)) } }
-        }.buttonStyle(Press()).accessibilityLabel(T("\(house.name), cấp \(s.level(house))", "\(house.name), level \(s.level(house))"))
+        }.buttonStyle(Press()).accessibilityLabel(T("\(house.name), cấp \(s.level(house))", "\(house.name), level \(s.level(house))") + (free != nil ? T(", chạm để hoàn tất", ", tap to finish") : [b, t].compactMap { $0 }.map { ", \($0.work.title), \(tock($0.left(siege.now)))" }.joined()))
     }
     private func row(_ icon: String, _ j: Job) -> some View { HStack(spacing: 2) { Image(decorative: icon).resizable().scaledToFit().frame(width: 18, height: 18); Meter(job: j, now: siege.now, height: 19).frame(width: 66) } }
 }
@@ -402,6 +415,7 @@ private struct HouseSheet: View {
     /// Lên cấp được gì: số trước và số sau.
     private var effects: [String] {
         let s = siege.save, n = s.level(house); var t = s; t.houses[house.rawValue] = min(WarTune.houseMax, n + 1)
+        if n >= WarTune.houseMax { return [T("Đã lên cấp cao nhất", "At the top level")] }
         switch house {
         case .hq: return [T("Mọi nhà lên được tới cấp \(n) → \(n + 1)", "Buildings capped at \(n) → \(n + 1)"), T("Tướng tới cấp \(s.heroCap) → \(t.heroCap)", "Warriors up to level \(s.heroCap) → \(t.heroCap)"), T("Mỗi đội chở \(s.carry) → \(t.carry) lính", "Each squad carries \(s.carry) → \(t.carry)")]
         case .clinic: return [T("Giường \(s.beds) → \(t.beds)", "Beds \(s.beds) → \(t.beds)"), T("Cấp Cứu \(s.icu) → \(t.icu), chữa đắt gấp đôi", "Emergency \(s.icu) → \(t.icu), double cost")]
@@ -430,10 +444,10 @@ private struct HouseSheet: View {
         let s = siege.save
         if let j = s.healing { Waiting(siege: siege, job: j) }
         VStack(spacing: 6) {
-            HStack { Text(T("Thương binh chờ chữa", "Wounded waiting")).font(Theme.hand(19)); Spacer(); Text("\(s.laid)/\(s.beds)").font(Theme.title(18)).foregroundColor(s.laid > s.beds ? Theme.danger : Theme.ink) }
+            HStack { Text(T("Thương binh chờ · còn \(s.room(siege.now)) chỗ", "Wounded · \(s.room(siege.now)) beds left")).font(Theme.hand(19)).lineLimit(1).minimumScaleFactor(0.7); Spacer(); Text("\(s.laid)/\(s.beds)").font(Theme.title(18)).foregroundColor(s.laid > s.beds ? Theme.danger : Theme.ink) }
             if s.laid > s.beds { Text(T("Tràn sang Cấp Cứu: \(s.laid - s.beds)/\(s.icu). Đầy nữa là mất lính!", "Overflow to Emergency: \(s.laid - s.beds)/\(s.icu). Past that you lose men!")).font(Theme.hand(17)).foregroundColor(Theme.danger).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading) }
             if s.laid > 0, s.healing == nil {
-                let all = s.pick(s.laid), half = s.pick((s.laid + 1) / 2)
+                let all = s.pick(s.laid), few = (s.laid + 1) / 2, half = s.pick(s.healable > 0 ? min(few, s.healable) : few)
                 HStack(spacing: 8) {
                     Act(title: T("Chữa \(WarSave.sum(half))", "Heal \(WarSave.sum(half))"), time: s.healTime(half), costs: [("k_bag", s.healPrice(half), s.supply)], on: s.supply >= s.healPrice(half), color: Theme.white) { siege.heal(WarSave.sum(half)) }
                     Act(title: T("Chữa hết \(s.laid)", "Heal all \(s.laid)"), time: s.healTime(all), costs: [("k_bag", s.healPrice(all), s.supply)], on: s.supply >= s.healPrice(all)) { siege.heal(s.laid) }
@@ -595,7 +609,7 @@ private struct ChampCard: View {
         let now = Int((100 * s.worth(i)).rounded())
         return HStack(spacing: 10) {
             ZStack(alignment: .topLeading) {
-                Image(champ.art).resizable().scaledToFit().padding(4).frame(width: shortScreen ? 92 : 104, height: shortScreen ? 112 : 126).grayscale(w.own ? 0 : 1).opacity(w.own ? 1 : 0.55)
+                Image(decorative: champ.art).resizable().scaledToFit().padding(4).frame(width: shortScreen ? 92 : 104, height: shortScreen ? 112 : 126).grayscale(w.own ? 0 : 1).opacity(w.own ? 1 : 0.55)
                     .background(SketchRect(radius: 14).fill(g.color.opacity(w.own ? 0.6 : 0.25))).overlay(SketchRect(radius: 14).stroke(Theme.ink, lineWidth: 2))
                 Text(g.letter).font(Theme.title(18)).frame(width: 28, height: 28).background(SketchRect(radius: 8).fill(g.color)).overlay(SketchRect(radius: 8).stroke(Theme.ink, lineWidth: 2)).offset(x: -4, y: -4)
             }
@@ -663,7 +677,7 @@ struct WarMap: View {
     @ObservedObject var siege: SiegeModel
     private let beat = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
     var body: some View {
-        let s = siege.save, room = s.beds + s.icu - s.laid
+        let s = siege.save, room = s.room(siege.now)
         return VStack(spacing: shortScreen ? 8 : 12) {
             HStack {
                 Text(T("Chọn trại", "Pick a camp")).font(Theme.title(25))
@@ -681,7 +695,7 @@ struct WarMap: View {
                     }.lineLimit(1).minimumScaleFactor(0.7).padding(.vertical, 5).frame(maxWidth: .infinity).panel(radius: 15, line: 2.5)
                 }
             }
-            if s.level(.clinic) >= WarTune.graceClinic, room < s.carry / 2 { Text(T("Trạm Xá chỉ còn \(max(0, room)) chỗ. Đầy là mất lính, nên chữa trước!", "Only \(max(0, room)) beds left. Heal first or you will lose men!")).font(Theme.title(15)).foregroundColor(Theme.danger).multilineTextAlignment(.center).lineLimit(2) }
+            if s.risky(siege.now) { Text(T("Trạm Xá chỉ còn \(max(0, room)) chỗ. Đầy là mất lính, nên chữa trước!", "Only \(max(0, room)) beds left. Heal first or you will lose men!")).font(Theme.title(15)).foregroundColor(Theme.danger).multilineTextAlignment(.center).lineLimit(2) }
             BigButton(title: s.canFight ? T("Hành quân!", "March!") : T("Hết lính: về luyện thêm", "No soldiers: go train"), height: shortScreen ? 54 : 64) { if s.canFight { siege.start() } else { siege.base() } }.padding(.bottom, 10)
         }
         .padding(.horizontal, 16).padding(.top, 8).background(Theme.sand.ignoresSafeArea())
@@ -768,7 +782,7 @@ private struct WarGuide: View {
     var body: some View {
         Sheet(title: T("Cách chơi", "How to play"), close: close) {
             row("1", T("Trại lính sinh ra lính. Cứ ba cấp trại thì mở một bậc lính mạnh hơn. Chạm vào trại để luyện.", "Camps train soldiers. Every three camp levels unlock a stronger tier. Tap a camp to train."))
-            row("2", T("Việc gì cũng cần thời gian: nhờ trại bạn giúp, dùng Phiếu Tăng Tốc, dưới một phút thì miễn phí.", "Everything takes time: ask allies for help, use speed-ups, and the last minute is free."))
+            row("2", T("Việc gì cũng cần thời gian: nhờ trại bạn giúp, dùng Phiếu Tăng Tốc, xây còn dưới một phút thì miễn phí.", "Everything takes time: ask allies for help or use speed-ups. The last minute of building is free."))
             row("3", T("Lửa Trại chặn cấp mọi nhà. Nâng nó trước, rồi tới nhà nó đòi.", "The Campfire caps every building. Raise it first, then whatever it asks for."))
             row("4", T("Ra trận: Nồi thắng Cơ Động, Cơ Động thắng Ná, Ná thắng Nồi. Đất đỏ lên thì rút.", "In battle: Pots beat Riders, Riders beat Slings, Slings beat Pots. Pull out on red ground."))
             row("5", T("Thương binh vào Trạm Xá, tràn sang Cấp Cứu. Đầy cả hai thì mất lính.", "Wounded go to the Clinic, then Emergency. When both are full you lose men."))

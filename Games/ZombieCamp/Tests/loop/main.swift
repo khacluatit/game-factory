@@ -39,11 +39,11 @@ do {
 
     var r = WarSave(); r.supply = 1_000_000; r.scrap = 1_000_000; r.houses = [13, 13, 11, 13, 13, 13]
     r.upgrade(.house(.bike), now: 1000); let w = r.jobs[0].work, e = r.jobs[0].end
-    check(r.help(w) && !r.help(w) && r.jobs[0].end <= e - 60, "nho giup mot lan moi viec")
+    check(r.help(w) && !r.help(w) && r.jobs[0].end <= e - 30, "nho giup mot lan moi viec")
     let have = r.rush; check(!r.hurry(w, .train, 0) && r.rush == have, "phieu luyen khong dung cho xay")
     r.rush = [[9, 9, 9, 9], [3, 3, 3, 3], [0, 0, 0, 0], [0, 0, 0, 0]]
     let plan = r.plan(r.jobs[0], now: 1000), cut = plan.reduce(0.0) { $0 + Double($1.2 * WarTune.rushSizes[$1.1]) * 60 }, left = r.jobs[0].left(1000)
-    check(cut >= left - 60 && cut <= left + 300, "chon phieu vua du: con \(Int(left)) giay, dung \(Int(cut))")
+    check(cut >= left - 60 && cut <= left + 60, "chon phieu vua du: con \(Int(left)) giay, dung \(Int(cut))")
     for p in plan { r.hurry(w, p.0, p.1, p.2) }
     r.gems = 0; check(r.gemCost(r.jobs[0], now: 1000) == 0 && r.finish(w, now: 1000) && r.gems == 0, "duoi mot phut thi xong mien phi")
     r.settle(1000); check(r.level(.bike) == 12, "xong thi len cap")
@@ -70,15 +70,27 @@ do {
     for k in 1...40 {
         var z = WarSave(); z.houses = [10, 10, 10, 10, 3, 10]; z.troops = [[90, 60, 80, 0, 0, 0, 0, 0, 0, 0], [0, 0, 200, 50, 0, 0, 0, 0, 0, 0], [300, 0, 0, 0, 0, 0, 0, 0, 0, 0]]
         for _ in 0..<4 {
-            let before = WarSave.sum(z.troops) + z.laid; let w = z.war(9, seed: UInt64(k)); play(w, clumsy, UInt64(k)); let p = z.finish(w, camp: 9); lost += p.lost
+            let before = WarSave.sum(z.troops) + z.laid; let w = z.war(9, seed: UInt64(k)); play(w, clumsy, UInt64(k)); let p = z.finish(w, camp: 9, now: 0); lost += p.lost
             if WarSave.sum(z.troops) + z.laid + p.lost != before || z.troops.joined().contains(where: { $0 < 0 }) { even = false }
             if z.laid > z.beds + z.icu { cap = false }
             if !z.canFight { break }
         }
     }
     check(even, "so linh truoc va sau tran khop"); check(cap && lost > 0, "Tram Xa va Cap Cuu day thi moi mat linh (\(lost))")
-    var z = WarSave(); z.ward[0][0] = 500; let kind = z.war(3, seed: 4); play(kind, clumsy, 4); check(z.finish(kind, camp: 3).lost == 0, "Tram Xa chua cap 3 thi khong mat linh")
-    var f = WarSave(); let w0 = f.war(0, seed: 1); check(play(w0, usual, 1), "nguoi moi thang tran dau"); let p0 = f.finish(w0, camp: 0); check(p0.tickets == 2 && f.beaten == 1 && f.supply == 300 + p0.supply, "thuong tran dau dung mot lan")
+    do {
+        // QA vòng 1: chữa xong giữa trận thì trả giường; chia đợt nhỏ không né được giờ; vặn đồng hồ lùi không khóa việc; phiếu không dùng phí
+        var v = WarSave(); v.supply = 9999; v.houses[4] = 3; v.ward[0][0] = 200; v.heal(200, now: 0); let end = v.jobs[0].end
+        check(v.room(end - 1) == v.beds + v.icu - 200 && v.room(end) == v.beds + v.icu, "chua xong giua tran thi tra lai giuong")
+        v = WarSave(); v.supply = 9999; v.train(.pot, 4, now: 0); check(v.gemCost(v.jobs[0], now: 0) > 0, "dot luyen nho khong duoc mien phi")
+        v = WarSave(); v.supply = 9999; v.scrap = 999; v.settle(1e8); v.upgrade(.house(.hq), now: 1e8); let gap = v.jobs[0].end - 1e8; v.daily(1157); v.settle(1e6)
+        check(abs(v.jobs[0].end - 1e6 - gap) < 1 && v.gathered <= 1e6 && v.gift < 1157 && v.stored(1e6 + 7200).supply > 0, "van dong ho lui: viec, kho, qua van chay")
+        v = WarSave(); v.rush = [[0, 2, 1, 0], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]
+        let p = v.plan(Job(work: .train(.pot, tier: 1, n: 1), start: 0, end: 720), now: 0); check(p.count == 1 && p[0].1 == 2 && p[0].2 == 1, "con 12 phut thi chi dung mot phieu 15 phut")
+        v = WarSave(); v.ward[0][0] = v.beds + 40; let whole = v.healPrice(v.pick(v.laid)), one = v.healPrice(v.pick(v.laid / 2)); check(one * 2 >= whole - 2, "chia dot chua khong ne duoc phi Cap Cuu")
+        v = WarSave(); v.beaten = 5; var t0 = v.tickets; for k in 1...30 { v.troops = WarSave().troops; v.ward = WarSave().ward; let w = v.war(0, seed: UInt64(k)); play(w, usual, UInt64(k)); v.finish(w, camp: 0, now: 5) }; t0 = v.tickets - t0; check(t0 <= 3, "danh lai trai cu: luot chieu mo co tran moi ngay (\(t0))")
+    }
+    var z = WarSave(); z.ward[0][0] = 500; let kind = z.war(3, seed: 4); play(kind, clumsy, 4); check(z.finish(kind, camp: 3, now: 0).lost == 0, "Tram Xa chua cap 3 thi khong mat linh")
+    var f = WarSave(); let w0 = f.war(0, seed: 1); check(play(w0, usual, 1), "nguoi moi thang tran dau"); let p0 = f.finish(w0, camp: 0, now: 0); check(p0.tickets == 2 && f.beaten == 1 && f.supply == 300 + p0.supply, "thuong tran dau dung mot lan")
 
     var full = s; full.jobs = [Job(work: .heal(full.ward), start: 0, end: 5), Job(work: .promote(.sling, tier: 2, n: 4), start: 1, end: 9, helped: true), Job(work: .build(.garage), start: 0, end: 7)]; full.champs[3] = Warrior(level: 9, star: 2, shards: 7, own: true)
     check(try! JSONDecoder().decode(WarSave.self, from: JSONEncoder().encode(full)) == full, "luu va mo lai dung het")
@@ -147,11 +159,11 @@ func live(_ h: Hand, days: Int, slots: [Double] = [8, 12.5, 18, 21.5], len: Doub
                 // Chỉ đánh khi đủ quân: hai phần ba sức chở
                 let ready = Arm.allCases.allSatisfy { Double(s.men($0)) >= 0.6 * Double(min(s.carry($0), s.men($0) + s.ward[$0.rawValue].reduce(0, +) + 60)) }
                 // Trạm Xá sắp tràn thì chờ chữa, như người chơi thật sẽ làm
-                let room = s.beds + s.icu - s.laid - (s.healing.map { j in if case .heal(let g) = j.work { return WarSave.sum(g) }; return 0 } ?? 0), safe = Double(room) > 0.5 * Double(s.carry(.pot)) || s.level(.clinic) < WarTune.graceClinic
+                let room = s.room(now), safe = Double(room) > 0.5 * Double(s.carry(.pot)) || s.level(.clinic) < WarTune.graceClinic
                 guard ready, safe, !s.finished, Double(s.need(min(camp, 29))) < 1.45 * Double(s.strength) else { o.idle += 1; now += 120; if s.beaten > 0, !farm, ready, Double(s.need(min(camp, 29))) >= 1.45 * Double(s.strength) { farm = true }; continue }
                 let k = seed &* 100_003 &+ UInt64(o.fights), w = s.war(camp, seed: k)
                 let won = play(w, h, k); now += w.time + 20; o.fights += 1
-                let old = s.beaten, p = s.finish(w, camp: camp); o.lost += p.lost
+                let old = s.beaten, p = s.finish(w, camp: camp, now: now); o.lost += p.lost
                 if won { o.wins += 1 }
                 if s.beaten > old { o.at.append(now / 86400); losses = 0 } else if !farm { losses += 1; o.stuck = max(o.stuck, losses) }
                 if farm { farm = false } else if !won, losses % 2 == 0, s.beaten > 0 { farm = true }

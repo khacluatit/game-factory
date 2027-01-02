@@ -98,7 +98,10 @@ enum WarTune {
     static let rushSizes = [1, 5, 15, 60]
     /// Đổi Tinh Thạch lấy một phiếu 1 giờ.
     static let hourPrice = 55
-    static let freeUnder = 60.0, helpLeast = 60.0, helpPart = 0.05
+    /// Chỉ việc xây được miễn phí phút cuối. Nhờ giúp bớt 5%, việc ngắn thì bớt 10% nhưng không quá một phút.
+    static let freeUnder = 60.0, helpMost = 60.0, helpShort = 0.1, helpPart = 0.05
+    /// Mỗi ngày chỉ chừng này trận đánh lại trại cũ có phiếu và lượt chiêu mộ.
+    static let farm = 9
     static let crack = 0.03, crackMax = 5
 }
 
@@ -109,6 +112,8 @@ struct WarPrize: Codable, Equatable {
     var rush = 0
     /// Tướng tặng khi hạ trại mốc.
     var champ: Int?
+    /// Tướng tặng đã có từ trước, nên đổi thành mảnh.
+    var spare = false
     /// Vào Trạm Xá và mất hẳn sau trận.
     var laid = 0, lost = 0
 }
@@ -136,6 +141,8 @@ struct WarSave: Codable, Equatable {
     /// Lần cuối lấy đồ trong kho, và ngày nhận quà gần nhất.
     var gathered = 0.0, gift = 0
     var pulls = 0
+    /// Giờ lớn nhất đã thấy, để đồng hồ máy bị vặn lùi không khóa hàng chờ; số trận đánh lại trong ngày.
+    var seen = 0.0, farmDay = 0, farmed = 0
 
     init() {}
     /// Trường nào thiếu thì lấy giá trị đầu, để bản sau thêm trường mà bản lưu cũ vẫn mở được.
@@ -148,6 +155,7 @@ struct WarSave: Codable, Equatable {
         jobs = try get(.jobs, jobs); builders = min(2, max(1, try get(.builders, builders))); rush = try get(.rush, rush); car = try get(.car, car); parts = try get(.parts, parts)
         beaten = min(WarTune.camps, max(0, try get(.beaten, beaten))); fights = try get(.fights, fights); wins = try get(.wins, wins); cracks = max(0, try get(.cracks, cracks))
         gathered = try get(.gathered, gathered); gift = try get(.gift, gift); pulls = try get(.pulls, pulls)
+        seen = try get(.seen, seen); farmDay = try get(.farmDay, farmDay); farmed = try get(.farmed, farmed)
         // Bản lưu hỏng thì sửa về mức đầu, không để văng
         let z = WarSave()
         func grid(_ g: [[Int]], _ rows: Int, _ n: Int) -> Bool { g.count == rows && g.allSatisfy { $0.count == n && $0.allSatisfy { $0 >= 0 } } }
@@ -341,15 +349,25 @@ struct WarSave: Codable, Equatable {
     static func sum(_ g: [[Int]]) -> Int { g.reduce(0) { $0 + $1.reduce(0, +) } }
     /// Thương binh đang nằm chờ, chưa chữa.
     var laid: Int { Self.sum(ward) }
-    private var inCare: Int { if case .heal(let g)? = healing?.work { return Self.sum(g) }; return 0 }
+    /// Còn nhận được bao nhiêu thương binh nữa, tính cả Cấp Cứu. Việc đã tới giờ mà chưa chốt thì coi như xong.
+    func room(_ now: Double) -> Int {
+        var care = 0, n = beds
+        for j in jobs {
+            if case .heal(let g) = j.work, j.end > now { care = Self.sum(g) }
+            if j.work == .build(.clinic), j.end <= now { n += WarTune.bedStep }
+        }
+        return max(0, n + n / 2 - laid - care)
+    }
+    /// Ra trận lúc này dễ mất lính hẳn vì Trạm Xá gần đầy.
+    func risky(_ now: Double) -> Bool { level(.clinic) >= WarTune.graceClinic && room(now) < carry / 2 }
     /// Chọn tối đa `n` người để chữa, bậc cao trước.
     func pick(_ n: Int) -> [[Int]] {
         var g = ward.map { $0.map { _ in 0 } }, room = n
         for t in stride(from: WarTune.tierMax - 1, through: 0, by: -1) { for a in 0..<3 where room > 0 { let k = min(room, ward[a][t]); g[a][t] = k; room -= k } }
         return g
     }
-    /// Phần vượt số giường là nằm Cấp Cứu: chữa đắt và lâu gấp đôi.
-    private func load(_ g: [[Int]]) -> Double { let n = Self.sum(g); return n == 0 ? 1 : 1 + Double(max(0, n - beds)) / Double(n) }
+    /// Phần vượt số giường là nằm Cấp Cứu: chữa đắt và lâu gấp đôi. Tính theo cả số đang nằm, chia đợt nhỏ cũng vậy.
+    private func load(_ g: [[Int]]) -> Double { laid == 0 ? 1 : 1 + Double(max(0, laid - beds)) / Double(laid) }
     func healPrice(_ g: [[Int]]) -> Int { Int((g.reduce(0.0) { $0 + $1.enumerated().reduce(0.0) { $0 + Double($1.element) * Self.cost($1.offset + 1) } } * WarTune.healCost * load(g)).rounded(.up)) }
     func healTime(_ g: [[Int]]) -> Double { max(1, (g.reduce(0.0) { $0 + $1.enumerated().reduce(0.0) { $0 + Double($1.element) * Self.seconds($1.offset + 1) } } * WarTune.healTime * load(g) / (1 + perk(.heal))).rounded()) }
     /// Chữa được nhiều nhất bao nhiêu người với số Tiếp Tế đang có.
@@ -367,6 +385,15 @@ struct WarSave: Codable, Equatable {
 
     /// Việc nào tới giờ thì xong. Trả về những việc vừa xong.
     @discardableResult mutating func settle(_ now: Double) -> [Job] {
+        // Đồng hồ máy bị vặn lùi: dời mọi mốc về theo, không ai bị khóa hàng chờ
+        if now < seen - 120 {
+            let back = seen - now
+            gathered = min(now, gathered - back)
+            gift -= Int((back / 86400).rounded(.up)); farmDay -= Int((back / 86400).rounded(.up))
+            for i in jobs.indices { jobs[i].start -= back; jobs[i].end -= back }
+            seen = now
+        }
+        seen = max(seen, now)
         if gathered == 0 { gathered = now }
         let done = jobs.filter { $0.end <= now }
         guard !done.isEmpty else { return [] }
@@ -386,11 +413,13 @@ struct WarSave: Codable, Equatable {
     @discardableResult mutating func help(_ w: Job.Work) -> Bool {
         guard let i = index(w), !jobs[i].helped else { return false }
         jobs[i].helped = true
-        jobs[i].end -= max(WarTune.helpLeast, (jobs[i].end - jobs[i].start) * WarTune.helpPart)
+        let all = jobs[i].end - jobs[i].start
+        jobs[i].end -= max(min(WarTune.helpMost, all * WarTune.helpShort), all * WarTune.helpPart)
         return true
     }
-    /// Một viên Tinh Thạch Lửa cho mỗi phút còn lại; dưới một phút thì miễn phí.
-    func gemCost(_ j: Job, now: Double) -> Int { let l = j.left(now); return l <= WarTune.freeUnder ? 0 : Int((l / 60).rounded(.up)) }
+    /// Một viên Tinh Thạch Lửa cho mỗi phút còn lại; việc xây còn dưới một phút thì miễn phí.
+    private func free(_ j: Job) -> Double { j.rush == .build ? WarTune.freeUnder : 0 }
+    func gemCost(_ j: Job, now: Double) -> Int { let l = j.left(now); return l <= free(j) ? 0 : Int((l / 60).rounded(.up)) }
     @discardableResult mutating func finish(_ w: Job.Work, now: Double) -> Bool {
         guard let i = index(w), case let c = gemCost(jobs[i], now: now), gems >= c else { return false }
         gems -= c
@@ -407,7 +436,8 @@ struct WarSave: Codable, Equatable {
     @discardableResult mutating func buyHour() -> Bool { guard gems >= WarTune.hourPrice else { return false }; gems -= WarTune.hourPrice; rush[0][3] += 1; return true }
     /// Chọn phiếu vừa đủ cho một việc: phiếu riêng trước, tờ lớn trước, không phí quá một tờ nhỏ nhất còn lại.
     func plan(_ j: Job, now: Double) -> [(Rush, Int, Int)] {
-        var left = j.left(now) - WarTune.freeUnder, out: [(Rush, Int, Int)] = []
+        let goal = j.left(now) - free(j)
+        var left = goal, out: [(Rush, Int, Int)] = []
         var have = rush
         for k in [j.rush, .any] { for s in stride(from: 3, through: 0, by: -1) where left > 0 {
             let n = min(have[k.rawValue][s], Int(left / Double(WarTune.rushSizes[s] * 60)))
@@ -415,7 +445,11 @@ struct WarSave: Codable, Equatable {
         } }
         // Còn lẻ thì bù một tờ nhỏ nhất đủ phủ
         if left > 0 { search: for s in 0..<4 { for k in [j.rush, .any] where have[k.rawValue][s] > 0 && Double(WarTune.rushSizes[s] * 60) >= left { out.append((k, s, 1)); break search } } }
-        return out
+        // Bỏ bớt tờ đã thành thừa, tờ nhỏ trước
+        var sum = out.reduce(0.0) { $0 + Double($1.2 * WarTune.rushSizes[$1.1] * 60) }
+        guard sum >= goal else { return out }
+        for i in out.indices.sorted(by: { out[$0].1 < out[$1].1 }) { let one = Double(WarTune.rushSizes[out[i].1] * 60); while out[i].2 > 0, sum - one >= goal { out[i].2 -= 1; sum -= one } }
+        return out.filter { $0.2 > 0 }
     }
 
     // MARK: Kho, quà ngày, chiêu mộ
@@ -463,16 +497,19 @@ struct WarSave: Codable, Equatable {
         return p
     }
     /// Kết trận: nhận thưởng, mở trại kế, đưa thương binh vào Trạm Xá; tràn cả Cấp Cứu thì mất hẳn.
-    @discardableResult mutating func finish(_ w: SiegeWar, camp: Int) -> WarPrize {
+    @discardableResult mutating func finish(_ w: SiegeWar, camp: Int, now: Double, quit: Bool = false) -> WarPrize {
         fights += 1
+        let today = Int(now / 86400)
+        if farmDay != today { farmDay = today; farmed = 0 }
         let won = w.result == true, first = won && camp >= beaten
         var p = Self.pay(camp, first ? 1 : won ? WarTune.again : WarTune.lossLeast + (WarTune.lossMost - WarTune.lossLeast) * (1 - w.hold), first: first, bonus: perk(.loot))
-        if !won, camp >= beaten { cracks += 1 }
-        if won { wins += 1; if !first { p.rush = 1; if wins % 3 == 0 { p.tickets = 1 } } }
+        // Bỏ trận giữa chừng: thương binh vẫn tính, nhưng không có đồ và không thành Vết nứt
+        if quit { p = WarPrize() } else if !won, camp >= beaten { cracks += 1 }
+        if won { wins += 1; if !first, farmed < WarTune.farm { farmed += 1; p.rush = 1; if farmed % 3 == 0 { p.tickets = 1 } } }
         if first { cracks = 0; beaten = camp + 1 }
-        if let c = p.champ { if own(c) { champs[c].shards += WarTune.unlock[Champ.all[c].grade.rawValue] } else { champs[c].own = true } }
+        if let c = p.champ { if own(c) { p.spare = true; champs[c].shards += WarTune.unlock[Champ.all[c].grade.rawValue] } else { champs[c].own = true } }
         supply += p.supply; scrap += p.scrap; gems += p.gems; tickets += p.tickets; rush[0][1] += p.rush
-        var room = max(0, beds + icu - laid - inCare)
+        var room = self.room(now)
         for (i, c) in w.convoys.enumerated() {
             let b = aboard(c.arm), all = b.reduce(0, +)
             var down = min(all, Int((c.grave + c.hurt * WarTune.hurtKeep).rounded()))
