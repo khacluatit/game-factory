@@ -64,6 +64,7 @@ final class SiegeScene: SKScene {
     /// Lúc hai bên giáp mặt lần gần nhất, để lính lao tới rồi lùi về.
     private var struck = -9.0
     private var brake = [0.0, 0.0, 0.0], loud = false, feast = false
+    private var sign: SKLabelNode?
     private static let calm = UIAccessibility.isReduceMotionEnabled
 
     static func make() -> SiegeScene { let s = SiegeScene(size: CGSize(width: 390, height: 844)); s.scaleMode = .resizeFill; s.anchorPoint = .zero; s.backgroundColor = UIColor(red: 0.86, green: 0.68, blue: 0.43, alpha: 1); return s }
@@ -182,6 +183,7 @@ final class SiegeScene: SKScene {
         fl.position = CGPoint(x: 0, y: -44)
         fl.zPosition = 5
         foe.addChild(fl)
+        sign = fl
         world.addChild(foe)
         spot.strokeColor = UIColor(red: 1, green: 0.95, blue: 0.6, alpha: 1)
         spot.fillColor = UIColor(red: 1, green: 0.9, blue: 0.4, alpha: 0.25)
@@ -320,6 +322,8 @@ final class SiegeScene: SKScene {
         if hold < 0.85, smokeWait <= 0 { smokeWait = 0.5; smoke(CGPoint(x: foe.position.x + .random(in: -24...24) * u, y: foe.position.y + 50 * u)) }
         quake(dt)
         let hear = w.trip != nil && w.result == nil
+        // Lính đứng ngay chỗ biển tên, mà tên trại đã có ở thanh trên
+        sign?.alpha = hear ? 0 : 1
         if hear != loud { loud = hear; Sound.ambient(fire: 0.1, day: 0.15, woods: hear ? 0.1 : 0.3, fight: hear ? 0.75 : 0, over: 0.5) }
     }
     private func quake(_ dt: Double) {
@@ -495,10 +499,11 @@ final class SiegeScene: SKScene {
             tilt.timingMode = .easeIn
             n.run(.sequence([.wait(forDuration: 0.15 + Double(k) * 0.12), tilt]))
         }
+        for n in foe.children where n.zPosition >= 5 && n !== sign { n.run(.fadeOut(withDuration: 0.3)) }
         for i in 0..<5 { world.run(.sequence([.wait(forDuration: 0.15 + Double(i) * 0.16), .run { [weak self] in
             guard let me = self else { return }
             let p = CGPoint(x: c.x + .random(in: -50...50) * u, y: c.y + .random(in: 0...36) * u)
-            me.fx(i % 2 == 0 ? "fx_planks" : "fx_ko", p, 0.4, 1.4, 0.45); me.smoke(p); me.shake(5, 0.2)
+            me.fx(i % 2 == 0 ? "fx_planks" : "fx_ko", p, 0.4, 1, 0.45); me.smoke(p); me.shake(5, 0.2)
             Sound.play(i % 2 == 0 ? "collapse" : "crack", volume: 0.6)
         }])) }
         let arms = war?.convoys.map { $0.arm } ?? [.pot]

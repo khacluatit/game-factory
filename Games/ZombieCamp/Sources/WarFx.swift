@@ -28,7 +28,7 @@ struct Spots: PreferenceKey {
     static var defaultValue: [String: Anchor<CGRect>] = [:]
     static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) { value.merge(nextValue()) { $1 } }
 }
-extension View { func spot(_ n: String) -> some View { anchorPreference(key: Spots.self, value: .bounds) { [n: $0] } } }
+extension View { func spot(_ n: String) -> some View { transformAnchorPreference(key: Spots.self, value: .bounds) { $0[n] = $1 } } }
 
 /// Nhà bị ấn thì lún xuống rồi nảy lên.
 struct Squash: ButtonStyle {
@@ -153,7 +153,7 @@ enum Fx {
             d.translateBy(x: p.x, y: p.y)
             d.rotate(by: .radians(t * (4 + 6 * rnd(i, 3))))
             d.scaleBy(x: 1, y: CGFloat(0.25 + 0.75 * abs(sin(t * 9 + Double(i)))))
-            d.fill(Path(CGRect(x: -4, y: -3, width: 8, height: 6)), with: .color(list[i % list.count]))
+            d.fill(Path(CGRect(x: -5.5, y: -4, width: 11, height: 8)), with: .color(list[i % list.count]))
         }
     }
     static func puff(_ g: GraphicsContext, _ c: CGPoint, _ t: Double, _ size: CGFloat, count: Int = 7) {
@@ -174,7 +174,7 @@ struct BaseFx: View {
     @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 40)) { c in
+        TimelineView(.animation(minimumInterval: 1 / 30)) { c in
             Canvas { g, _ in
                 guard let m = frames["map"] else { return }
                 let t = c.date.timeIntervalSince1970, u = min(m.width / 3.5, m.height / 4.9)
@@ -220,7 +220,7 @@ struct BaseFx: View {
         // Đội tuần: đi qua đi lại trước Lửa Trại, đông dần theo quân số
         let men = Arm.allCases.reduce(0) { $0 + s.men($1) }, team = men > 0 ? min(6, 2 + men / 200) : 0, span = 17.0
         for i in 0..<team {
-            let p = ((t - Double(i) * 0.5) / span).truncatingRemainder(dividingBy: 1), go = p < 0.5, k = go ? p * 2 : 2 - p * 2, arm = Arm.allCases[i % 3]
+            let p = ((t - Double(i) * 0.95 + span) / span).truncatingRemainder(dividingBy: 1), go = p < 0.5, k = go ? p * 2 : 2 - p * 2, arm = Arm.allCases[i % 3]
             let wheel = arm == .bike, hop = wheel ? 0.6 * sin(t * 16) : abs(sin(t * 7 + Double(i))) * 2.6
             let at = CGPoint(x: m.minX + m.width * (0.66 - 0.44 * k), y: m.minY + m.height * (0.705 + 0.012 * sin(k * 5)) - CGFloat(hop) + CGFloat(i % 2) * 5)
             soldier(g, arm, Int(t * 8 + Double(i)) % 4 + 1, at, u * 0.34, flip: !go)
