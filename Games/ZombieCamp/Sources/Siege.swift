@@ -6,10 +6,10 @@ extension Arm {
     @MainActor var color: Color { Color(SiegeArt.tint(self)) }
 }
 
-/// Cầu nối giữa luật SiegeWar, bản đồ và giao diện. Bản thử: chưa thưởng, chưa lưu gì.
+/// Cầu nối giữa luật SiegeWar, bản lưu vòng lõi, bản đồ và giao diện.
 @MainActor
 final class SiegeModel: ObservableObject {
-    enum Stage { case pick, war, over }
+    enum Stage { case pick, up, war, over }
     struct Card: Equatable { var arm = Arm.pot, lead = 0, phase = Convoy.Phase.home, ready = 0, hurt = 0, grave = 0, part = 0.0, can = false, edge = 0 }
     struct Hud: Equatable { var secs = 0, hold = 100, beat = 0, loaded = false, charge = 0.0, open = false, exit = false, danger = 0, fighting = false, mine = 0, theirs = 0, march = 0, canMove = false, foes: [Int] = [], now = 0; var cards: [Card] = []; var foeArm = Arm.pot }
 
@@ -20,7 +20,14 @@ final class SiegeModel: ObservableObject {
     @Published private(set) var place: Vec?
     @Published var paused = false
     @Published var auto = false
-    @Published var hard = 0
+    /// Bản lưu của vòng lõi, tách khỏi bản lưu của trại.
+    @Published private(set) var save: WarSave
+    /// Trại đang chọn, từ 0 tới số trại đã hạ.
+    @Published private(set) var camp = 0
+    /// Thưởng của trận vừa xong. Có giá trị nghĩa là trận này đã trao thưởng rồi.
+    @Published private(set) var prize: WarPrize?
+    /// Thẻ đang mở ở màn Đội quân: tướng, lính, xe.
+    @Published var tab = 0
     private(set) var war: SiegeWar?
     private(set) var scene = SiegeScene.make()
     /// Gợi ý của trận trước, nhắc lại khi bấm "Thử lại với chiến thuật này".
@@ -30,34 +37,95 @@ final class SiegeModel: ObservableObject {
     private let shot: String?
     private(set) var loops = 0
     let leave: () -> Void
-    static let grits = [1.15, 1.35, 1.5]
-    static var names: [String] { [T("Chợ Nổi", "Floating Market"), T("Cầu Sắt", "Iron Bridge"), T("Hải Đăng", "Lighthouse")] }
-    /// Thứ tự ba đội giữ trại của từng mức.
-    static let guards: [[Arm]] = [[.sling, .pot, .bike], [.pot, .bike, .sling], [.bike, .sling, .pot]]
-    var name: String { Self.names[hard] }
+    var name: String { WarSave.temper(camp).name }
+    private var robot: Timer?, rest = 0
 
     init(shot: String? = nil, leave: @escaping () -> Void) {
         self.shot = shot
         self.leave = leave
-        guard let s = shot, s != "siege_pick" else { return }
-        hard = s == "siege_over" ? 0 : s == "siege_lost" ? 2 : 1
+        save = shot == nil ? WarStore.load() : shot == "war_loop" ? WarSave() : .sample(shot?.hasPrefix("siege") == true ? 0 : 6)
+        breathe()
+        camp = save.beaten
+        guard let s = shot, s != "siege_pick", s != "war_home" else { return }
+        if s == "war_first" { save = WarSave(); camp = 0; return }
+        if s.hasPrefix("war_up") { stage = .up; tab = s == "war_up_arm" ? 1 : s == "war_up_car" ? 2 : 0; return }
+        if s == "war_loop" {
+            auto = true
+            robot = Timer.scheduledTimer(withTimeInterval: 0.35, repeats: true) { [weak self] _ in Task { @MainActor in self?.robotStep() } }
+            return
+        }
+        if s.hasPrefix("siege") { camp = s == "siege_over" ? 2 : s == "siege_lost" ? 11 : 8; save.beaten = camp }
         start(seed: 7)
         // siege_lost: người gửi bừa không bấm gì. siege_red: đứng hình đúng lúc đất đỏ
         if s == "siege_lost" { pilot.smart = false; pilot.out = false; pilot.shot = false; pilot.near = false }
         if s == "siege_red" { pilot.out = false }
         auto = s != "siege"
-        let until = s == "siege_go" ? 7.0 : s == "siege_mid" ? 34 : ["siege_over", "siege_lost", "siege_red"].contains(s) ? 400 : 0
+        let until = s == "siege_go" ? 7.0 : s == "siege_mid" ? 34 : ["siege_over", "siege_lost", "siege_red", "war_result"].contains(s) ? 400 : 0
         while let w = war, w.result == nil, w.time < until, !(s == "siege_red" && w.trip?.exit == true) { pilot.think(w, 0.05); w.step(0.05); for e in w.drain() { note(e) } }
-        if war?.result != nil { finish() }
         sync()
+        if war?.result != nil { finish() }
+    }
+
+    // MARK: Vòng lõi: bản lưu, chọn trại, nâng cấp
+
+    private var clock: Double { Date().timeIntervalSince1970 }
+    /// Các chế độ chụp màn hình không ghi đè bản lưu của người chơi.
+    private func keep() { if shot == nil { WarStore.save(save) } }
+    /// Người nằm Cấp Cứu dậy dần theo giờ thật.
+    func breathe() { guard stage != .war else { return }; save.rest(clock) }
+    /// Trao thưởng đúng một lần, ngay lúc trận ngã ngũ, nên thoát ngay sau đó cũng không mất.
+    private func award() {
+        guard prize == nil, let w = war, w.result != nil else { return }
+        prize = save.finish(w, camp: camp, now: clock)
+        keep()
+    }
+    var need: Int { WarSave.need(camp) }
+    /// Số món nâng được ngay lúc này.
+    var ready: Int { save.items.filter { save.block($0) == nil }.count }
+    func choose(_ by: Int) { let c = camp + by; guard stage == .pick, c >= 0, c <= save.beaten else { return }; Sound.play("ui_tap"); camp = c }
+    func buy(_ i: WarItem) {
+        guard save.upgrade(i) else { Sound.play("ui_no"); return }
+        keep()
+        Sound.play("upgrade"); Sound.midHaptic()
+    }
+    func mend() {
+        breathe()
+        guard save.mend() else { Sound.play("ui_no"); return }
+        keep()
+        Sound.play("mend"); Sound.tapHaptic()
+    }
+    /// Rời trận hoặc màn kết quả: vừa thắng thì trỏ sẵn sang trại kế.
+    private func settle(_ to: Stage) { if stage == .over, won { camp = save.beaten }; paused = false; stage = to; breathe() }
+    func army() { let was = stage; settle(.up); if shot == nil, was == .over { Sound.music(.night, volume: 0.3) } }
+    func next() { camp = save.beaten; start() }
+
+    /// war_loop: máy tự đánh, tự nâng, tự đánh tiếp để bắt lỗi văng.
+    private func robotStep() {
+        guard !gone, stage != .war else { return }
+        rest += 1
+        switch stage {
+        case .over: if rest > 5 { rest = 0; army() }
+        case .up:
+            if let i = save.items.filter({ save.block($0) == nil }).randomElement() {
+                switch i { case .level, .star: tab = 0; case .tier: tab = 1; case .car, .part: tab = 2 }
+                buy(i)
+            } else if rest > 5 { rest = 0; back() }
+        case .pick:
+            if rest == 2 { mend() }
+            if rest == 3, !won, camp > 0, Bool.random() { choose(-1) }
+            if rest > 5 { rest = 0; loops += 1; start(seed: UInt64(loops)) }
+        case .war: break
+        }
     }
 
     func start(seed: UInt64 = .random(in: 1...UInt64.max / 2)) {
         guard !gone else { return }
-        let w = SiegeWar(grit: Self.grits[hard], squads: Self.guards[hard], seed: seed)
+        save.rest(clock)
+        let w = save.war(camp, seed: seed)
         war = w
+        prize = nil
         pilot = WarPilot(seed: seed)
-        // Trong game máy đánh giúp không tự dời trại: mức Khó vẫn cần người
+        // Trong game máy đánh giúp không tự dời trại: trại khó vẫn cần người
         if shot == nil { pilot.near = false; pilot.miss = 0.3; auto = false }
         scene = SiegeScene.make()
         scene.war = w
@@ -71,7 +139,8 @@ final class SiegeModel: ObservableObject {
         sync()
         if shot == nil { Sound.music(.battle, volume: 0.42, over: 0.8); Sound.ambient(fire: 0.1, day: 0.2, woods: 0.3) }
     }
-    func retry() { tip = advice; start() }
+    /// Lời khuyên nâng quân không giúp gì giữa trận, nên chỉ nhắc lại mẹo đánh.
+    func retry() { tip = why == .crowded ? T("Gửi xe liên tục, đừng để họ nghỉ.", "Keep trucks cycling and give them no rest.") : advice; start() }
     var why: SiegeWhy { war?.why ?? .crowded }
     var reason: String {
         switch why {
@@ -86,7 +155,7 @@ final class SiegeModel: ObservableObject {
         case .light: return (war?.report.grave ?? 0) > 100 ? T("Thắng rồi, nhưng nhiều người thương nặng.", "You won, but with many heavy wounds.") : T("Trại này còn nhẹ so với quân mình.", "This camp was light work.")
         }
     }
-    /// Việc làm được ngay ở trận sau. Chưa có nâng quân trong bản thử nên không khuyên nâng.
+    /// Việc làm được ngay ở trận sau.
     var advice: String {
         // Thắng mà toàn ăn đòn lớn thì nhắc rút, không khen suông
         if won, let t = war?.report.tally, t.burned > t.dodged { return T("Đất đỏ lên thì rút, đỡ nhiều thương nặng.", "Pull out on red ground to save your squads.") }
@@ -95,23 +164,27 @@ final class SiegeModel: ObservableObject {
         case .countered: return T("Gửi đội có chữ khắc chế.", "Send squads marked strong.")
         case .burned: return T("Đất đỏ lên thì rút ngay.", "Pull out when the ground turns red.")
         case .dull: return T("Bắn nồi ngay khi mình bùng lửa.", "Fire the pot right as you flare up.")
-        case .crowded: return !near ? T("Dời trại lại gần, gửi xe liên tục.", "Move camp closer and keep trucks cycling.") : hard > 0 ? T("Gửi xe liên tục, hoặc chọn trại dễ hơn.", "Keep trucks cycling, or pick an easier camp.") : T("Gửi xe liên tục, đừng để họ nghỉ.", "Keep trucks cycling and give them no rest.")
+        case .crowded:
+            if ready > 0 { return T("Nâng quân rồi quay lại.", "Upgrade your army, then come back.") }
+            if !near { return T("Dời trại lại gần, gửi xe liên tục.", "Move camp closer and keep trucks cycling.") }
+            return camp > 0 ? T("Đánh lại trại cũ, gom đồ nâng quân.", "Replay an older camp to gather upgrades.") : T("Gửi xe liên tục, đừng để họ nghỉ.", "Keep trucks cycling and give them no rest.")
         case .edge: return T("Giữ cách chọn đội này.", "Keep picking squads this way.")
         case .dodge: return T("Cứ nhìn đất đỏ mà rút.", "Keep watching for red ground.")
         case .pot: return T("Lần sau vẫn bắn vào lúc đó.", "Fire at that moment again.")
-        case .light, .together: return hard < 2 ? T("Giữ đội hình, thử trại khó hơn.", "Keep this lineup and try a harder camp.") : T("Giữ đội hình này.", "Keep this lineup.")
+        case .light, .together: return T("Giữ đội hình này, đánh trại kế.", "Keep this lineup for the next camp.")
         }
     }
-    func hold() { if stage == .war, shot == nil { paused = true } }
-    func back() { paused = false; stage = .pick; if shot == nil { Sound.music(.night, volume: 0.3) } }
-    func quit() { gone = true; war = nil; Sound.ambient(); leave() }
+    /// Rời app giữa trận thì tạm dừng; trận đã ngã ngũ thì hiện luôn kết quả.
+    func hold() { guard stage == .war, shot == nil else { return }; if war?.result != nil { finish() } else { paused = true } }
+    func back() { let was = stage; settle(.pick); if shot == nil, was != .up { Sound.music(.night, volume: 0.3) } }
+    func quit() { gone = true; war = nil; robot?.invalidate(); Sound.ambient(); leave() }
 
     func tick(_ raw: Double) {
         guard stage == .war, !paused, shot != "siege_red", let w = war else { return }
         bannerLeft -= raw
         if bannerLeft <= 0, !banner.isEmpty { banner = "" }
         if w.result != nil { endWait -= raw; if endWait <= 0 { finish() }; return }
-        acc += min(raw, 0.1) * (shot == "siege_loop" ? 3 : 1)
+        acc += min(raw, 0.1) * (shot == "siege_loop" ? 3 : shot == "war_loop" ? 6 : 1)
         while acc >= 0.05, w.result == nil {
             acc -= 0.05
             if auto { pilot.think(w, 0.05) }
@@ -139,7 +212,7 @@ final class SiegeModel: ObservableObject {
     private func finish() {
         guard let w = war, let r = w.result else { return }
         won = r
-        if shot == "siege_loop" { loops += 1; hard = loops % 3; start(seed: UInt64(loops + 1)); return }
+        if shot == "siege_loop" { loops += 1; camp = [2, 8, 11][loops % 3]; start(seed: UInt64(loops + 1)); return }
         stage = .over
         if shot == nil { Sound.music(r ? .win : nil, volume: 0.45, over: 0.4) }
     }
@@ -178,6 +251,7 @@ final class SiegeModel: ObservableObject {
 
     func sync() {
         guard let w = war else { return }
+        award()
         var h = Hud()
         h.secs = Int(w.left.rounded(.up))
         h.hold = Int((w.hold * 100).rounded(.up))
@@ -214,14 +288,20 @@ final class SiegeModel: ObservableObject {
 struct SiegeView: View {
     @ObservedObject var siege: SiegeModel
     var body: some View {
-        ZStack { if siege.stage == .pick { SiegePick(siege: siege) } else { SiegePlay(siege: siege) } }
+        ZStack {
+            switch siege.stage {
+            case .pick: WarHome(siege: siege)
+            case .up: WarArmy(siege: siege)
+            case .war, .over: SiegePlay(siege: siege)
+            }
+        }
             .foregroundColor(Theme.ink)
             .animation(.easeInOut(duration: 0.25), value: siege.stage)
             .stayAwake(siege.stage == .war && !siege.paused)
     }
 }
 
-private struct ArmIcon: View {
+struct ArmIcon: View {
     let arm: Arm
     var foe = false
     var size: CGFloat = 30
@@ -234,55 +314,6 @@ private struct ArmIcon: View {
         return i
     }
     var body: some View { Image(uiImage: image).resizable().scaledToFit().frame(width: size, height: size) }
-}
-
-private struct SiegePick: View {
-    @ObservedObject var siege: SiegeModel
-    private func row(_ n: String, _ t: String) -> some View {
-        HStack(alignment: .top, spacing: 9) { Text(n).font(Theme.title(17)).frame(width: 26, height: 26).panel(Theme.yellow, radius: 8, line: 2); Text(t).font(Theme.hand(19)).fixedSize(horizontal: false, vertical: true); Spacer(minLength: 0) }
-    }
-    var body: some View {
-        VStack(spacing: shortScreen ? 8 : 14) {
-            HStack {
-                Text(T("Đánh căn cứ", "Base attack")).font(Theme.title(27)).lineLimit(1).minimumScaleFactor(0.7)
-                Text(T("bản thử", "test")).font(Theme.hand(18)).padding(.horizontal, 9).padding(.vertical, 2).panel(Theme.yellow, radius: 10, line: 2)
-                Spacer()
-                Button { Sound.play("ui_close"); siege.quit() } label: { Text(T("Về trại", "Camp")).font(Theme.title(19)).padding(.horizontal, 14).frame(height: 44).panel(radius: 15) }.buttonStyle(.plain)
-            }
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: shortScreen ? 8 : 12) {
-                    row("1", T("Gửi ba đội xe ra vào liên tục. Hạ hết ba đội giữ trại trong 3 phút rưỡi là thắng.", "Keep three truck squads cycling. Beat all three defending squads within 3½ minutes."))
-                    row("2", T("Nồi thắng Cơ Động, Cơ Động thắng Ná, Ná thắng Nồi. Nhìn đội đang giữ trại mà chọn.", "Pots beat Riders, Riders beat Slings, Slings beat Pots. Pick against the defenders."))
-                    row("3", T("Nhịp 11 mình bùng lửa: bắn nồi áp suất ngay. Đất đỏ lên là đòn lớn sắp tới: rút thì giữ được quân, ở lại thì nhiều người thương nặng.", "On beat 11 you flare up: fire the pressure pot. Red ground means a big hit is coming: pull out to save your squad, or stay and take heavy wounds."))
-                    row("4", T("Chạm đất trống để dời trại tới gần địch, đường đi ngắn lại.", "Tap open ground to move camp closer and shorten the trip."))
-                    HStack(spacing: 0) {
-                        ForEach(Arm.allCases, id: \.self) { a in VStack(spacing: 0) { ArmIcon(arm: a, size: 46); Text(a.name).font(Theme.title(15)) }.frame(maxWidth: .infinity) }
-                    }.padding(.vertical, 8).panel(radius: 16)
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(T("Giữ \(siege.name)", "Holding \(siege.name)")).font(Theme.title(17)).lineLimit(1).minimumScaleFactor(0.7)
-                            Text(T("Máy giữ, khỏe hơn mình \(Int((SiegeModel.grits[siege.hard] - 1) * 100 + 0.5))%", "Computer, \(Int((SiegeModel.grits[siege.hard] - 1) * 100 + 0.5))% stronger")).font(Theme.hand(17)).lineLimit(1).minimumScaleFactor(0.7)
-                        }
-                        Spacer(minLength: 4)
-                        ForEach(Array(SiegeModel.guards[siege.hard].enumerated()), id: \.offset) { i, a in
-                            if i > 0 { Text("›").font(Theme.title(18)) }
-                            ArmIcon(arm: a, foe: true, size: shortScreen ? 32 : 38)
-                        }
-                    }.padding(.horizontal, 14).padding(.vertical, 8).panel(Theme.paper, radius: 16)
-                }.padding(.horizontal, 3).padding(.vertical, 4)
-            }
-            HStack(spacing: 8) {
-                ForEach(0..<3, id: \.self) { i in
-                    Button { Sound.play("ui_tap"); siege.hard = i } label: {
-                        VStack(spacing: -3) { Text([T("Dễ", "Easy"), T("Vừa", "Normal"), T("Khó", "Hard")][i]).font(Theme.title(18)); Text(SiegeModel.names[i]).font(Theme.hand(16)) }
-                            .frame(maxWidth: .infinity).frame(height: 54).panel(siege.hard == i ? Theme.yellow : Theme.white, radius: 14, line: siege.hard == i ? 4 : 2.5).contentShape(Rectangle())
-                    }.buttonStyle(.plain)
-                }
-            }
-            BigButton(title: T("Vây trại \(siege.name)", "Besiege \(siege.name)"), height: shortScreen ? 54 : 64) { siege.start() }.padding(.bottom, 8)
-        }
-        .padding(.horizontal, 16).padding(.top, 8).background(Theme.sand.ignoresSafeArea())
-    }
 }
 
 private struct SiegePlay: View {
@@ -332,7 +363,7 @@ private struct SiegePlay: View {
             }
             .padding(.horizontal, 10).frame(height: 54).panel(radius: 15)
             Button { Sound.play("ui_open"); siege.paused = true } label: { HStack(spacing: 6) { Capsule().frame(width: 6, height: 20); Capsule().frame(width: 6, height: 20) }.frame(width: 50, height: 54).panel(radius: 15) }
-                .buttonStyle(.plain).disabled(siege.stage != .war).accessibilityLabel(T("Tạm dừng", "Pause"))
+                .buttonStyle(.plain).disabled(siege.stage != .war || siege.war?.result != nil).accessibilityLabel(T("Tạm dừng", "Pause"))
         }
     }
 
@@ -414,7 +445,10 @@ private struct SiegePlay: View {
         ZStack {
             Theme.ink.opacity(0.55).ignoresSafeArea()
             VStack(spacing: 18) {
-                Text(T("Tạm dừng", "Paused")).font(Theme.title(34))
+                VStack(spacing: 0) {
+                    Text(T("Tạm dừng", "Paused")).font(Theme.title(34))
+                    Text(T("Bỏ trận thì không mất gì, cũng không có thưởng.", "Leaving costs nothing and earns nothing.")).font(Theme.hand(18)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                }
                 BigButton(title: T("Tiếp tục", "Resume"), height: 64) { siege.paused = false }
                 BigButton(title: T("Đánh lại", "Restart"), fill: Theme.white, height: 56, size: 22) { siege.start() }
                 BigButton(title: T("Chọn trại khác", "Other camp"), fill: Theme.white, height: 56, size: 22) { siege.back() }
@@ -454,6 +488,28 @@ private struct SiegeResult: View {
             }.frame(height: 15)
         }.accessibilityElement(children: .ignore).accessibilityLabel(name)
     }
+    /// Đồ nhặt được, và vì sao lần này ít hơn.
+    private func loot(_ p: WarPrize) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                gain("k_bag", p.supply, T("Tiếp Tế", "Supplies"))
+                gain("gear", p.scrap, T("Phế Liệu", "Scrap"))
+                if p.badge > 0 { gain("badge2", p.badge, T("Huy Hiệu", "Badges")) }
+            }
+            if p.badge > 0 { Text(T("Mỗi tướng nhận \(p.badge) Huy Hiệu", "Each leader gets \(p.badge) badges")).font(Theme.hand(15)) }
+            else if siege.won { Text(T("Trại đã hạ rồi: chỉ còn \(Int((WarTune.again * 100).rounded()))% thưởng", "Already beaten: \(Int((WarTune.again * 100).rounded()))% reward")).font(Theme.hand(15)) }
+            else { Text(T("Thua vẫn được một phần. Không ai chết.", "You still get a share. Nobody dies.")).font(Theme.hand(15)) }
+        }.padding(.horizontal, 10).padding(.vertical, 4).frame(maxWidth: .infinity).panel(Theme.yellow, radius: 16)
+    }
+    private func gain(_ icon: String, _ n: Int, _ name: String) -> some View {
+        HStack(spacing: 4) {
+            Image(icon).resizable().scaledToFit().frame(width: 30, height: 30)
+            VStack(alignment: .leading, spacing: -5) { Text("+\(n)").font(Theme.title(18)).monospacedDigit(); Text(name).font(Theme.hand(14)) }.lineLimit(1).minimumScaleFactor(0.9)
+        }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
+    }
+    private func again(_ c: Color, _ h: CGFloat, _ z: CGFloat) -> some View {
+        BigButton(title: siege.won ? T("Đánh trại kế", "Next camp") : T("Thử lại", "Try again"), fill: c, height: h, size: z) { if siege.won { siege.next() } else { siege.retry() } }
+    }
     private func count(_ r: SiegeReport, _ k: SiegeReport.Mark.Kind) -> Int { r.marks.filter { $0.kind == k }.count }
 
     var body: some View {
@@ -461,16 +517,22 @@ private struct SiegeResult: View {
         let mine = w?.convoys.reduce(0) { $0 + $1.ready + $1.aboard } ?? 0, theirs = w?.foes.reduce(0) { $0 + $1.count } ?? 0
         return VStack {
             Spacer()
-            VStack(spacing: shortScreen ? 8 : 11) {
+            VStack(spacing: shortScreen ? 7 : 11) {
                 Text(siege.won ? T("Hạ trại rồi!", "The camp has fallen!") : T("Trại họ còn đứng vững", "Their camp still stands")).font(Theme.title(shortScreen ? 25 : 29)).lineLimit(1).minimumScaleFactor(0.7)
                 VStack(spacing: 0) {
                     Text(siege.reason).font(Theme.title(19)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     Text(siege.advice).font(Theme.hand(19)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                }.padding(.horizontal, 12).padding(.vertical, 7).frame(maxWidth: .infinity).panel(siege.won ? Theme.grass : Theme.yellow, radius: 16)
+                }.padding(.horizontal, 12).padding(.vertical, shortScreen ? 4 : 7).frame(maxWidth: .infinity).panel(siege.won ? Theme.grass : Theme.sand, radius: 16)
+                if let p = siege.prize { loot(p) }
                 VStack(spacing: 5) {
                     versus(T("Lính còn khỏe", "Fit soldiers"), Int(mine.rounded()), Int(theirs.rounded()), spoken: T("Lính còn khỏe: mình \(Int(mine.rounded())), họ \(Int(theirs.rounded()))", "Fit soldiers: you \(Int(mine.rounded())), them \(Int(theirs.rounded()))"))
                     versus(T("Chuyến khắc chế · bị khắc", "Strong trips · weak trips"), r.strong, r.weak, spoken: T("Chuyến khắc chế \(r.strong), chuyến bị khắc \(r.weak)", "Strong trips \(r.strong), weak trips \(r.weak)"))
-                    HStack { Text(T("Thương nặng, nghỉ hết trận", "Heavily wounded, resting")).font(Theme.hand(17)); Spacer(); Text("\(Int(r.grave.rounded()))").font(Theme.title(16)).monospacedDigit().foregroundColor(Theme.danger) }
+                    HStack(spacing: 5) {
+                        Text("\(Int(r.grave.rounded()))").font(Theme.title(16)).monospacedDigit().foregroundColor(Theme.danger)
+                        Text(T("thương nặng", "badly hurt")).font(Theme.hand(17))
+                        Spacer(minLength: 4)
+                        if let n = siege.prize?.laid, n > 0 { Text("\(n)").font(Theme.title(16)).monospacedDigit().foregroundColor(Theme.danger); Text(T("đang nằm Cấp Cứu", "in the ward")).font(Theme.hand(17)) } else { Text(T("về trại là khỏe lại hết", "all fine back at camp")).font(Theme.hand(17)) }
+                    }.lineLimit(1).minimumScaleFactor(0.8)
                 }.padding(.horizontal, 14).padding(.vertical, 8).panel(radius: 16)
                 VStack(spacing: 2) {
                     lane(count(r, .sharp) + count(r, .blunt) == 0 ? T("Chưa bắn nồi", "No pot fired") : T("Nồi trúng \(count(r, .sharp))/\(count(r, .sharp) + count(r, .blunt))", "Pot \(count(r, .sharp))/\(count(r, .sharp) + count(r, .blunt))"), r, [(.sharp, Theme.yellow), (.blunt, Color(white: 0.7))])
@@ -479,14 +541,12 @@ private struct SiegeResult: View {
                     lane(T("Hạ đội \(count(r, .fell))", "Felled \(count(r, .fell))"), r, [(.fell, Theme.flame)])
                     HStack { Text("0:00"); Spacer(); Text(T("dòng thời gian", "timeline")); Spacer(); Text("3:30") }.font(Theme.hand(13)).opacity(0.7).padding(.leading, 80)
                 }.padding(.horizontal, 12).padding(.vertical, 6).panel(Theme.paper, radius: 16)
-                if siege.won, siege.hard < 2 { BigButton(title: T("Đánh trại kế", "Next camp"), height: 54) { siege.hard += 1; siege.start() } }
-                else { BigButton(title: T("Thử lại với chiến thuật này", "Retry with this tactic"), height: 54, size: 21) { siege.retry() } }
+                let n = siege.ready
+                if n > 0 { BigButton(title: T("Nâng quân (\(n))", "Upgrade army (\(n))"), height: shortScreen ? 50 : 56, size: 23) { siege.army() } } else { again(Theme.yellow, shortScreen ? 50 : 56, 22) }
                 HStack(spacing: 10) {
-                    if siege.won, siege.hard < 2 { BigButton(title: T("Đánh lại", "Again"), fill: Theme.white, height: 46, size: 18) { siege.start() } }
+                    if n > 0 { again(Theme.white, 46, 18) } else { BigButton(title: T("Đội quân", "Army"), fill: Theme.white, height: 46, size: 18) { siege.army() } }
                     BigButton(title: T("Chọn trại", "Pick camp"), fill: Theme.white, height: 46, size: 18) { siege.back() }
-                    BigButton(title: T("Về trại", "Camp"), fill: Theme.white, height: 46, size: 18) { siege.quit() }
                 }
-                Text(T("Bản thử: chưa có thưởng. Không ai chết.", "Test build: no rewards. Nobody dies.")).font(Theme.hand(15))
             }
             .padding(.horizontal, 20).padding(.top, 12).padding(.bottom, shortScreen ? 16 : 34)
             .background(ZStack { SketchRect(radius: 28).fill(siege.won ? Theme.sand : Theme.paper); PencilHatch(strength: 0.4).clipShape(SketchRect(radius: 28)); SketchRect(radius: 28).stroke(Theme.ink, lineWidth: 4) }.padding(.horizontal, -4).padding(.bottom, -40))
